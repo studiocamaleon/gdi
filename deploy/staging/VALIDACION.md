@@ -1,5 +1,39 @@
 # Validación de staging — historial
 
+## 2026-11-29 — Emisión de OT con cobro y archivo en staging
+
+La web, la API y los dos workers ejecutan `71f26e50a97c52efd9f7360bb0d4ea7ad6fa0da1` del [PR #142](https://github.com/studiocamaleon/gdi/pull/142). La API respondió con la base disponible, la web abrió la pantalla de ingreso y el servicio de PDF convirtió una página de prueba. Se comprobaron las 326 migraciones aplicadas y los recursos de cada servicio.
+
+La ficha quedó utilizable en **2,27 s de mediana**, frente a 2,48 s antes del PR. La mejora fue de 216 ms (8,7 %). Se mantiene pendiente la promoción a producción por un fallo en la carga automática de un adjunto.
+
+Se hicieron cinco emisiones por versión en Chromium, después de una emisión de calentamiento por versión. Staging estuvo encendido durante toda la comparación. El reloj empezó al hacer clic en **Emitir OT** y se detuvo al seleccionar **Datos** y ver **Punto de entrega** en la ficha. Cada OT incluyó un trabajo a medida, un cobro ficticio de ARS 100 y un PNG de 1.080.993 bytes.
+
+| Prueba | Versión anterior | PR #142 |
+|---|---:|---:|
+| Clic hasta usar la ficha, mediana | 2,48 s | 2,27 s |
+| Clic hasta usar la ficha, mínimo–máximo | 2,255–2,648 s | 2,171–2,489 s |
+| Petición del cobro, mediana | 0,67 s | 0,62 s |
+| Cobros y movimientos de caja únicos | 5/5 | 5/5 |
+| Adjuntos guardados en segundo plano al primer intento | 5/5 | 4/5 |
+| Clic hasta confirmar el archivo, mediana de las cargas automáticas exitosas | 5,02 s (5) | 4,56 s (4) |
+
+En la tercera emisión medida del PR, el cobro quedó aplicado y la ficha respondió en 2,42 s. La pestaña **Archivos** mostró **Reintentar carga**. La API devolvió cero archivos visibles y la base registró la reserva cancelada. La prueba había cerrado su perfil temporal de Chromium al detectar el fallo. Al seleccionar nuevamente el PNG desde el ítem de la misma OT, la descarga coincidió en tamaño y SHA-256 con el original. El cobro y el movimiento de caja siguieron siendo únicos. Queda por determinar qué interrumpió la primera carga.
+
+Se hicieron tres emisiones adicionales con el PR y las tres guardaron el archivo automáticamente. En otra OT se simuló un corte en la primera transferencia del navegador. Con el mismo perfil, **Reintentar carga** guardó el archivo correcto una sola vez y conservó el cobro. Estos cuatro casos se registraron por separado de la comparación de tiempos.
+
+Tras recuperar el adjunto, se verificaron las doce OT de la comparación, incluidas las dos de calentamiento. Cada una tenía un único cobro de ARS 100, una aplicación a la orden, una entrada de caja y un archivo confirmado con el contenido esperado. El worker completó la asignación de fechas y la cola de emisión quedó vacía para esas OT.
+
+| Imagen | Digest de staging |
+|---|---|
+| API y ambos workers | `sha256:bff8a19b750e1002d6ca26824280b1b5f9a8d3c95e43525b55f7fe6778405c2f` |
+| Web | `sha256:87b2bd615981b4242e4932d08ee5fedfaf6137a94350bdc37cef001503db07ce` |
+
+Se verificó el SHA-256 del archivo de imagen generado por GitHub y el digest publicado en Fly. [Compilación remota de la web](https://github.com/studiocamaleon/gdi/actions/runs/46330323298).
+
+Se comprobó la firma del recibo previo y la integridad del manifiesto cifrado dentro del servicio de respaldo. La custodia del código de esta revisión y el comprobante posterior siguen pendientes.
+
+Para revertir el despliegue de staging, usar la revisión `573428967301ada397310dfa057175be5fec341e`, la imagen `sha256:9b97f6781f1cd0a4324421823dd2fac004fffc09d867a8b2407835ef86dbacc4` para API y workers y `sha256:002da44c60f3844ece63807a1af48587117271c567cca96504a82496898ad813` para la web. Ambas versiones usan el mismo esquema.
+
 ## 2026-11-26 — Carga de archivos en segundo plano al emitir la OT
 
 Web, API y los dos workers ejecutan `573428967301ada397310dfa057175be5fec341e` de los [PR #140](https://github.com/studiocamaleon/gdi/pull/140) y [PR #141](https://github.com/studiocamaleon/gdi/pull/141). El historial tiene 326 migraciones, incluida `20261126190000_trabajo_emision_ot`. La carga de archivos usa el almacenamiento local del navegador y el servicio de archivos existente. Se verificaron los permisos de las tablas nuevas y la lectura de OT.
