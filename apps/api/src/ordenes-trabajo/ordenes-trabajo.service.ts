@@ -76,7 +76,7 @@ import {
 } from '../common/progreso-produccion';
 import { pasosProgresoSelect } from './progreso-select';
 import { recuperarDemandasHistoricas } from '../eta/demanda-historica';
-import { admitePasoSinMaquina } from '../productos-servicios/pasos/ruteo-maquina';
+import { admitePasoSinMaquina, esMaterialSinImpresion } from '../productos-servicios/pasos/ruteo-maquina';
 import {
   demandaDesdeTiempo,
   combinarDemandas,
@@ -535,6 +535,9 @@ export function pasosVisiblesParaOperario<T extends PasoVisibleParaOperario>(
 type PasoTrazabilidad = {
   recursoManual?: {centroCostoId?: string | null; centroCostoNombre?: string | null; maquinaId?: string | null};
   soloCosto?: boolean;
+  materialSinImpresion?: boolean;
+  plantillaCodigo?: string | null;
+  nestingResult?: { modoColor?: string | null };
   estacionManualId?: string | null;
   rutaPasoId?: string;
   rutaPasoOrden?: number;
@@ -915,7 +918,7 @@ export class OrdenesTrabajoService {
       estado: 'pendiente',
       iniciadoEl: null,
       demandaHumana: fila.demandaHumanaJson,
-      requiereMaquina: !admitePasoSinMaquina(fila.familiaCodigo),
+      requiereMaquina: !admitePasoSinMaquina(fila.familiaCodigo, fila.tipoEjecucion),
       predecesorPasoIds: efectivo
         ? efectivo.aristas
             .filter((a) => a.haciaClave === fila.nodoClave)
@@ -5858,6 +5861,7 @@ export class OrdenesTrabajoService {
       const familiaCodigo = paso.familiaCodigo ?? 'trabajo_manual';
       const familia = resolverFamilia(familiaCodigo);
       const esTercerizado = paso.tercerizado === true;
+      const soloMaterial = esMaterialSinImpresion(paso);
       const claveRuta = paso.rutaPasoId ? `ruta:${paso.rutaPasoId}` : null;
       const claveExtra = paso.rutaPasoId ? `extra:${paso.rutaPasoId}` : null;
       const clavesDeclaradas = new Set(
@@ -5900,9 +5904,9 @@ export class OrdenesTrabajoService {
           : paso.operacionesIncorporacion?.length
             ? (paso.operacionesIncorporacion as Prisma.InputJsonValue)
             : undefined,
-        modoRegistro: modoRegistroDeFamilia(familiaCodigo),
+        modoRegistro: soloMaterial ? 'solo_completar' : modoRegistroDeFamilia(familiaCodigo),
         // === Tercerización (F2): el paso comprado va al panel de Compras. ===
-        tipoEjecucion: esTercerizado ? 'tercerizado' : 'interno',
+        tipoEjecucion: esTercerizado ? 'tercerizado' : soloMaterial ? 'material' : 'interno',
         proveedorId: esTercerizado ? (paso.proveedorId ?? null) : null,
         proveedorNombre:
           esTercerizado && paso.proveedorId
@@ -7519,7 +7523,7 @@ export class OrdenesTrabajoService {
    */
   private async validarEjecucionEnEstacion(
     auth: CurrentAuth,
-    paso: { familiaCodigo: string; maquinaId: string | null; estacionManualId?: string | null },
+    paso: { familiaCodigo: string; maquinaId: string | null; estacionManualId?: string | null; tipoEjecucion: string },
     db: Prisma.TransactionClient = this.prisma,
   ) {
     if (!(auth.permisos?.has('produccion.ejecutar') ?? false)) {
@@ -7584,7 +7588,7 @@ export class OrdenesTrabajoService {
         plantillaCodigo: familia?.plantillaCodigo ?? null,
         centroCostoId: null,
         maquinaId: paso.maquinaId,
-        requiereMaquina: !admitePasoSinMaquina(paso.familiaCodigo),
+        requiereMaquina: !admitePasoSinMaquina(paso.familiaCodigo, paso.tipoEjecucion),
         tecnologia: resolverTecnologiaMaquina(maquina),
       },
     );
@@ -7595,7 +7599,7 @@ export class OrdenesTrabajoService {
           estacionManualId: paso.estacionManualId,
           centroCostoId: null,
           maquinaId: paso.maquinaId,
-          requiereMaquina: !admitePasoSinMaquina(paso.familiaCodigo),
+          requiereMaquina: !admitePasoSinMaquina(paso.familiaCodigo, paso.tipoEjecucion),
         }) ?? 'El paso no tiene una estación activa configurada.',
       );
     }
@@ -7618,6 +7622,7 @@ export class OrdenesTrabajoService {
         asignacionPersonalJson: true,
         asignacionManualJson: true,
         familiaCodigo: true,
+        tipoEjecucion: true,
         estacionManualId: true,
         maquinaId: true,
       },
@@ -9199,7 +9204,7 @@ export class OrdenesTrabajoService {
         // ejecutó el paso y su tecnología derivada. Null en pasos sin máquina
         // o en órdenes viejas: si la familia exige máquina, queda sin estación.
         maquinaId: paso.maquinaId,
-        requiereMaquina: !admitePasoSinMaquina(paso.familiaCodigo),
+        requiereMaquina: !admitePasoSinMaquina(paso.familiaCodigo, paso.tipoEjecucion),
         demandaHumana:
           paso.maquinaId && paso.estado !== 'hecho'
             ? aplicarOperacionMaquina(

@@ -4712,7 +4712,7 @@ model OrdenTrabajoItemPaso {
   motivoBloqueo                        String?
   /// === Tercerización (F2, docs/productos-tercerizados-diseno.md §6) ===
   /// 'interno' (producción propia, va al tablero) | 'tercerizado' (compra a un
-  /// proveedor, va al panel de Compras, fuera del tablero).
+  /// proveedor, va al panel de Compras) | 'material' (sin impresión ni tiempo de máquina).
   tipoEjecucion                        String                        @default("interno")
   proveedorId                          String?                       @db.Uuid
   /// Snapshot del nombre del proveedor (no FK, patrón de los demás nombres).

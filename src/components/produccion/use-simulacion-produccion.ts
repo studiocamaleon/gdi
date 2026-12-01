@@ -25,8 +25,11 @@ export function useSimulacionProduccion<
   const [calculada, setCalculada] = useState<{
     consulta: T;
     resultado: ResultadoSimulacion;
-  } | null>(null);
+  } | null>(directa);
   const [fallida, setFallida] = useState<T | null>(null);
+  // Al cruzar el umbral del worker, la última respuesta también puede venir
+  // del cálculo directo. Mantenerla permite actualizar sin vaciar la vista.
+  if (directa && calculada !== directa) setCalculada(directa);
 
   useEffect(() => {
     if (!enWorker) return;

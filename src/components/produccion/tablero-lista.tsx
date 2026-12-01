@@ -115,12 +115,14 @@ function FechaPaso({
 function TiemposPaso({
   item,
   plan,
+  calculando,
   zona,
   resultado,
   atributosCampo,
 }: {
   item: ItemView;
   plan?: PasoProgramado;
+  calculando?: boolean;
   zona: string;
   resultado: ReturnType<typeof cumplimientoPaso>;
   atributosCampo: AtributosCampo;
@@ -129,6 +131,7 @@ function TiemposPaso({
   const previsto = finPrevistoPaso(paso);
   const actual = finActualPaso(paso, plan?.fin);
   const terminado = paso?.estado === "hecho";
+  const sinProyeccion = calculando && !terminado && !actual;
   const noLlega = resultado.tipo === "demorado";
   return (
     <>
@@ -155,7 +158,7 @@ function TiemposPaso({
                 : "Sin registro"
               : actual
                 ? "Estimado"
-                : "Sin estimación"
+                : sinProyeccion ? "Calculando…" : "Sin estimación"
           }
           title={
             !terminado && (plan?.parcial || item.blocked)
@@ -175,7 +178,7 @@ function TiemposPaso({
                 : "success"
           }
         >
-          <span>{resultado.texto}</span>
+          <span>{sinProyeccion && previsto ? "Calculando…" : resultado.texto}</span>
           {resultado.minutos != null && (
             <small>{terminado ? "Real" : "Proyectado"}</small>
           )}
@@ -257,6 +260,7 @@ function EstadoTrabajo({
 function FilaTrabajo({
   item,
   plan,
+  calculando,
   zona,
   estaciones,
   onOpen,
@@ -267,6 +271,7 @@ function FilaTrabajo({
 }: {
   item: ItemView;
   plan?: PasoProgramado;
+  calculando?: boolean;
   zona: string;
   estaciones: Estacion[];
   onOpen: (id: string) => void;
@@ -428,7 +433,7 @@ function FilaTrabajo({
         )}
       </td>
       <EstadoTrabajo item={item} esperas={esperas} cumplimiento={cumplimiento.tipo} atributosCampo={atributosCampo} />
-      <TiemposPaso item={item} plan={plan} zona={zona} resultado={cumplimiento} atributosCampo={atributosCampo} />
+      <TiemposPaso calculando={calculando} item={item} plan={plan} zona={zona} resultado={cumplimiento} atributosCampo={atributosCampo} />
       <td {...atributosCampo("avance")}>
         <div className={s.progress} aria-label={progreso.explicacion}>
           <span className={s.track} aria-hidden>
@@ -504,6 +509,7 @@ function Columnas() {
 function Grupo({
   grupo,
   sim,
+  pasosCalculados,
   zona,
   estaciones,
   onOpen,
@@ -515,6 +521,7 @@ function Grupo({
 }: {
   grupo: { key: string; title: string; items: ItemView[] };
   sim?: ResultadoSimulacion;
+  pasosCalculados?: ReadonlySet<string>;
   zona: string;
   estaciones: Estacion[];
   onOpen: (id: string) => void;
@@ -565,6 +572,7 @@ function Grupo({
                 <FilaTrabajo
                   key={item.id}
                   item={item}
+                  calculando={!!pasosCalculados && !!item.visibleStep && !pasosCalculados.has(item.visibleStep.paso.id)}
                   plan={
                     item.visibleStep
                       ? planes.get(item.visibleStep.paso.id)
@@ -610,6 +618,7 @@ export function TableroLista({
   items,
   trabajosContexto = items,
   sim,
+  pasosCalculados,
   zona,
   estaciones,
   onOpen,
@@ -621,6 +630,7 @@ export function TableroLista({
   items: ItemView[];
   trabajosContexto?: ItemView[];
   sim?: ResultadoSimulacion;
+  pasosCalculados?: ReadonlySet<string>;
   zona: string;
   estaciones: Estacion[];
   onOpen: (id: string) => void;
@@ -674,6 +684,7 @@ export function TableroLista({
           grupo={grupo}
           inicialmenteAbierto={grupo.key === seccionInicial ? true : undefined}
           sim={datos.sim}
+          pasosCalculados={pasosCalculados}
           zona={zona}
           estaciones={datos.estaciones}
           onOpen={onOpen}

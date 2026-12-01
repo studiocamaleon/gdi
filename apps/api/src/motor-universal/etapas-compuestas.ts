@@ -189,6 +189,7 @@ export function consolidarEtapasCompuestas(
 
     resultado.push({
       ...base,
+      materialSinImpresion: undefined,
       rutaPasoId: rutaPasoIdDelContenedor(clave),
       rutaPasoOrden: Math.min(...internos.map((item) => item.rutaPasoOrden)),
       nombreVisible: base.contenedorNombre ?? 'Etapa compuesta',

@@ -1,5 +1,25 @@
 # Validación de staging — historial
 
+## 2026-12-01 — Recarga del tablero y conversión de PVC
+
+Staging ejecuta `100ffeccc54626bbc8e4887333159b1f911abd10` de los [PR #145](https://github.com/studiocamaleon/gdi/pull/145) y [PR #146](https://github.com/studiocamaleon/gdi/pull/146). Hay 326 migraciones aplicadas y ninguna pendiente.
+
+Chromium recargó la lista dos veces con 322 pasos. En una recarga se demoró la respuesta del cálculo 850 ms. Los 32 trabajos mantuvieron sus estados y fechas desde la primera fila visible. La OT ficticia bloqueada conservó el grupo y la entrega del 15/12. Una tercera recarga abrió directamente Kanban. Se retiró la OT de carga tras verificarla.
+
+El presupuesto guardado `QA-PVC-145146` reprodujo el error de máquina en la versión anterior. En el candidato, «Convertir en orden» sobre la muestra histórica completa `QA-PVC-145146-C` abrió la ficha de `OT-2026-0113`. Se verificó una sola conversión y un paso de material sin máquina. Se comprobó también que la hora del tipo de cambio coincide entre el servidor y el navegador tanto en Argentina como en UTC.
+
+Pasaron 2.876 pruebas locales de la aplicación y 177 de la API. El ingreso, la base, la lectura de una OT, un cobro y un archivo, y la generación de un PDF respondieron correctamente.
+
+| Servicio | Imagen publicada | Imagen anterior para reversión | Recursos por máquina |
+|---|---|---|---|
+| Web | `sha256:10e7ff2790ba79c9736b436a358afe617865f0ab156768befb2ab7f1157fd517` | `sha256:d7d2712d3f27d57b7f73a1831f409f32b01c3163b61fb4fe72695180ce7754b1` | 1 vCPU shared, 1024 MB |
+| API | `sha256:b0bca4e68ba6418a10cb33f755452d8b0a58d8e9e84ec7a42dec3f69547f8b7e` | `sha256:8f1f8ee9fc1f2a802c60fa04df938878e5a8c609ca0666b65f44307e6263221b` | 1 vCPU shared, 2048 MB |
+| Worker | `sha256:b0bca4e68ba6418a10cb33f755452d8b0a58d8e9e84ec7a42dec3f69547f8b7e` | `sha256:8f1f8ee9fc1f2a802c60fa04df938878e5a8c609ca0666b65f44307e6263221b` | 2 vCPU shared, 4096 MB |
+| Worker PDF | `sha256:b0bca4e68ba6418a10cb33f755452d8b0a58d8e9e84ec7a42dec3f69547f8b7e` | `sha256:8f1f8ee9fc1f2a802c60fa04df938878e5a8c609ca0666b65f44307e6263221b` | 1 vCPU shared, 1024 MB |
+| Generador de PDF | `sha256:202cccf50639fc390b06535e98f322daba0f09dbbf7a4b6691f567eea23130bc` | `sha256:202cccf50639fc390b06535e98f322daba0f09dbbf7a4b6691f567eea23130bc` | 1 vCPU shared, 1024 MB |
+
+Se verificaron la firma del comprobante `965c4abc-c460-4e0c-b70e-e73a22943bee` y la integridad del manifiesto cifrado en B2. El código del candidato tiene retención de 31 días.
+
 ## 2026-12-01 — Tipos de React y dependencia cross-spawn de la API
 
 Web, API y los dos workers ejecutan `0271799c1633bfc43313e8aa156b562a3c4987cb` de los [PR #143](https://github.com/studiocamaleon/gdi/pull/143) y [PR #144](https://github.com/studiocamaleon/gdi/pull/144). La aplicación, marketing y Grafo3D usan `@types/react` 19.3.3 y React 19.3.1. La API confirmó `cross-spawn` 7.1.2 en ejecución. La fecha de captura del tipo de cambio de la ficha se representa en la zona de la empresa durante la primera carga. El esquema tiene 326 migraciones aplicadas y ninguna pendiente.

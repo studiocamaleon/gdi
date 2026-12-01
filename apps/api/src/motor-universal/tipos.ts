@@ -694,6 +694,7 @@ export interface PasoEjecutado {
   /** Opcional según la configuración efectiva, incluso si se activó por dependencia. */
   esOpcional?: boolean;
   requiereMaquina?: boolean;
+  materialSinImpresion?: boolean;
   plantillaCodigo?: string | null;
   rutaPasoId: string;
   rutaPasoOrden: number;

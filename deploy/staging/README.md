@@ -1,6 +1,8 @@
 # Preparación de staging de Grafoprint
 
-> **Estado vigente al 01/12/2026.** Web, API y workers ejecutan `0271799c1` de los [PR #143](https://github.com/studiocamaleon/gdi/pull/143) y [PR #144](https://github.com/studiocamaleon/gdi/pull/144). La API usa `cross-spawn` 7.1.2 y los tres proyectos de interfaz usan `@types/react` 19.3.3. [Pruebas, imágenes, reversión y respaldo](VALIDACION.md).
+> **Estado vigente al 01/12/2026.** Web, API y workers ejecutan `100ffeccc` de los [PR #145](https://github.com/studiocamaleon/gdi/pull/145) y [PR #146](https://github.com/studiocamaleon/gdi/pull/146). Se verificaron estados y fechas al recargar el tablero y la conversión de un presupuesto de PVC sin impresión. [Pruebas, imágenes y reversión](VALIDACION.md).
+
+> **Publicación anterior del 01/12/2026.** Web, API y workers ejecutan `0271799c1` de los [PR #143](https://github.com/studiocamaleon/gdi/pull/143) y [PR #144](https://github.com/studiocamaleon/gdi/pull/144). La API usa `cross-spawn` 7.1.2 y los tres proyectos de interfaz usan `@types/react` 19.3.3. [Pruebas, imágenes, reversión y respaldo](VALIDACION.md).
 
 > **Publicación anterior del 01/12/2026.** Web, API y workers ejecutan `448fe77aa` del [PR #142](https://github.com/studiocamaleon/gdi/pull/142). La emisión recupera los cortes breves de la carga del archivo y el generador de PDF usa Chromium `156.0.8078.114`. [Mediciones, imágenes y respaldo](VALIDACION.md).
 

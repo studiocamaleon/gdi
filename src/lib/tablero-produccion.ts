@@ -155,7 +155,7 @@ export type TableroPasoData = {
   ejecucionPorEquipo?: boolean;
   /** Quién lo tiene en su mesa (para el resto del taller); null = nadie. */
   mesaUsuarioNombre: string | null;
-  /** === Tercerización (F2) ===: 'interno' (tablero) | 'tercerizado' (Compras). */
+  /** 'interno' | 'tercerizado' | 'material' (sin impresión). */
   tipoEjecucion: string;
   proveedorNombre: string | null;
   plazoProveedorDias: number | null;
@@ -663,6 +663,7 @@ export function resolverEstacionDePaso<T extends EstacionRuteo>(
 
 export function motivoSinEstacion(estaciones: EstacionRuteo[], paso: PasoRuteo): string | null {
   if (paso.tipoEjecucion === "tercerizado" || resolverEstacionDePaso(estaciones, paso)) return null;
+  if (paso.tipoEjecucion === "material" && !paso.estacionManualId && !paso.maquinaId) return null;
   if (paso.estacionManualId) return "Revisá que la estación elegida para este paso esté activa y conserve la máquina asignada.";
   if (paso.maquinaId) return "Asigná la máquina cotizada a una estación activa y verificá que la máquina esté habilitada.";
   if (paso.requiereMaquina || paso.tecnologia) return "Este paso requiere máquina, pero la orden no identifica cuál. Revisá su configuración de origen.";

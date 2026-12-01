@@ -1,5 +1,23 @@
 # Validación de producción
 
+## 2026-12-01 — Recarga del tablero y presupuestos de PVC sin impresión
+
+Web, API y los dos workers ejecutan `100ffeccc54626bbc8e4887333159b1f911abd10` de los [PR #145](https://github.com/studiocamaleon/gdi/pull/145) y [PR #146](https://github.com/studiocamaleon/gdi/pull/146). El esquema tiene 326 migraciones aplicadas.
+
+Se promovieron las mismas imágenes probadas en staging. La verificación pública de ingreso respondió HTTP 200, la API informó base disponible y se comprobó en lectura una OT, un cobro y un archivo listo. El generador de PDF devolvió un documento válido de 8837 bytes. [Pruebas de tablero y conversión de PVC en staging](../staging/VALIDACION.md).
+
+En el primer candidato se detectó una diferencia de tres horas entre el servidor y el navegador argentino al abrir un presupuesto con tipo de cambio. Se corrigió la presentación con la zona horaria de la empresa y se comprobó la recarga en Argentina y UTC.
+
+| Servicio | Imagen publicada | Imagen anterior para reversión | Recursos por máquina |
+|---|---|---|---|
+| Web | `sha256:10e7ff2790ba79c9736b436a358afe617865f0ab156768befb2ab7f1157fd517` | `sha256:c58fa537bd8e66ec0d0e9713132be4cfd91f146105f941eec2947f46c0ac92be` | 1 vCPU shared, 1024 MB |
+| API | `sha256:b0bca4e68ba6418a10cb33f755452d8b0a58d8e9e84ec7a42dec3f69547f8b7e` | `sha256:d585ed6e2054d95a97555a9be69e4ba357df30025d2ad250ef5ba017b82b8b06` | 1 vCPU performance, 2048 MB |
+| Worker | `sha256:b0bca4e68ba6418a10cb33f755452d8b0a58d8e9e84ec7a42dec3f69547f8b7e` | `sha256:d585ed6e2054d95a97555a9be69e4ba357df30025d2ad250ef5ba017b82b8b06` | 2 vCPU shared, 4096 MB |
+| Worker PDF | `sha256:b0bca4e68ba6418a10cb33f755452d8b0a58d8e9e84ec7a42dec3f69547f8b7e` | `sha256:d585ed6e2054d95a97555a9be69e4ba357df30025d2ad250ef5ba017b82b8b06` | 1 vCPU shared, 1024 MB |
+| Generador de PDF | `sha256:202cccf50639fc390b06535e98f322daba0f09dbbf7a4b6691f567eea23130bc` | `sha256:202cccf50639fc390b06535e98f322daba0f09dbbf7a4b6691f567eea23130bc` | 1 vCPU shared, 1024 MB |
+
+Se verificó la copia del código Git cifrada para este entorno con retención de 31 días. Los comprobantes firmados posteriores se registran en el [cierre del PR #146](https://github.com/studiocamaleon/gdi/pull/146).
+
 ## 2026-12-01 — Tipos de React y dependencia cross-spawn de la API
 
 Web, API y los dos workers ejecutan `0271799c1633bfc43313e8aa156b562a3c4987cb` de los [PR #143](https://github.com/studiocamaleon/gdi/pull/143) y [PR #144](https://github.com/studiocamaleon/gdi/pull/144). La aplicación, marketing y Grafo3D usan `@types/react` 19.3.3 y React 19.3.1. La API confirmó `cross-spawn` 7.1.2 en ejecución. La fecha de captura del tipo de cambio de la ficha se representa en la zona de la empresa durante la primera carga. El esquema tiene 326 migraciones aplicadas y ninguna pendiente.
