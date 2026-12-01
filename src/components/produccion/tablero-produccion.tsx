@@ -1265,7 +1265,7 @@ export function TableroProduccion({
   const relojTabla = useRelojProduccion(60_000, initialActualizadoEl ? Date.parse(initialActualizadoEl) : null, !modoPlanificacion);
   const instanteVista = Math.max(actualizadoEl?.getTime() ?? 0, modoPlanificacion ? 0 : relojTabla ?? 0);
   const ahoraVista = React.useMemo(() => new Date(instanteVista), [instanteVista]);
-  const [mode, setMode] = React.useState<Mode>(DEFAULT_BOARD_MODE);
+  const [modoElegido, setMode] = React.useState<Mode | null>(null);
   const [defaultMode, setDefaultMode] =
     React.useState<Mode>(DEFAULT_BOARD_MODE);
   const [tabMenu, setTabMenu] = React.useState<{
@@ -1291,6 +1291,7 @@ export function TableroProduccion({
   const searchParams = useSearchParams();
   const estacionUrl = searchParams.get("estacion") ?? "";
   const modoUrl = modoTableroEnUrl(searchParams);
+  const mode = modoElegido ?? modoUrl;
   const [filters, setFilters] = React.useState<FiltrosTrabajo>({ query: "", asignadasAMi: false, estacionId: estacionUrl, empleadoId: "" });
   const puedeFiltrarPersonal = permisoSupervisar && meta.alcance === "completo";
   React.useEffect(() => {
@@ -1306,7 +1307,7 @@ export function TableroProduccion({
 
   const cambiarEstacion = (estacionId: string) => {
     setFilters((current) => ({ ...current, estacionId }));
-    router.replace(urlTableroEstacion(estacionId, mode, searchParams.toString()), { scroll: false });
+    router.replace(urlTableroEstacion(estacionId, mode ?? DEFAULT_BOARD_MODE, searchParams.toString()), { scroll: false });
   };
   const cambiarModo = (nextMode: Mode) => {
     setMode(nextMode);
@@ -1340,11 +1341,6 @@ export function TableroProduccion({
     };
   }, [tabMenu]);
 
-  const views = React.useMemo(
-    () => items.map((item) => buildItemView(item, estaciones, zonaHoraria, ahoraVista)),
-    [items, estaciones, zonaHoraria, ahoraVista],
-  );
-
   /** familiaCodigo → mediana histórica en minutos (fallback de la cola). */
   const medianas = React.useMemo(
     () =>
@@ -1364,24 +1360,46 @@ export function TableroProduccion({
   );
 
   const conEta = useCapacidad("eta_capacidad");
+  const [intentoProyeccion, reintentarProyeccion] = React.useReducer(n => n + 1, 0);
+  const minutoSimulacion = Math.floor(instanteVista / 60_000) * 60_000;
+  const alcanceSimulacion = JSON.stringify([meta.alcance, meta.estacionIdsEjecutables, meta.vendedorSinVinculo, canManage, permisoSupervisar]);
   /** Simulación de flujo (fase 2b): ETA por item + llegadas por estación. */
   const consulta = React.useMemo(
     () => ({
+      intento: intentoProyeccion,
+      alcance: alcanceSimulacion,
       entrada: {
         items, estaciones, medianas, noLaborables, tiempoEntrePasosMin,
-        zona: zonaHoraria, ahora: ahoraVista,
+        zona: zonaHoraria, ahora: new Date(minutoSimulacion),
       },
     }),
-    [items, estaciones, medianas, noLaborables, tiempoEntrePasosMin, zonaHoraria, ahoraVista],
+    [items, estaciones, medianas, noLaborables, tiempoEntrePasosMin, zonaHoraria, minutoSimulacion, alcanceSimulacion, intentoProyeccion],
   );
-  const proyeccion = useSimulacionProduccion(
-    consulta,
-    conEta && (modoPlanificacion || mode === "items"),
+  const requiereProyeccion = conEta && (modoPlanificacion || mode === "items");
+  const proyeccion = useSimulacionProduccion(consulta, requiereProyeccion);
+  const ultima = proyeccion.ultima;
+  const lectura = React.useMemo(() => {
+    if (!ultima || ultima.consulta.alcance !== alcanceSimulacion || ultima.consulta.entrada.zona !== zonaHoraria) return null;
+    const anteriores = ultima.consulta.entrada.items;
+    if (anteriores === items) return ultima;
+    const idsActuales = new Set(items.map(item => item.id));
+    return anteriores.some(item => idsActuales.has(item.id)) ? ultima : null;
+  }, [ultima, alcanceSimulacion, zonaHoraria, items]);
+  const pasosCalculados = React.useMemo(() => {
+    if (!lectura || !proyeccion.calculando || lectura.consulta.entrada.items === items) return undefined;
+    return new Set(lectura.consulta.entrada.items.flatMap(item => item.pasos.map(paso => paso.id)));
+  }, [lectura, proyeccion.calculando, items]);
+  const sim = lectura?.resultado ?? SIMULACION_VACIA;
+  const esperaInicial = (mode === null && !modoPlanificacion) || (requiereProyeccion && !lectura);
+  // La lista toma estados y permisos de la lectura vigente. Mientras el worker
+  // recalcula, conserva la última estimación disponible para cada ID de paso.
+  const views = React.useMemo(
+    () => items.map(item => buildItemView(item, estaciones, zonaHoraria, ahoraVista)),
+    [items, estaciones, zonaHoraria, ahoraVista],
   );
-  const sim = proyeccion.actual ?? SIMULACION_VACIA;
 
   const tabEntries: Array<{ mode: Mode; label: string; count?: number }> = [
-    { mode: "items", label: BOARD_MODE_LABELS.items, count: views.length },
+    { mode: "items", label: BOARD_MODE_LABELS.items, count: items.length },
     { mode: "kanban", label: BOARD_MODE_LABELS.kanban },
   ];
 
@@ -1453,9 +1471,11 @@ export function TableroProduccion({
         {proyeccion.error && (
           <Alert variant="destructive">
             <AlertDescription>{proyeccion.error}</AlertDescription>
+            <AlertAction>
+              <Button type="button" variant="outline" size="sm" onClick={reintentarProyeccion}>Reintentar cálculo</Button>
+            </AlertAction>
           </Alert>
         )}
-        {proyeccion.calculando && <p role="status">Calculando tiempos previstos…</p>}
         {syncError ? (
           <Alert variant="destructive">
             <AlertTitle>El tablero no se está actualizando</AlertTitle>
@@ -1573,9 +1593,10 @@ export function TableroProduccion({
           className={modoPlanificacion ? planificacionStyles.panel : undefined}
           role={modoPlanificacion ? "region" : "tabpanel"}
           aria-label={modoPlanificacion ? "Calendario de producción" : undefined}
-          aria-labelledby={modoPlanificacion ? undefined : `tablero-tab-${mode}`}
+          aria-labelledby={modoPlanificacion || !mode ? undefined : `tablero-tab-${mode}`}
+          aria-busy={esperaInicial && !proyeccion.error && !loadError}
         >
-          {loadError && views.length === 0 ? (
+          {loadError && items.length === 0 ? (
             <Alert variant="destructive">
               <AlertTitle>No se pudo cargar el tablero</AlertTitle>
               <AlertDescription>{loadError}</AlertDescription>
@@ -1595,7 +1616,9 @@ export function TableroProduccion({
               Tu usuario vendedor no está vinculado a un empleado. Vinculalo
               desde Configuración para ver solamente tus órdenes.
             </div>
-          ) : modoPlanificacion && views.length === 0 ? (
+          ) : esperaInicial ? (
+            proyeccion.error ? null : <p role="status">{mode || modoPlanificacion ? "Calculando tiempos previstos…" : "Cargando tablero…"}</p>
+          ) : modoPlanificacion && items.length === 0 ? (
             <div className="empty-results">
               {meta.alcance === "operario" ? (
                 "No tenés tareas reclamadas en tu mesa de trabajo."
@@ -1623,7 +1646,7 @@ export function TableroProduccion({
               <TableroFiltros filters={filters} setFilters={setFilters} onEstacionChange={cambiarEstacion} counts={counts} total={views.length}
                 estaciones={estacionesFiltro} empleados={empleados} puedeFiltrarPersonal={puedeFiltrarPersonal} />
               {mode === "items"
-                ? <TableroLista items={filtered} trabajosContexto={views} estaciones={estaciones} sim={sim} zona={zonaHoraria} onOpen={setSelectedId} seccionInicial={seccionInicial} contextoFiltros={JSON.stringify(filters)} asignacionManual={{ puedeReasignar: permisoSupervisar, onConfirmar: handleAsignacionPersonal, canManage, estacionIdsEjecutables: meta.estacionIdsEjecutables, busy, onMesa: handleMesa }} />
+                ? <TableroLista items={filtered} trabajosContexto={views} estaciones={estaciones} sim={sim} pasosCalculados={pasosCalculados} zona={zonaHoraria} onOpen={setSelectedId} seccionInicial={seccionInicial} contextoFiltros={JSON.stringify(filters)} asignacionManual={{ puedeReasignar: permisoSupervisar, onConfirmar: handleAsignacionPersonal, canManage, estacionIdsEjecutables: meta.estacionIdsEjecutables, busy, onMesa: handleMesa }} />
                 : <KanbanView items={filtered} onOpen={setSelectedId} />}
 
             </>
