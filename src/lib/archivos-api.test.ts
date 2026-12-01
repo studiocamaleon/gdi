@@ -1,8 +1,12 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { ApiError } from "./api";
 import { subirArchivo } from "./archivos-api";
 const mocks = vi.hoisted(() => ({ api: vi.fn() }));
-vi.mock("@/lib/api", () => ({ apiRequest: mocks.api }));
+vi.mock("@/lib/api", async (original) => ({
+  ...(await original<typeof import("./api")>()),
+  apiRequest: mocks.api,
+}));
 const requests: Xhr[] = [];
 class Xhr {
   upload = { onprogress: null };
@@ -63,7 +67,8 @@ it("confirma la subida exitosa sin cancelar su reserva", async () => {
 it("una transferencia fallida libera su reserva sin llamar a confirmar", async () => {
   const tarea = subirArchivo(file(), destino).catch((e) => e);
   await vi.waitFor(() => expect(requests).toHaveLength(1));
-  requests[0].fail();
+  requests[0].status = 403;
+  requests[0].ok();
   expect(await tarea).toBeInstanceOf(Error);
   expect(mocks.api.mock.calls.map((c) => c[0])).toEqual([
     "/archivos/iniciar",
@@ -128,11 +133,104 @@ it("un error en multipart cancela las demás transferencias antes de liberar la 
   });
   const tarea = subirArchivo(file(), destino).catch((e) => e);
   await vi.waitFor(() => expect(requests).toHaveLength(3));
-  requests[0].fail();
+  requests[0].status = 403;
+  requests[0].ok();
   expect(await tarea).toBeInstanceOf(Error);
   expect(requests).toHaveLength(3);
   expect(mocks.api).toHaveBeenLastCalledWith(
     "/archivos/archivo-1/cancelar-subida",
     { method: "POST" },
   );
+});
+
+it("repite el PUT tras un corte y confirma el mismo archivo una sola vez", async () => {
+  const tarea = subirArchivo(file(), destino);
+  await vi.waitFor(() => expect(requests).toHaveLength(1));
+  requests[0].fail();
+  await vi.waitFor(() => expect(requests).toHaveLength(2));
+  requests[1].ok();
+  await expect(tarea).resolves.toMatchObject({ id: "archivo-1" });
+  expect(mocks.api.mock.calls.map(([ruta]) => ruta)).toEqual([
+    "/archivos/iniciar",
+    "/archivos/archivo-1/confirmar",
+  ]);
+});
+
+it("recupera una respuesta perdida de confirmación sin retransmitir el archivo", async () => {
+  mocks.api
+    .mockResolvedValueOnce(inicio)
+    .mockRejectedValueOnce(new ApiError("Conexión interrumpida", 503))
+    .mockResolvedValueOnce({ id: "archivo-1" });
+  const tarea = subirArchivo(file(), destino);
+  await vi.waitFor(() => expect(requests).toHaveLength(1));
+  requests[0].ok();
+  await expect(tarea).resolves.toMatchObject({ id: "archivo-1" });
+  expect(requests).toHaveLength(1);
+  expect(mocks.api.mock.calls.map(([ruta]) => ruta)).toEqual([
+    "/archivos/iniciar",
+    "/archivos/archivo-1/confirmar",
+    "/archivos/archivo-1/confirmar",
+  ]);
+});
+
+it("abandona después de dos reintentos y libera la reserva", async () => {
+  const tarea = subirArchivo(file(), destino).catch((e) => e);
+  for (let i = 0; i < 3; i++) {
+    await vi.waitFor(() => expect(requests).toHaveLength(i + 1), {
+      timeout: 2000,
+    });
+    requests[i].fail();
+  }
+  expect(await tarea).toBeInstanceOf(Error);
+  expect(mocks.api.mock.calls.map(([ruta]) => ruta)).toEqual([
+    "/archivos/iniciar",
+    "/archivos/archivo-1/cancelar-subida",
+  ]);
+});
+
+it("cancelar durante la espera impide repetir el PUT", async () => {
+  const control = new AbortController();
+  const tarea = subirArchivo(file(), destino, undefined, control.signal).catch(
+    (e) => e,
+  );
+  await vi.waitFor(() => expect(requests).toHaveLength(1));
+  requests[0].fail();
+  await Promise.resolve();
+  control.abort();
+  expect((await tarea).name).toBe("AbortError");
+  expect(requests).toHaveLength(1);
+  expect(mocks.api).toHaveBeenLastCalledWith(
+    "/archivos/archivo-1/cancelar-subida",
+    { method: "POST" },
+  );
+});
+
+it("reintenta sólo la parte que recibió un 503", async () => {
+  mocks.api.mockResolvedValueOnce({
+    archivoId: "archivo-1",
+    multipart: {
+      uploadId: "u",
+      tamanioParte: 8,
+      partes: [
+        { numero: 1, url: "/parte1" },
+        { numero: 2, url: "/parte2" },
+      ],
+    },
+  });
+  const tarea = subirArchivo(file(), destino);
+  await vi.waitFor(() => expect(requests).toHaveLength(2));
+  requests[0].ok();
+  requests[1].status = 503;
+  requests[1].ok();
+  await vi.waitFor(() => expect(requests).toHaveLength(3));
+  requests[2].ok();
+  await expect(tarea).resolves.toMatchObject({ id: "archivo-1" });
+  const [ruta, opciones] = mocks.api.mock.lastCall!;
+  expect(ruta).toBe("/archivos/archivo-1/confirmar");
+  expect(JSON.parse(opciones.body)).toEqual({
+    partes: [
+      { numero: 1, etag: "etag" },
+      { numero: 2, etag: "etag" },
+    ],
+  });
 });

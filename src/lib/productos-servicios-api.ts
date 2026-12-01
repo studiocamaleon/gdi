@@ -1,3 +1,4 @@
+import { esperar } from "./esperar";
 import type {
   TipoCambioSnapshot,
   CostoMaterialMoneda,
@@ -3133,24 +3134,6 @@ async function consultarTrabajoDurable<T>(path: string, signal?: AbortSignal): P
       await esperar((error.retryAfterSeconds ?? 60) * 1_000, signal);
     }
   }
-}
-
-function esperar(ms: number, signal?: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) {
-      reject(new DOMException("Consulta cancelada.", "AbortError"));
-      return;
-    }
-    const timer = setTimeout(() => {
-      signal?.removeEventListener("abort", cancelar);
-      resolve();
-    }, ms);
-    const cancelar = () => {
-      clearTimeout(timer);
-      reject(new DOMException("Consulta cancelada.", "AbortError"));
-    };
-    signal?.addEventListener("abort", cancelar, { once: true });
-  });
 }
 
 export async function medirSvgFabricacion(req: {
