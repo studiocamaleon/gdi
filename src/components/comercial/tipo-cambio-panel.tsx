@@ -102,7 +102,7 @@ export function TipoCambioPanel({
   onAplicar: (cambio: TipoCambioSnapshot) => Promise<void>;
 }) {
   const contexto = useTipoCambioDocumento();
-  const { moneda } = useConfigRegional();
+  const { moneda, zonaHoraria } = useConfigRegional();
   const cambio = contexto?.cambio;
   const [abierto, setAbierto] = React.useState(false);
   if (moneda.codigo === "USD" && !cambio) return null;
@@ -121,7 +121,7 @@ export function TipoCambioPanel({
       </strong>
       <p className={s.detail}>
         {cambio
-          ? `${cambio.referencia || cambio.fuente} · ${new Date(cambio.capturadoEn).toLocaleString(moneda.locale)}`
+          ? `${cambio.referencia || cambio.fuente} · ${new Date(cambio.capturadoEn).toLocaleString(moneda.locale, { timeZone: zonaHoraria, hourCycle: "h23" })}`
           : "Usa la configuración de la empresa."}
       </p>
       {cambio?.observacion && <p className={s.notice}>{cambio.observacion}</p>}

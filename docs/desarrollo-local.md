@@ -2,7 +2,7 @@
 
 ## Base de trabajo después del cierre de noviembre de 2026
 
-La carpeta principal es la base habitual de desarrollo. La aplicación publicada ejecuta `448fe77aaf5190966472fba0bfd48e47d1304698` del [PR #142](https://github.com/studiocamaleon/gdi/pull/142). [Registro de producción](../deploy/produccion/VALIDACION.md).
+La carpeta principal es la base habitual de desarrollo. La aplicación publicada ejecuta `0271799c1633bfc43313e8aa156b562a3c4987cb` de los [PR #143](https://github.com/studiocamaleon/gdi/pull/143) y [PR #144](https://github.com/studiocamaleon/gdi/pull/144). [Registro de producción](../deploy/produccion/VALIDACION.md).
 
 En la Mac de desarrollo, el lanzador privado `Abrir-Grafoprint-local.command` arranca la rama actual de la carpeta principal: web en `localhost:3000`, API en `127.0.0.1:3001`, base habitual `gdi_saas` en el puerto 5436. Comprueba las conexiones locales, conserva los datos y sólo aplica migraciones revisadas. No copia accesos de staging o producción. Usa Node 24, límites de memoria, tareas programadas y envíos externos desactivados; no inicia workers. Los servicios existentes de Docker mantienen sus recursos.
 
