@@ -1,5 +1,21 @@
 # Validación de producción
 
+## 2026-12-01 — Emisión de OT con cobro y recuperación automática del archivo
+
+Web, API y ambos workers ejecutan `448fe77aaf5190966472fba0bfd48e47d1304698` del [PR #142](https://github.com/studiocamaleon/gdi/pull/142). El generador de PDF ejecuta Chromium `156.0.8078.114` de Debian. La aplicación abrió el ingreso, la API leyó una OT, un cobro y un adjunto, y Gotenberg convirtió una página ficticia a PDF. Hay 326 migraciones aplicadas y ninguna pendiente.
+
+Se promovieron por digest las tres imágenes probadas en staging. Se verificaron la revisión o versión efectiva en los cinco servicios, los recursos y la configuración de cada máquina. Las pruebas que escriben OT, dinero y archivos se hicieron en staging. [Mediciones y recuperación automática](../staging/VALIDACION.md).
+
+| Imagen | Digest desplegado | Digest anterior para reversión |
+|---|---|---|
+| API y workers | `sha256:ba2584994808f1b90f8be5530830424655b2595f94127273deb2155ae3aed2bc` | `sha256:9b97f6781f1cd0a4324421823dd2fac004fffc09d867a8b2407835ef86dbacc4` |
+| Web | `sha256:bf1f33a7d83a498ca62689a951bb6422174731fea9238996c03e22d825394464` | `sha256:002da44c60f3844ece63807a1af48587117271c567cca96504a82496898ad813` |
+| PDF | `sha256:202cccf50639fc390b06535e98f322daba0f09dbbf7a4b6691f567eea23130bc` | `sha256:c0fa0448556408845ed177f395e8b054c488b96e024c4420e55b5182cfff03fd` |
+
+El inventario del copiador incluye las imágenes y el código exactos de la revisión. El código versionado se cifró con la clave propia de este entorno y se custodió en B2 con retención de 31 días. Se verificó la firma del comprobante previo `b078dd8a-1f3e-4801-b92d-b22386f65caa`. El identificador del comprobante posterior, su fecha y el resultado de la verificación quedan en el cierre del [PR #142](https://github.com/studiocamaleon/gdi/pull/142).
+
+Pasaron 22 pruebas locales del flujo de archivos, emisión y consultas. La compilación remota validó los contenedores y la conversión a PDF. [Contenedores y PDF](https://github.com/studiocamaleon/gdi/actions/runs/46700034350/job/142830673526) · [Pruebas HTTP](https://github.com/studiocamaleon/gdi/actions/runs/46700034307/job/142830673037).
+
 ## 2026-11-26 — Carga de archivos en segundo plano al emitir la OT
 
 Web, API y los dos workers ejecutan `573428967301ada397310dfa057175be5fec341e` de los [PR #140](https://github.com/studiocamaleon/gdi/pull/140) y [PR #141](https://github.com/studiocamaleon/gdi/pull/141). El historial tiene 326 migraciones, incluida `20261126190000_trabajo_emision_ot`. La carga de archivos usa el almacenamiento local del navegador y el servicio de archivos existente. Se verificaron los permisos de las tablas nuevas y la lectura de OT.

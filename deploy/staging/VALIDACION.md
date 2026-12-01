@@ -1,5 +1,30 @@
 # Validación de staging — historial
 
+## 2026-12-01 — Emisión de OT con cobro y recuperación automática del archivo
+
+Web, API y ambos workers ejecutan `448fe77aaf5190966472fba0bfd48e47d1304698` del [PR #142](https://github.com/studiocamaleon/gdi/pull/142). El generador de PDF ejecuta Chromium `156.0.8078.114` de Debian. La aplicación abrió el ingreso, la API leyó una OT, un cobro y un adjunto, y Gotenberg convirtió una página ficticia a PDF. Hay 326 migraciones aplicadas y ninguna pendiente.
+
+Se compararon las revisiones `71f26e50a` y `448fe77aa` en el mismo staging. Se midieron cinco emisiones por revisión después de una de calentamiento, con un trabajo a medida, un cobro ficticio de ARS 100 y un PNG de 1.080.993 bytes. El reloj empezó al pulsar **Emitir OT** y terminó al seleccionar **Datos** en la ficha y ver **Punto de entrega**.
+
+| Mediana desde el clic, salvo el tiempo de la petición | Staging previo | PR corregido |
+|---|---:|---:|
+| Ficha utilizable | 2,42 s | 1,67 s |
+| Duración de la petición del cobro | 0,66 s | 0,44 s |
+| Confirmación del archivo | 4,44 s | 4,91 s |
+| Cobros únicos / archivos con descarga idéntica | 5/5 y 5/5 | 5/5 y 5/5 |
+
+Se hicieron dos emisiones adicionales con fallos inducidos en el navegador. En una se interrumpió el primer PUT. En otra se descartó la primera respuesta exitosa de confirmación. En ambos casos el navegador reintentó automáticamente, conservó un solo adjunto y un solo cobro, y la descarga coincidió con los bytes originales por SHA-256. En las 14 OT de la comparación y de recuperación se comprobaron el cobro, su aplicación a la orden, la entrada de caja, el archivo listo y la asignación de fechas. Las cinco mediciones habituales del candidato permitieron usar la ficha mientras el archivo seguía en curso.
+
+| Imagen | Digest desplegado | Digest anterior para reversión |
+|---|---|---|
+| API y workers | `sha256:ba2584994808f1b90f8be5530830424655b2595f94127273deb2155ae3aed2bc` | `sha256:bff8a19b750e1002d6ca26824280b1b5f9a8d3c95e43525b55f7fe6778405c2f` |
+| Web | `sha256:bf1f33a7d83a498ca62689a951bb6422174731fea9238996c03e22d825394464` | `sha256:87b2bd615981b4242e4932d08ee5fedfaf6137a94350bdc37cef001503db07ce` |
+| PDF | `sha256:202cccf50639fc390b06535e98f322daba0f09dbbf7a4b6691f567eea23130bc` | `sha256:c0fa0448556408845ed177f395e8b054c488b96e024c4420e55b5182cfff03fd` |
+
+El inventario del copiador incluye las imágenes y el código exactos de la revisión. El código versionado se cifró con la clave propia de este entorno y se custodió en B2 con retención de 31 días. En el copiador se verificaron la firma del comprobante posterior `4d6e90fb-c8be-451e-acc7-622e24b0bee0` del 2026-12-01T17:33:32.387Z y el tamaño y el SHA-256 del manifiesto cifrado.
+
+Pasaron 22 pruebas locales del flujo de archivos, emisión y consultas. La compilación remota validó los contenedores y la conversión a PDF. [Contenedores y PDF](https://github.com/studiocamaleon/gdi/actions/runs/46700034350/job/142830673526) · [Pruebas HTTP](https://github.com/studiocamaleon/gdi/actions/runs/46700034307/job/142830673037).
+
 ## 2026-11-29 — Emisión de OT con cobro y archivo en staging
 
 La web, la API y los dos workers ejecutan `71f26e50a97c52efd9f7360bb0d4ea7ad6fa0da1` del [PR #142](https://github.com/studiocamaleon/gdi/pull/142). La API respondió con la base disponible, la web abrió la pantalla de ingreso y el servicio de PDF convirtió una página de prueba. Se comprobaron las 326 migraciones aplicadas y los recursos de cada servicio.
