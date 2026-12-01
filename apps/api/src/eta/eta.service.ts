@@ -300,7 +300,7 @@ export class EtaService {
               resolverFamilia(paso.familiaCodigo)?.plantillaCodigo ?? null,
             centroCostoId: paso.centroCostoId,
             maquinaId: paso.maquinaId,
-            requiereMaquina: !admitePasoSinMaquina(paso.familiaCodigo),
+            requiereMaquina: !admitePasoSinMaquina(paso.familiaCodigo, paso.tipoEjecucion),
             demandaHumana:
               paso.maquinaId && paso.estado !== 'hecho'
                 ? aplicarOperacionMaquina(

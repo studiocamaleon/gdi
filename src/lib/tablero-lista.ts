@@ -268,6 +268,6 @@ export function estacionDelPasoVisible(
   if (!step) return item.finished ? "—" : "Sin estación";
   if (step.paso.tipoEjecucion === "tercerizado") return "Proveedor tercerizado";
   return (
-    resolverEstacionDePaso(estaciones, step.paso)?.nombre ?? "Sin estación"
+    resolverEstacionDePaso(estaciones, step.paso)?.nombre ?? (step.paso.tipoEjecucion === "material" ? "Sin máquina" : "Sin estación")
   );
 }

@@ -33,7 +33,7 @@ import {
   materialPriceContext,
   type MaterialUnitContext,
 } from '../inventario/material-units';
-import { admitePasoSinMaquina } from '../productos-servicios/pasos/ruteo-maquina';
+import { admitePasoSinMaquina, esMaterialSinImpresion } from '../productos-servicios/pasos/ruteo-maquina';
 import { demandaDesdeTiempo, combinarDemandas, leerModoOperacionMaquina } from '../eta/motor/demanda-humana';
 import { lineasDesgasteCorte } from './repartir-operaciones-corte';
 import { usaProcesamientoCorte, prepararProcesamientoCorte, calcularProcesamientoCorte } from './procesamiento-corte';
@@ -2220,7 +2220,8 @@ export class MotorUniversalService {
     // La topología se expresa con nodos ejecutables, incluidos los contenedores
     // compuestos, no con sus operaciones privadas de cálculo.
     for (const paso of pasosEjecutados) {
-      paso.requiereMaquina = !admitePasoSinMaquina(paso.familiaCodigo);
+      if (paso.materialSinImpresion && !esMaterialSinImpresion(paso)) delete paso.materialSinImpresion;
+      paso.requiereMaquina = !paso.materialSinImpresion && !admitePasoSinMaquina(paso.familiaCodigo);
       paso.plantillaCodigo = resolverFamilia(paso.familiaCodigo)?.plantillaCodigo ?? null;
     }
     const pasosOperativos = consolidarEtapasCompuestas(pasosEjecutados);
@@ -5419,6 +5420,7 @@ export class MotorUniversalService {
       rutaPasoOrden: paso.rutaPasoOrden,
       familiaCodigo: paso.familiaCodigo,
       nombreVisible: this.resolverNombreVisiblePaso(paso, jobContext),
+      ...(sinImpresion && { materialSinImpresion: true }),
       configPasoId: paso.configPasoId,
       activado: true,
       cantidadManual: cantidadManualConfig ? {

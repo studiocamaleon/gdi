@@ -64,7 +64,7 @@ describe('vencimiento comercial de la orden', () => {
 
 describe('OrdenesTrabajoService — idempotencia de creación', () => {
   it('devuelve la OT existente antes de volver a ejecutar la creación', async () => {
-    const findFirst = jest.fn().mockResolvedValue({ id: 'ot-existente' });
+    const findFirst = jest.fn().mockResolvedValue({ id: 'ot-existente', numero: 'OT-TEST', items: [] });
     const findOne = jest.fn().mockResolvedValue({ id: 'ot-existente' });
     const service = svc() as unknown as {
       prisma: unknown;
@@ -86,7 +86,7 @@ describe('OrdenesTrabajoService — idempotencia de creación', () => {
         tenantId: 'tenant-1',
         idempotencyKey: '2fb1b338-a40d-40a0-8d90-8313b585b6c4',
       },
-      select: { id: true },
+      select: expect.objectContaining({ id: true, numero: true, items: expect.any(Object) }),
     });
     expect(findOne).toHaveBeenCalledWith(auth, 'ot-existente');
   });

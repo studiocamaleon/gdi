@@ -33,6 +33,7 @@ export type OperacionPiloto = {
   familiaCodigo: string;
   maquinaId?: string;
   requiereMaquina?: boolean;
+  tipoEjecucion?: 'interno' | 'material';
   centroCostoId?: string;
   plantillaCodigo?: string | null;
   tecnologia?: string | null;
@@ -351,7 +352,7 @@ export function proponerEntregasPiloto(entrada: EntradaPiloto) {
                 : null,
               estado: 'pendiente',
               iniciadoEl: null,
-              tipoEjecucion: 'interno',
+              tipoEjecucion: o.tipoEjecucion ?? 'interno',
               plazoProveedorDias: null,
             },
           ],

@@ -811,6 +811,21 @@ describe("simularFlujo · traza", () => {
   });
 });
 
+it("el PVC espera la disponibilidad del material y sólo el corte ocupa su máquina", () => {
+  const desde = jul(21, 10);
+  const material = paso(0, "impresion_por_area", {
+    tipoEjecucion: "material", duracionEstimadaMin: 0, planificadoDesde: desde.toISOString(),
+  });
+  const corte = enMaquina(1, "guillotina", 15, "cc-corte");
+  const equipo = estacion({ id: "corte", maquinas: [maquina("cc-corte")] });
+  const { traza, porItem } = correr([item("PVC", [material, corte])], { estaciones: [equipo] });
+  expect(traza[0]).toMatchObject({
+    inicio: desde, fin: desde, parcial: false, duracionMin: 0, reservasHumanas: [],
+  });
+  expect(traza[1]).toMatchObject({ estacionKey: "corte", inicio: desde, duracionMin: 15 });
+  expect(porItem.get("PVC")?.finEstimado).toEqual(jul(21, 10, 15));
+});
+
 // ── Puestos vs máquinas ──────────────────────────────────────────────────
 
 describe("simularFlujo · la máquina es un recurso aparte del puesto", () => {

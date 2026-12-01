@@ -1,4 +1,4 @@
-import { admitePasoSinMaquina } from '../../productos-servicios/pasos/ruteo-maquina';
+import { admitePasoSinMaquina, esMaterialSinImpresion } from '../../productos-servicios/pasos/ruteo-maquina';
 import { demandaDesdeTiempo } from '../motor/demanda-humana';
 /** Adaptación F6 aislada. Consume cotizaciones del servidor, nunca JSON de cliente.
  * Reutiliza planes completos por cantidad; no prorratea tiempos ni corta placas.
@@ -388,6 +388,7 @@ function extraer(fuente: FuenteCotizacionF6, porEntrega = false) {
           t.setupMin <= t.totalMin,
         'falta duración/costo válido de una operación.',
       );
+      const tipoEjecucion = esMaterialSinImpresion(p) ? 'material' : 'interno';
       activos.set(codigo, {
         paso: p,
         ambito,
@@ -398,7 +399,8 @@ function extraer(fuente: FuenteCotizacionF6, porEntrega = false) {
           nombre: p.nombreVisible || p.familiaCodigo,
           familiaCodigo: p.familiaCodigo,
           maquinaId: t.maquinaId ?? undefined,
-          requiereMaquina: !admitePasoSinMaquina(p.familiaCodigo),
+          tipoEjecucion,
+          requiereMaquina: !admitePasoSinMaquina(p.familiaCodigo, tipoEjecucion),
           centroCostoId: t.centroCostoId ?? undefined,
           plantillaCodigo:
             resolverFamilia(p.familiaCodigo)?.plantillaCodigo ?? null,
@@ -682,6 +684,7 @@ export function adaptarCotizacionesF6(s: SolicitudAdaptadorF6) {
     'la política de preparación menciona una operación inexistente.',
   );
   for (const operacion of operaciones) {
+    if (operacion.tipoEjecucion === 'material') continue;
     const estacion = resolverEstacionDePaso(s.taller.estaciones, {
       ...operacion,
       centroCostoId: operacion.centroCostoId ?? null,

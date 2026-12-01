@@ -83,7 +83,8 @@ export type LlegadaEstacion = {
   duracionMin: number;
 };
 
-/** Clave del carril sintético de los pasos que hace un proveedor. */
+/** Carriles de pasos que no consumen capacidad del taller. */
+export const MATERIAL_KEY = '__material__';
 export const PROVEEDOR_KEY = '__proveedor__';
 
 /**
@@ -105,7 +106,7 @@ export type PasoProgramado = {
   pasoIndice: number;
   /** Dependencias reales resueltas por el scheduler, incluso entre items. */
   predecesorPasoIds: string[];
-  /** Id de estación, o SIN_ESTACION_KEY / PROVEEDOR_KEY. */
+  /** Id de estación, o SIN_ESTACION_KEY / PROVEEDOR_KEY / MATERIAL_KEY. */
   estacionKey: string;
   inicio: Date;
   fin: Date;
@@ -769,10 +770,11 @@ export function simularFlujo({
         listoPorPaso.set(pasoId, listo);
       }
 
-      if (esTercerizado(nodo.paso)) {
+      const soloMaterial = nodo.paso.tipoEjecucion === 'material';
+      if (soloMaterial || esTercerizado(nodo.paso)) {
         if (
-          nodo.paso.plazoProveedorDias == null ||
-          nodo.paso.plazoProveedorDias < 0
+          !soloMaterial &&
+          (nodo.paso.plazoProveedorDias == null || nodo.paso.plazoProveedorDias < 0)
         ) {
           resultadoDe(nodo.item).sinEstimar = true;
           itemsSinEstimacion.add(nodo.item.id);
@@ -784,7 +786,7 @@ export function simularFlujo({
           listo,
           inicio: listo,
           est: null,
-          duracion: null,
+          duracion: soloMaterial ? 0 : null,
         };
         candidatos += 1;
         if (!mejor || esMejor(candidato, mejor)) mejor = candidato;
@@ -1023,13 +1025,11 @@ export function simularFlujo({
     let fin: Date;
     let finSeparado: Date;
     let preparacionMin = 0;
-    if (esTercerizado(paso)) {
-      fin = sumarDiasHabiles(
-        listo,
-        paso.plazoProveedorDias!,
-        noLaborables,
-        zona,
-      );
+    if (!est) {
+      // El material ya disponible libera al sucesor sin ocupar el taller.
+      fin = esTercerizado(paso)
+        ? sumarDiasHabiles(listo, paso.plazoProveedorDias!, noLaborables, zona)
+        : listo;
       finSeparado = fin;
     } else {
       fin = mejor.atencion!.fin;
@@ -1056,7 +1056,7 @@ export function simularFlujo({
         pasoId: paso.id,
         pasoIndice: paso.indice,
         predecesorPasoIds: [...(predecesores.get(paso.id) ?? [])],
-        estacionKey: esTercerizado(paso) ? PROVEEDOR_KEY : est!.key,
+        estacionKey: est?.key ?? (esTercerizado(paso) ? PROVEEDOR_KEY : MATERIAL_KEY),
         inicio,
         fin,
         duracionMin: duracion,
@@ -1066,9 +1066,7 @@ export function simularFlujo({
           0,
           Math.round((inicio.getTime() - listo.getTime()) / 60000),
         ),
-        parcial: esTercerizado(paso)
-          ? false
-          : est!.parcial || !!mejor.atencion?.parcial,
+        parcial: !!est?.parcial || !!mejor.atencion?.parcial,
         equipoProduccionId: est?.equipo?.id ?? null,
         atencionPlanificada:
           mejor.atencion && paso.estado === 'pendiente'
@@ -1089,7 +1087,7 @@ export function simularFlujo({
         candidatos,
       });
     }
-    if (!esTercerizado(paso) && listo > ahora) {
+    if (est && listo > ahora) {
       const lista = llegadasPorEstacion.get(est!.key) ?? [];
       lista.push({
         pasoId: paso.id,

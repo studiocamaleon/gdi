@@ -162,7 +162,7 @@ export class DocumentosOrdenService {
         motivo,
         archivos,
         pasos: item.pasos.filter((p) =>
-          p.familiaCodigo?.startsWith('impresion_'),
+          p.tipoEjecucion !== 'material' && p.familiaCodigo?.startsWith('impresion_'),
         ),
       }));
     });

@@ -1,6 +1,6 @@
 import { etapaDeEstacion, type Estacion } from "./estaciones";
 import type { PasoProgramado, ResultadoSimulacion, SimulacionItem } from "./flujo-produccion";
-import { PROVEEDOR_KEY } from "./flujo-produccion";
+import { MATERIAL_KEY, PROVEEDOR_KEY } from "./flujo-produccion";
 import { motivoSinEstacion, resolverEstacionDePaso, SIN_ESTACION_KEY, type TableroItemData, type TableroPasoData } from "./tablero-produccion";
 import { claveFechaEnZona, instanteDe, sumarDiasAClave } from "./zona";
 
@@ -84,13 +84,13 @@ export function crearOperacionesPlan(items: TableroItemData[], estaciones: Estac
     const pasos = [...item.pasos].sort((a, b) => a.indice - b.indice);
     return pasos.filter((paso) => paso.estado !== "hecho").map((paso) => {
       const agenda = agendas.get(paso.id) ?? null;
-      const estacionId = agenda?.estacionKey ?? (paso.tipoEjecucion === "tercerizado" ? PROVEEDOR_KEY : resolverEstacionDePaso(estaciones, paso)?.id ?? SIN_ESTACION_KEY);
+      const estacionId = agenda?.estacionKey ?? (paso.tipoEjecucion === "material" ? MATERIAL_KEY : paso.tipoEjecucion === "tercerizado" ? PROVEEDOR_KEY : resolverEstacionDePaso(estaciones, paso)?.id ?? SIN_ESTACION_KEY);
       const estacion = porEstacion.get(estacionId);
       const eta = simulacion.porItem.get(item.id);
       const anterior = pasos[pasos.findIndex((p) => p.id === paso.id) - 1];
       return {
         id: paso.id, item, paso, agenda, estacionId,
-        estacionNombre: estacion?.nombre ?? (estacionId === PROVEEDOR_KEY ? "Proveedores externos" : "Sin estación"),
+        estacionNombre: estacion?.nombre ?? (estacionId === MATERIAL_KEY ? "Material sin impresión" : estacionId === PROVEEDOR_KEY ? "Proveedores externos" : "Sin estación"),
         maquinaNombre: paso.maquinaId ? maquinas.get(paso.maquinaId) ?? "Máquina sin identificar" : null,
         productoId: producto.id, productoNombre: producto.nombre,
         predecesores: agenda?.predecesorPasoIds ?? (paso.nodoClave ? paso.predecesorPasoIds ?? [] : anterior ? [anterior.id] : []),
@@ -170,7 +170,7 @@ export function gruposPorRecursos(operaciones: OperacionPlan[], estaciones: Esta
     }));
     return {
       id: `recurso:${id}`, nombre: ops[0].estacionNombre, tipo: "estacion", operaciones: ops,
-      detalle: estacion?.planificacionPorEmpleados ? `${estacion.empleados.length} empleados · horarios personales` : estacion?.equipoProduccion?.nombre ?? (id === PROVEEDOR_KEY ? "Plazos de proveedores" : "Equipo sin configurar"),
+      detalle: estacion?.planificacionPorEmpleados ? `${estacion.empleados.length} empleados · horarios personales` : estacion?.equipoProduccion?.nombre ?? (id === MATERIAL_KEY ? "Sin tiempo de taller" : id === PROVEEDOR_KEY ? "Plazos de proveedores" : "Equipo sin configurar"),
       hijos: ops.some((op) => op.paso.maquinaId) ? hijos : [], entrega: null,
     };
   });

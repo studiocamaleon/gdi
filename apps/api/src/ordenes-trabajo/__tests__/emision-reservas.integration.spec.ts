@@ -1,3 +1,4 @@
+import { ArchivosService } from '../../archivos/archivos.service';
 import { EventosSistemaService } from '../../eventos-sistema/eventos-sistema.service';
 import { EmisionWorker } from '../emision.worker';
 import { reclamarEmisiones } from '../trabajos-emision';
@@ -824,6 +825,84 @@ describe('Emisión OT → reservas y necesidades de compras', () => {
       }),
     ).toBe(1);
     expect((await ordenes.create(auth, payload, opciones)).id).toBe(orden.id);
+  });
+
+  const pasoPvc = () => ({
+    activado: true, rutaPasoId: 'pvc', familiaCodigo: 'impresion_por_area',
+    nombreVisible: 'Material sin impresión', tiempo: { totalMin: 0 },
+    materiales: [{
+      materialVarianteId: varianteId, materialDisplayName: 'PVC ficticio',
+      tipoLineaCosto: 'MATERIAL', cantidad: 2, unidad: 'hoja',
+      contextoUnidadesSnapshot: { unidadStock: 'HOJA', unidadCompra: 'HOJA' },
+    }],
+  });
+
+  it.each([
+    ['histórico con nesting', { requiereMaquina: true, nestingResult: { modoColor: 'SIN_IMPRESION' } }],
+    ['histórico sin nesting', { requiereMaquina: true }],
+    ['nuevo', { materialSinImpresion: true, requiereMaquina: false }],
+  ] as const)('convierte PVC sin impresión de un presupuesto %s y reserva el material', async (_, datos) => {
+    await prepararConversion(1);
+    payload.items[0].nombre = 'PVC espumado ficticio';
+    await db.cotizacionItem.update({
+      where: { id: payload.items[0].cotizacionItemId },
+      data: { trazabilidadJson: { pasos: [{ ...pasoPvc(), ...datos }] } },
+    });
+    const id = payload.cotizacionId!;
+    await db.cotizacion.update({
+      where: { id },
+      data: {
+        clienteId: payload.clienteId,
+        emisionJson: JSON.parse(JSON.stringify({ items: payload.items, canalVenta: payload.canalVenta })),
+      },
+    });
+    const presupuestos: PresupuestosService = Object.assign(Object.create(PresupuestosService.prototype), {
+      prisma: db, ordenes, capacidades, archivos: new ArchivosService(db, {} as never, new EventosSistemaService(db)),
+    });
+    const resultado = await presupuestos.convertir(auth, id, {});
+    expect(resultado).toMatchObject({ completa: true, itemsPendientes: 0 });
+    const ot = await db.ordenTrabajo.findUniqueOrThrow({ where: { id: resultado.ordenId } });
+    expect(ot.fechaEntrega).toEqual(new Date('2099-09-22T00:00:00Z'));
+    expect(await db.ordenTrabajoItemPaso.findMany({ where: { ordenId: ot.id } }))
+      .toMatchObject([{ tipoEjecucion: 'material', maquinaId: null, modoRegistro: 'solo_completar' }]);
+    expect((await reservas.consultar(auth.tenantId, ot.id)).control.materiales)
+      .toMatchObject([{ reservada: 2, faltante: 0 }]);
+    expect((await db.cotizacion.findUniqueOrThrow({ where: { id: payload.cotizacionId } })).estado)
+      .toBe('convertido');
+  });
+
+  it('deja la entrega por confirmar cuando falta PVC sin fecha de reposición', async () => {
+    const opciones = await prepararConversion(1);
+    const material = pasoPvc();
+    material.materiales[0].cantidad = 15;
+    await db.cotizacionItem.update({
+      where: { id: payload.items[0].cotizacionItemId },
+      data: { trazabilidadJson: { pasos: [material] } },
+    });
+    const ot = await ordenes.create(auth, payload, opciones);
+    expect(ot.fechaEntrega).toBeNull();
+    expect((await reservas.consultar(auth.tenantId, ot.id)).control.materiales)
+      .toMatchObject([{ reservada: 10, faltante: 5 }]);
+  });
+
+  it.each(['impresión', 'corte'])('mantiene la exigencia de máquina para %s real', async (operacion) => {
+    const opciones = await prepararConversion(1);
+    const impresion = {
+      ...pasoPvc(), nombreVisible: 'Impresión CMYK', nestingResult: { modoColor: 'CMYK' },
+    };
+    const corte = {
+      activado: true, rutaPasoId: 'corte', nombreVisible: 'Corte de PVC',
+      familiaCodigo: 'corte_guillotina', tiempo: { totalMin: 8 }, materiales: [],
+    };
+    await db.cotizacionItem.update({
+      where: { id: payload.items[0].cotizacionItemId },
+      data: { trazabilidadJson: { pasos: operacion === 'impresión' ? [impresion] : [pasoPvc(), corte] } },
+    });
+    const nombre = operacion === 'impresión' ? 'Impresión CMYK' : 'Corte de PVC';
+    await expect(ordenes.create(auth, payload, opciones)).rejects.toThrow(
+      nombre + '. Este paso requiere máquina',
+    );
+    expect(await db.ordenTrabajo.count({ where: { tenantId: auth.tenantId } })).toBe(0);
   });
 
   it('una conversión parcial posterior contempla la primera OT que ya ocupa el taller', async () => {

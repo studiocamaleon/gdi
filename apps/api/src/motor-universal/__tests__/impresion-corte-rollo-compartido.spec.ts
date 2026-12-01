@@ -109,6 +109,7 @@ describe('Vinilo y troquelado comparten un rollo compatible', () => {
   it('cotiza 5.000 piezas de 4 × 4 cm sin impresión y conserva el acomodo en el plotter', async () => {
     const { impresion, corte } = pasos();
     const resultado = await ejecutarMaterial(impresion, [corte]);
+    expect(resultado).toMatchObject({ materialSinImpresion: true, tiempo: { totalMin: 0 } });
     const layout = resultado.outputsCanonicos.layout_produccion;
     const cortado = (await runNestingForPaso(
       corte,

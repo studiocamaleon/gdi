@@ -32,6 +32,7 @@ import { fuentesSimulacion } from "@/lib/fuentes-simulacion";
 import { useConfigRegional } from "@/components/navigation/config-regional-provider";
 import {
   PROVEEDOR_KEY,
+  MATERIAL_KEY,
   type PasoProgramado,
   type ResultadoSimulacion,
 } from "@/lib/flujo-produccion";
@@ -920,7 +921,7 @@ function LineaDeTiempo({
             >
               <div className="n">{c.nombre}</div>
               <div className="m">
-                {c.key === PROVEEDOR_KEY
+                {c.key === MATERIAL_KEY ? "sin máquina" : c.key === PROVEEDOR_KEY
                   ? "externo"
                   : c.puestos
                     ? `${c.puestos} puesto${c.puestos > 1 ? "s" : ""}`
@@ -1252,7 +1253,7 @@ function Proyeccion({
         const esperaN = bs.filter((b) => b.esperaMin > 0).length;
         const tardeN = bs.filter((b) => b.tarde).length;
         const cap =
-          c.key === PROVEEDOR_KEY
+          c.key === MATERIAL_KEY ? "sin máquina" : c.key === PROVEEDOR_KEY
             ? "externo"
             : c.key === SIN_ESTACION_KEY
               ? "capacidad ∞"
@@ -1579,7 +1580,7 @@ function construir(
         estNombre:
           p.estacionKey === SIN_ESTACION_KEY
             ? "Sin estación asignada"
-            : p.estacionKey === PROVEEDOR_KEY
+            : p.estacionKey === MATERIAL_KEY ? "Material sin impresión" : p.estacionKey === PROVEEDOR_KEY
               ? "Proveedor externo"
               : (nombreEstacion.get(p.estacionKey) ?? "Estación"),
         x0: eje.aX(p.inicio),

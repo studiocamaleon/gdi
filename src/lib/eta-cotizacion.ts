@@ -117,6 +117,7 @@ export function itemHipoteticoDesdeCotizacion(
         demandaHumana: demandaDesdeTiempo(t),
         nombre: texto(p.nombreVisible) ?? familia,
         tercerizado: p.tercerizado === true,
+        materialSinImpresion: p.materialSinImpresion === true,
         plazoProveedorDias: minutos(p.plazoProveedorDias),
       });
       if (texto(p.rutaPasoId)) porRuta.set(String(p.rutaPasoId), k);
