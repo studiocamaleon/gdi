@@ -1,5 +1,27 @@
 # Validación de staging — historial
 
+## 2026-12-01 — Tipos de React y dependencia cross-spawn de la API
+
+Web, API y los dos workers ejecutan `0271799c1633bfc43313e8aa156b562a3c4987cb` de los [PR #143](https://github.com/studiocamaleon/gdi/pull/143) y [PR #144](https://github.com/studiocamaleon/gdi/pull/144). La aplicación, marketing y Grafo3D usan `@types/react` 19.3.3 y React 19.3.1. La API confirmó `cross-spawn` 7.1.2 en ejecución. La fecha de captura del tipo de cambio de la ficha se representa en la zona de la empresa durante la primera carga. El esquema tiene 326 migraciones aplicadas y ninguna pendiente.
+
+En Chromium se inició sesión con la cuenta de pruebas, se abrió el tablero, se pasó de lista a Kanban y se abrió una ficha de OT. El primer candidato `02a5a4cf5` mostró una diferencia de tres horas en la fecha del tipo de cambio entre el servidor y el navegador argentino. Con el candidato corregido se repitió el recorrido en Argentina y UTC y se verificó Punto de entrega en la pestaña Datos. El navegador terminó sin excepciones de JavaScript. En la preview autenticada de Vercel se abrió la portada y Grafo3D generó las tres piezas del ejemplo Isologo Grafoprint.
+
+El ingreso respondió HTTP 200, la API informó base disponible y se verificó la lectura de una OT, un cobro y un adjunto listo. Gotenberg convirtió una página ficticia en un PDF válido (8837 bytes).
+
+| Servicio | Imagen publicada | Imagen anterior para reversión | Recursos por máquina |
+|---|---|---|---|
+| Web | `sha256:c58fa537bd8e66ec0d0e9713132be4cfd91f146105f941eec2947f46c0ac92be` | `sha256:95c016f1ea3b4bf9920aecfbf413f0e86d94fcb40d456da616ab6b8a2fc32851` | 1 vCPU shared, 1024 MB |
+| API | `sha256:d585ed6e2054d95a97555a9be69e4ba357df30025d2ad250ef5ba017b82b8b06` | `sha256:8f4f5c7547483702326e5644b89846e7375c3bf2fcd92968529bc034af026f5d` | 1 vCPU shared, 2048 MB |
+| Worker | `sha256:d585ed6e2054d95a97555a9be69e4ba357df30025d2ad250ef5ba017b82b8b06` | `sha256:8f4f5c7547483702326e5644b89846e7375c3bf2fcd92968529bc034af026f5d` | 2 vCPU shared, 4096 MB |
+| Worker PDF | `sha256:d585ed6e2054d95a97555a9be69e4ba357df30025d2ad250ef5ba017b82b8b06` | `sha256:8f4f5c7547483702326e5644b89846e7375c3bf2fcd92968529bc034af026f5d` | 1 vCPU shared, 1024 MB |
+| Generador de PDF | `sha256:202cccf50639fc390b06535e98f322daba0f09dbbf7a4b6691f567eea23130bc` | `sha256:202cccf50639fc390b06535e98f322daba0f09dbbf7a4b6691f567eea23130bc` | 1 vCPU shared, 1024 MB |
+
+La columna de imagen anterior corresponde al primer candidato. Para volver a la publicación validada previa al lote, usar los digests de la revisión `448fe77aa` en la entrada siguiente.
+
+El código Git se cifró con la clave del entorno y se guardó en el depósito privado de B2 con retención de 31 días. Se comparó el hash del archivo original en ambos entornos. El copiador quedó configurado con las imágenes y las fuentes de la versión publicada. Se verificaron la firma del comprobante posterior `3d9ed6f5-04a9-4cc6-820f-1e954bb100ed` del 2026-12-01T19:24:01.313Z, el tamaño y el SHA-256 del manifiesto cifrado.
+
+Pasaron 2870 pruebas de aplicación, 18 de marketing, 447 de Grafo3D, 109 de órdenes y producción y 6 de dependencias de la API. La auditoría de ejecución de la API terminó sin hallazgos altos ni críticos. [Contenedores](https://github.com/studiocamaleon/gdi/actions/runs/46722534379/job/142911548700) · [Accesos HTTP](https://github.com/studiocamaleon/gdi/actions/runs/46722533413/job/142911547951) · [Auditoría npm](https://github.com/studiocamaleon/gdi/actions/runs/46722533490/job/142911548663).
+
 ## 2026-12-01 — Emisión de OT con cobro y recuperación automática del archivo
 
 Web, API y ambos workers ejecutan `448fe77aaf5190966472fba0bfd48e47d1304698` del [PR #142](https://github.com/studiocamaleon/gdi/pull/142). El generador de PDF ejecuta Chromium `156.0.8078.114` de Debian. La aplicación abrió el ingreso, la API leyó una OT, un cobro y un adjunto, y Gotenberg convirtió una página ficticia a PDF. Hay 326 migraciones aplicadas y ninguna pendiente.

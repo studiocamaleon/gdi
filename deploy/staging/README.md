@@ -1,6 +1,8 @@
 # Preparación de staging de Grafoprint
 
-> **Estado vigente al 01/12/2026.** Web, API y workers ejecutan `448fe77aa` del [PR #142](https://github.com/studiocamaleon/gdi/pull/142). La emisión recupera los cortes breves de la carga del archivo y el generador de PDF usa Chromium `156.0.8078.114`. [Mediciones, imágenes y respaldo](VALIDACION.md).
+> **Estado vigente al 01/12/2026.** Web, API y workers ejecutan `0271799c1` de los [PR #143](https://github.com/studiocamaleon/gdi/pull/143) y [PR #144](https://github.com/studiocamaleon/gdi/pull/144). La API usa `cross-spawn` 7.1.2 y los tres proyectos de interfaz usan `@types/react` 19.3.3. [Pruebas, imágenes, reversión y respaldo](VALIDACION.md).
+
+> **Publicación anterior del 01/12/2026.** Web, API y workers ejecutan `448fe77aa` del [PR #142](https://github.com/studiocamaleon/gdi/pull/142). La emisión recupera los cortes breves de la carga del archivo y el generador de PDF usa Chromium `156.0.8078.114`. [Mediciones, imágenes y respaldo](VALIDACION.md).
 
 > **Publicación anterior del 29/11/2026.** Web, API y ambos workers ejecutan `71f26e50a97c52efd9f7360bb0d4ea7ad6fa0da1` del [PR #142](https://github.com/studiocamaleon/gdi/pull/142). La mediana para usar la ficha con cobro y archivo fue de 2,27 s. Un adjunto requirió una nueva carga desde la ficha. La publicación en producción está pendiente. [Pruebas y recuperación del archivo](VALIDACION.md).
 
