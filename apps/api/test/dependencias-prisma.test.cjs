@@ -17,6 +17,17 @@ const configRequire = createRequire(configPath);
 const { deepmerge, deepmergeInto } = configRequire('deepmerge-ts');
 const { loadConfigFromFile } = require(configPath);
 
+test('el transporte de procesos rechaza los argumentos multilínea de Windows', () => {
+  const sdkRequire = createRequire(require.resolve('@modelcontextprotocol/sdk/client/stdio.js'));
+  const escape = sdkRequire('cross-spawn/lib/util/escape');
+  for (const separador of ['\n', '\r']) {
+    const etiqueta = 'Pedido QA' + separador + 'segundo renglón';
+    assert.throws(() => escape.argument(etiqueta), TypeError);
+    assert.throws(() => escape.batchArgument(etiqueta), TypeError);
+  }
+  assert.doesNotThrow(() => escape.batchArgument('Pedido QA'));
+});
+
 test('una plantilla de Effect rechaza texto ambiguo sin bloquear el proceso', () => {
   const result = spawnSync(process.execPath, ['-e', `
     const assert = require('node:assert/strict');
