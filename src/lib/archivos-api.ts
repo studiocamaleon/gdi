@@ -1,4 +1,5 @@
-import { apiRequest } from "@/lib/api";
+import { esperar } from "./esperar";
+import { ApiError, apiRequest } from "@/lib/api";
 import type { Archivo, ArchivoScope } from "@/lib/archivos";
 
 type UrlFirmada = {
@@ -21,6 +22,30 @@ type IniciarRespuesta = {
 
 /** Cuántas partes viajan a la vez. Más no acelera: satura la subida. */
 const PARTES_EN_PARALELO = 3;
+
+// El PUT al mismo destino (o número de parte) y confirmar la misma reserva
+// son idempotentes. Iniciar otra reserva ante una respuesta perdida no lo es.
+async function reintentarTransferencia<T>(
+  enviar: () => Promise<T>,
+  signal?: AbortSignal,
+): Promise<T> {
+  for (let intento = 0; ; intento++) {
+    signal?.throwIfAborted();
+    try {
+      return await enviar();
+    } catch (error) {
+      signal?.throwIfAborted();
+      if (!(error instanceof ApiError) || intento >= 2) throw error;
+      const temporal = [0, 408, 429, 500, 502, 503, 504].includes(error.status);
+      if (!temporal || (error.retryAfterSeconds ?? 0) > 10) throw error;
+      const espera = Math.max(
+        (error.retryAfterSeconds ?? 0) * 1000,
+        350 * 2 ** intento + Math.random() * 250,
+      );
+      await esperar(espera, signal);
+    }
+  }
+}
 
 export async function listarArchivos(
   scope: ArchivoScope,
@@ -141,16 +166,25 @@ export async function subirArchivo(
   try {
     await alReservar?.(inicio.archivoId);
     signal?.throwIfAborted();
-    const partes = inicio.multipart
-      ? await subirEnPartes(inicio.multipart, file, onProgress, signal)
-      : (await subirAlStorage(inicio.subida!, file, onProgress, signal), []);
+    let partes: Array<{ numero: number; etag: string }> = [];
+    if (inicio.multipart) {
+      partes = await subirEnPartes(inicio.multipart, file, onProgress, signal);
+    } else {
+      const subida = inicio.subida!;
+      await reintentarTransferencia(
+        () => subirAlStorage(subida, file, onProgress, signal),
+        signal,
+      );
+    }
     signal?.throwIfAborted();
-    return await apiRequest<Archivo>(
-      `/archivos/${inicio.archivoId}/confirmar`,
-      {
-        method: "POST",
-        body: JSON.stringify(partes.length > 0 ? { partes } : {}),
-      },
+    return await reintentarTransferencia(
+      () =>
+        apiRequest<Archivo>(`/archivos/${inicio.archivoId}/confirmar`, {
+          method: "POST",
+          body: JSON.stringify(partes.length > 0 ? { partes } : {}),
+          signal,
+        }),
+      signal,
     );
   } catch (error) {
     // No usa la señal cancelada. Si el confirmar ya tuvo éxito pero se perdió
@@ -208,14 +242,13 @@ async function subirEnPartes(
       if (!parte) return;
       const desde = (parte.numero - 1) * multipart.tamanioParte;
       const trozo = file.slice(desde, desde + multipart.tamanioParte);
-      const etag = await putConEtag(
-        parte.url,
-        trozo,
+      const etag = await reintentarTransferencia(
+        () =>
+          putConEtag(parte.url, trozo, control.signal, (bytes) => {
+            subidoPorParte.set(parte.numero, bytes);
+            avisar();
+          }),
         control.signal,
-        (bytes) => {
-          subidoPorParte.set(parte.numero, bytes);
-          avisar();
-        },
       );
       resultados.push({ numero: parte.numero, etag });
     }
@@ -258,7 +291,10 @@ function putConEtag(
     xhr.onload = () => {
       if (xhr.status < 200 || xhr.status >= 300) {
         reject(
-          new Error(`El almacenamiento rechazó una parte (${xhr.status}).`),
+          new ApiError(
+            `El almacenamiento rechazó una parte (${xhr.status}).`,
+            xhr.status,
+          ),
         );
         return;
       }
@@ -275,7 +311,7 @@ function putConEtag(
       resolve(etag);
     };
     xhr.onerror = () =>
-      reject(new Error("Se cortó la conexión subiendo una parte."));
+      reject(new ApiError("Se cortó la conexión subiendo una parte.", 0));
     xhr.onabort = () => reject(new DOMException("Cancelado", "AbortError"));
     const cancelar = () => xhr.abort();
     signal?.addEventListener("abort", cancelar, { once: true });
@@ -312,14 +348,15 @@ function subirAlStorage(
         resolve();
       } else {
         reject(
-          new Error(
+          new ApiError(
             `El almacenamiento rechazó la subida (${xhr.status}). Probá de nuevo.`,
+            xhr.status,
           ),
         );
       }
     };
     xhr.onerror = () =>
-      reject(new Error("Se cortó la conexión con el almacenamiento."));
+      reject(new ApiError("Se cortó la conexión con el almacenamiento.", 0));
     xhr.onabort = () => reject(new DOMException("Cancelado", "AbortError"));
 
     const cancelar = () => xhr.abort();
