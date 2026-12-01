@@ -6,6 +6,7 @@ import { PresupuestosView } from "./presupuestos-view";
 import { PresupuestoDetalleView } from "./presupuesto-detalle-view";
 import { CapacidadesProvider } from "@/components/navigation/capacidades-provider";
 import { PermisosProvider } from "@/components/navigation/permisos-provider";
+import { ConfigRegionalProvider } from "@/components/navigation/config-regional-provider";
 import { OrdenSaveActions } from "./orden-resumen-financiero";
 import { funcionesCompatibles } from "@/lib/capacidades";
 
@@ -84,6 +85,24 @@ const button = (html: string, label: string) =>
   )?.[0];
 
 describe("acciones y datos de la ficha de presupuesto", () => {
+  it("muestra la captura del tipo de cambio en la zona horaria de la empresa", () => {
+    const html = renderToStaticMarkup(
+      <ConfigRegionalProvider regional={{ monedaCodigo: "ARS", zonaHoraria: "America/Lima", redondeoPrecio: "moneda" }}>
+        <PresupuestoDetalleView inicial={{
+          ...inicial,
+          tipoCambio: {
+            version: 1, id: "cambio-prueba", monedaOrigen: "USD", monedaDestino: "ARS",
+            paisCodigo: "AR", modo: "manual", origen: "documento", tasa: 100,
+            referencia: "Cotización de prueba", fuente: "manual", fechaFuente: null,
+            capturadoEn: "2026-06-15T02:05:21Z", usuarioId: null, observacion: null,
+          },
+        }} />
+      </ConfigRegionalProvider>,
+    );
+    expect(html).toContain("14/6/2026");
+    expect(html).toContain("21:05:21");
+  });
+
   it("muestra el desglose de cargos en el detalle interno", () => {
     const html = render({ cargos: [{ nombre: "Instalación", descripcion: "Colocación en el local", total: 955900 }] });
     expect(html).toContain("Instalación");

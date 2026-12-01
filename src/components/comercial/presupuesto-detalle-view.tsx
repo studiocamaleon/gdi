@@ -1035,7 +1035,7 @@ function TabProductos({ d }: { d: PresupuestoDetalle }) {
 }
 
 function ResumenFinanciero({ d }: { d: PresupuestoDetalle }) {
-  const { moneda } = useConfigRegional();
+  const { moneda, zonaHoraria } = useConfigRegional();
   return (
     <aside
       className={s.summary}
@@ -1062,7 +1062,7 @@ function ResumenFinanciero({ d }: { d: PresupuestoDetalle }) {
             {d.tipoCambio.monedaDestino}
             <br />
             {d.tipoCambio.referencia} ·{" "}
-            {new Date(d.tipoCambio.capturadoEn).toLocaleString(moneda.locale)}
+            {new Date(d.tipoCambio.capturadoEn).toLocaleString(moneda.locale, { timeZone: zonaHoraria, hourCycle: "h23" })}
           </p>
         )}
         <dl className={s.amounts}>
