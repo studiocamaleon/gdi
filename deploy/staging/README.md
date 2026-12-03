@@ -1,6 +1,8 @@
 # Preparación de staging de Grafoprint
 
-> **Estado vigente al 03/12/2026.** Web, API y los dos workers ejecutan `77629ac0c` del [PR #147](https://github.com/studiocamaleon/gdi/pull/147). Se verificaron el rendimiento de productos por día, semana o mes, la participación por canal y el equilibrio mensual. [Pruebas, imágenes y reversión](VALIDACION.md).
+> **Estado vigente al 03/12/2026.** Web, API y workers ejecutan `4075525e7` del [PR #147](https://github.com/studiocamaleon/gdi/pull/147). Se comprobaron los tres desgloses de Comercial y las marcas de precio, con 327 migraciones aplicadas. [Pruebas, imágenes y reversión](VALIDACION.md).
+
+> **Publicación anterior del 03/12/2026.** Web, API y los dos workers ejecutan `77629ac0c` del [PR #147](https://github.com/studiocamaleon/gdi/pull/147). Se verificaron el rendimiento de productos por día, semana o mes, la participación por canal y el equilibrio mensual. [Pruebas, imágenes y reversión](VALIDACION.md).
 
 > **Publicación anterior del 01/12/2026.** Web, API y workers ejecutan `100ffeccc` de los [PR #145](https://github.com/studiocamaleon/gdi/pull/145) y [PR #146](https://github.com/studiocamaleon/gdi/pull/146). Se verificaron estados y fechas al recargar el tablero y la conversión de un presupuesto de PVC sin impresión. [Pruebas, imágenes y reversión](VALIDACION.md).
 

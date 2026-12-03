@@ -1,5 +1,25 @@
 # Validación de staging — historial
 
+## 2026-12-03 — Ventas por canal, categoría y producto y eventos de precio
+
+La web, la API y los dos workers ejecutan `4075525e7348a4590242f717de375d091f74eb91` del [PR #147](https://github.com/studiocamaleon/gdi/pull/147). Se aplicó `20261203190000_cambios_precio_producto` en staging. Se comprobaron las 327 migraciones, el trigger y los permisos para registrar los cambios y respaldar la tabla.
+
+- **Canal.** La venta neta, su porcentaje, la cantidad de órdenes y su porcentaje coincidieron con las OT de los dos grupos, mostrador (96,04 % de la venta neta) y OT sin canal registrado (3,96 %).
+- **Categoría.** Los importes y porcentajes de las 4 categorías coincidieron con los renglones de las OT emitidas. Los porcentajes visibles sumaron 100,01 % por el redondeo a dos decimales.
+- **Producto.** Se recorrieron 10 páginas y se conciliaron los 93 productos con venta. La búsqueda por código conservó el porcentaje sobre el total del período.
+- **Precios.** En un producto temporal de ensayo se subió el precio fijo, se volvió a guardar el mismo importe, se bajó el precio y se cambió la regla. Se verificaron tres eventos en la base y en la API por día, semana y mes. Chromium mostró las marcas en líneas y barras y el detalle de las fechas locales. Se retiró el producto al terminar.
+
+La conciliación de solo lectura abarcó 131 OT desde 2026-09-01 hasta 2026-12-03. Chromium comprobó los tres desgloses de Comercial, la búsqueda y la paginación. [Abrir Comercial con el período verificado](https://staging.grafoprint.com.ar/reportes/comercial?desde=2026-09-01&hasta=2026-12-03#ventas-por-canal).
+
+Se verificaron la salud de los servicios, el archivo Git cifrado en el depósito de staging con retención de 31 días, la firma del comprobante posterior y la integridad del manifiesto cifrado.
+
+| Servicio | Imagen publicada | Imagen anterior |
+|---|---|---|
+| Web | `sha256:9dcfc85a46f9b916f53767705a484e5e144a5c5e552d575304eec1feeb69453b` | `sha256:a75abc494c46c7d46c7f6093fa22503668b554987e9ec20edac6d1616ae628c9` |
+| API y workers | `sha256:786030c2cde42776180ed2923f39f94bf101a1ab98056103267705b1666a50d6` | `sha256:65fce1666c29043e9bf426fc0530a9e5d91c6f57fda23ebbf6ef07eedfb757fb` |
+
+Para revertir la aplicación, usar las imágenes anteriores y conservar la migración aditiva y su historial.
+
 ## 2026-12-03 — Rendimiento de productos, canales y equilibrio mensual
 
 Web, API y los dos workers de staging ejecutan `77629ac0c6d21a58ad22f14d214e3c7474f52a31` del [PR #147](https://github.com/studiocamaleon/gdi/pull/147). El esquema conserva las 326 migraciones aplicadas.
