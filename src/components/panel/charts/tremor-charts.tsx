@@ -285,7 +285,7 @@ export function TremorSeriesChart({
               aria-label={label}
               aria-describedby={helpId}
               stackOffset="sign"
-              margin={{ top: 12, right: 18, bottom: 8, left: 0 }}
+              margin={{ top: 12, right: line ? 36 : 18, bottom: 8, left: 0 }}
               barCategoryGap="28%"
             >
               <CartesianGrid
