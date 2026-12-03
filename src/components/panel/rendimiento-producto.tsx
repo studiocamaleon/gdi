@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { SelectField } from "@/components/design-system/select-field";
 import { ActionButton } from "@/components/design-system/action-button";
 import { SelectBuscable } from "@/components/ui/select-buscable";
@@ -14,7 +15,7 @@ import {
   type MetaPanel,
 } from "@/lib/panel-api";
 import { fechaDelReporte } from "@/lib/reporte-resumen";
-import { TremorBarChart } from "./charts/tremor-charts";
+import { TremorSeriesChart, type ChartStyle } from "./charts/tremor-charts";
 import { NoData, ReportCard } from "./reportes-ui";
 import shared from "./reportes.module.css";
 import styles from "./reporte-producto.module.css";
@@ -38,16 +39,33 @@ function variacion(actual: number, anterior?: number) {
   return ` (${pct > 0 ? "+" : ""}${numero(pct)}%)`;
 }
 
+const preferenciaGrafico = "grafoprint.reportes.producto.grafico";
+
+function graficoPreferido(): ChartStyle {
+  try {
+    return typeof window !== "undefined" &&
+      window.localStorage.getItem(preferenciaGrafico) === "bar"
+      ? "bar"
+      : "line";
+  } catch {
+    return "line";
+  }
+}
+
 function Evolucion({
   producto,
   desde,
   hasta,
   agrupacion,
+  grafico,
+  cambiarGrafico,
 }: {
   producto: string;
   desde: string;
   hasta: string;
   agrupacion: GranularidadPanel;
+  grafico: ChartStyle;
+  cambiarGrafico: (tipo: ChartStyle) => void;
 }) {
   const { moneda } = useConfigRegional();
   const [puntos, setPuntos] = useState<PuntoRendimientoPanel[]>();
@@ -110,6 +128,14 @@ function Evolucion({
     valor: medida ? (p.cantidades[medida] ?? 0) : p.ventas,
   }));
 
+  // El eje usa la fuente monoespaciada de 11 px. Reservar también el margen
+  // del tick y espacio para el redondeo del extremo que hace Recharts.
+  const magnitud = filas.reduce(
+    (max, p) => Math.max(max, Math.abs(p.valor)),
+    0,
+  );
+  const anchoEje = Math.max(64, formato(-magnitud).length * 7 + 24);
+
   return (
     <>
       <div className={styles.mixToolbar}>
@@ -125,9 +151,22 @@ function Evolucion({
             ]}
           />
         </div>
+        <ToggleGroup
+          aria-label="Tipo de gráfico"
+          variant="outline"
+          value={[grafico]}
+          onValueChange={([tipo]) => {
+            if (tipo === "line" || tipo === "bar") cambiarGrafico(tipo);
+          }}
+        >
+          <ToggleGroupItem value="line">Líneas</ToggleGroupItem>
+          <ToggleGroupItem value="bar">Barras</ToggleGroupItem>
+        </ToggleGroup>
       </div>
       <div className={shared.chartWrap}>
-        <TremorBarChart
+        <TremorSeriesChart
+          variant={grafico}
+          yAxisWidth={anchoEje}
           data={filas}
           index="fecha"
           categories={[{ key: "valor", label: titulo, color: "var(--accent)" }]}
@@ -197,6 +236,15 @@ export function RendimientoProducto({
   productos: OpcionProductoPanel[];
   meta: MetaPanel;
 }) {
+  const [grafico, setGrafico] = useState<ChartStyle>(graficoPreferido);
+  function cambiarGrafico(tipo: ChartStyle) {
+    setGrafico(tipo);
+    try {
+      window.localStorage.setItem(preferenciaGrafico, tipo);
+    } catch {
+      // Con el almacenamiento deshabilitado, la elección dura toda la vista.
+    }
+  }
   const [seleccion, setSeleccion] = useState("");
   const [agrupacion, setAgrupacion] = useState<GranularidadPanel>(
     meta.granularidad,
@@ -252,6 +300,8 @@ export function RendimientoProducto({
               meta.rango.desde,
               meta.rango.hasta,
             ].join("/")}
+            grafico={grafico}
+            cambiarGrafico={cambiarGrafico}
             producto={producto}
             agrupacion={agrupacion}
             desde={meta.rango.desde}

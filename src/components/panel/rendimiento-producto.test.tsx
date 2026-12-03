@@ -7,8 +7,21 @@ import { getRendimientoProducto, type MetaPanel } from "@/lib/panel-api";
 
 vi.mock("@/lib/panel-api", () => ({ getRendimientoProducto: vi.fn() }));
 vi.mock("./charts/tremor-charts", () => ({
-  TremorBarChart: ({ label }: { label: string }) => (
-    <div role="img" aria-label={label} />
+  TremorSeriesChart: ({
+    label,
+    variant,
+    yAxisWidth,
+  }: {
+    label: string;
+    variant: string;
+    yAxisWidth: number;
+  }) => (
+    <div
+      role="img"
+      aria-label={label}
+      data-variant={variant}
+      data-axis-width={yAxisWidth}
+    />
   ),
 }));
 vi.mock("@/components/design-system/select-field", () => ({
@@ -45,17 +58,18 @@ it("permite cambiar el gráfico de importe a cantidades y comparar por mes, sema
     rango: { desde: "2025-01-01", hasta: "2025-04-30" },
     rangoAnterior: { desde: "2024-09-01", hasta: "2024-12-31" },
   };
+  window.localStorage.clear();
   const api = vi.mocked(getRendimientoProducto);
   api.mockResolvedValue([
     {
       fecha: "2025-01-01",
-      ventas: 1200,
+      ventas: 12_000_000,
       ordenes: 1,
       cantidades: { unidad: 20, m2: 1 },
     },
     {
       fecha: "2025-02-01",
-      ventas: 1350,
+      ventas: 13_500_000,
       ordenes: 2,
       cantidades: { unidad: 15 },
     },
@@ -84,13 +98,35 @@ it("permite cambiar el gráfico de importe a cantidades y comparar por mes, sema
     expect(container.textContent).toContain("+12,5%");
     expect(container.textContent).toContain("-25%");
     expect(container.textContent).not.toContain("Infinity");
+    const grafico = () =>
+      container.querySelector('[role="img"]')?.getAttribute("data-variant");
+    const ancho = () =>
+      Number(
+        container
+          .querySelector('[role="img"]')
+          ?.getAttribute("data-axis-width"),
+      );
+    const anchoImportes = ancho();
+    expect(anchoImportes).toBeGreaterThan(64);
+    expect(grafico()).toBe("line");
+    const barras = Array.from(container.querySelectorAll("button")).find(
+      (b) => b.textContent === "Barras",
+    )!;
+    const consultas = api.mock.calls.length;
+    await act(async () => barras.click());
+    expect(grafico()).toBe("bar");
+    expect(barras.getAttribute("aria-pressed")).toBe("true");
+    expect(api).toHaveBeenCalledTimes(consultas);
+    expect(ancho()).toBe(anchoImportes);
     await elegir("Mostrar en el gráfico", "m2");
+    expect(ancho()).toBeLessThan(anchoImportes);
     expect(
       container.querySelector('[role="img"]')?.getAttribute("aria-label"),
     ).toBe("m² por período");
     for (const grupo of ["semana", "dia", "mes"]) {
       await elegir("Agrupar rendimiento por", grupo);
       expect(api).toHaveBeenLastCalledWith("p", grupo, meta.rango);
+      expect(grafico()).toBe("bar");
     }
     api.mockResolvedValueOnce([]);
     await elegir("Agrupar rendimiento por", "dia");
@@ -98,5 +134,6 @@ it("permite cambiar el gráfico de importe a cantidades y comparar por mes, sema
   } finally {
     await act(async () => root.unmount());
     container.remove();
+    window.localStorage.clear();
   }
 });
