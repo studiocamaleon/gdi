@@ -1,5 +1,23 @@
 # Validación de staging — historial
 
+## 2026-12-03 — Rendimiento de productos, canales y equilibrio mensual
+
+Web, API y los dos workers de staging ejecutan `77629ac0c6d21a58ad22f14d214e3c7474f52a31` del [PR #147](https://github.com/studiocamaleon/gdi/pull/147). El esquema conserva las 326 migraciones aplicadas.
+
+- **Rendimiento de productos.** La consulta por día, semana y mes coincidió con las OT en ventas sin IVA, cantidades por unidad de medida y órdenes distintas. Chromium comprobó la búsqueda por código y el cambio de agrupación.
+- **Comercial.** Los porcentajes de ventas y pedidos de los 2 canales coincidieron con los importes y las 131 OT de la empresa de ensayo en el rango del 1 de septiembre al 2 de diciembre.
+- **Equilibrio mensual.** Finanzas y Resumen coincidieron con el cálculo independiente de los 4 meses. En una empresa ficticia, la API calculó el primer cruce el 12 de noviembre y conservó esa fecha después de una pérdida de $100. La transacción se revirtió al terminar.
+
+Pasaron 134 pruebas locales de interfaz y 50 de API. El ingreso a staging, la base y la generación de PDF respondieron correctamente. Se verificaron la referencia del código cifrado para staging con retención de 31 días, la firma del comprobante posterior y la integridad del manifiesto cifrado.
+
+| Servicio | Imagen publicada | Imagen anterior para reversión |
+|---|---|---|
+| Web | `sha256:a75abc494c46c7d46c7f6093fa22503668b554987e9ec20edac6d1616ae628c9` | `sha256:10e7ff2790ba79c9736b436a358afe617865f0ab156768befb2ab7f1157fd517` |
+| API | `sha256:65fce1666c29043e9bf426fc0530a9e5d91c6f57fda23ebbf6ef07eedfb757fb` | `sha256:b0bca4e68ba6418a10cb33f755452d8b0a58d8e9e84ec7a42dec3f69547f8b7e` |
+| Worker | `sha256:65fce1666c29043e9bf426fc0530a9e5d91c6f57fda23ebbf6ef07eedfb757fb` | `sha256:b0bca4e68ba6418a10cb33f755452d8b0a58d8e9e84ec7a42dec3f69547f8b7e` |
+| Worker PDF | `sha256:65fce1666c29043e9bf426fc0530a9e5d91c6f57fda23ebbf6ef07eedfb757fb` | `sha256:b0bca4e68ba6418a10cb33f755452d8b0a58d8e9e84ec7a42dec3f69547f8b7e` |
+| Generador de PDF | `sha256:202cccf50639fc390b06535e98f322daba0f09dbbf7a4b6691f567eea23130bc` | `sha256:202cccf50639fc390b06535e98f322daba0f09dbbf7a4b6691f567eea23130bc` |
+
 ## 2026-12-01 — Recarga del tablero y conversión de PVC
 
 Staging ejecuta `100ffeccc54626bbc8e4887333159b1f911abd10` de los [PR #145](https://github.com/studiocamaleon/gdi/pull/145) y [PR #146](https://github.com/studiocamaleon/gdi/pull/146). Hay 326 migraciones aplicadas y ninguna pendiente.
