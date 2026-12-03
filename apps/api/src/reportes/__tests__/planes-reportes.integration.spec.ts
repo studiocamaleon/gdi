@@ -43,6 +43,7 @@ const rutas = [
   ['finanzas', 'reportes_finanzas'],
   ['producto', 'reportes_comerciales'],
   ['producto/mix-categoria', 'reportes_comerciales'],
+  ['producto/rendimiento', 'reportes_comerciales'],
   ['clientes', 'reportes_comerciales'],
   ['produccion', 'reportes_produccion'],
   ['equipo', 'reportes_produccion'],
@@ -216,6 +217,7 @@ async function preparar(c: Contexto) {
         ? {}
         : {
             ...rango,
+            ...(ruta === 'producto/rendimiento' ? { producto: '00000000-0000-4000-8000-000000000001', agrupacion: 'mes' } : {}),
             ...(ruta === 'producto/mix-categoria' ? { categoria: 'QA' } : {}),
           },
     );

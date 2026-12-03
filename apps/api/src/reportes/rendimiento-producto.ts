@@ -1,0 +1,97 @@
+import { BadRequestException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { claveFechaEnZona } from '../common/zona';
+import { PrismaService } from '../prisma/prisma.service';
+import {
+  diasEntreClaves,
+  finExclusivo,
+  type Granularidad,
+  type Rango,
+} from './periodo';
+
+const historico = Prisma.sql`'h-' || md5(jsonb_build_array(oti.codigo, oti.nombre)::text)`;
+const producto = Prisma.sql`COALESCE(ci."productoId"::text, ${historico})`;
+
+function lineas(tenantId: string, rango: Rango) {
+  return Prisma.sql`
+    FROM "OrdenTrabajo" ot
+    JOIN "OrdenTrabajoItem" oti ON oti."ordenId" = ot.id AND oti."tenantId" = ot."tenantId"
+    LEFT JOIN "CotizacionItem" ci ON ci.id = oti."cotizacionItemId" AND ci."tenantId" = ot."tenantId"
+    WHERE ot."tenantId" = ${tenantId}::uuid AND oti."parentItemId" IS NULL
+      AND ot.estado NOT IN ('borrador', 'cancelada')
+      AND ot."fechaEmision" >= ${rango.desde} AND ot."fechaEmision" < ${finExclusivo(rango)}
+  `;
+}
+
+type Opcion = { clave: string; nombre: string; codigo: string };
+export function opcionesRendimiento(
+  db: PrismaService,
+  tenantId: string,
+  rango: Rango,
+) {
+  return db.$queryRaw<Opcion[]>`
+    WITH vendidos AS (
+      SELECT ${producto} AS clave, MIN(oti.nombre) AS nombre, MIN(oti.codigo) AS codigo, SUM(oti.subtotal) AS ventas
+      ${lineas(tenantId, rango)} GROUP BY 1
+    ), catalogo AS (
+      SELECT id::text AS clave, nombre, codigo FROM "Producto" WHERE "tenantId" = ${tenantId}::uuid
+    )
+    SELECT clave, COALESCE(c.nombre,v.nombre) AS nombre, COALESCE(c.codigo,v.codigo) AS codigo
+    FROM catalogo c FULL JOIN vendidos v USING (clave)
+    ORDER BY v.ventas DESC NULLS LAST, nombre, codigo, clave
+  `;
+}
+
+type Punto = {
+  fecha: string;
+  ventas: number;
+  ordenes: number;
+  cantidades: Record<string, number>;
+};
+const unidades = { dia: 'day', semana: 'week', mes: 'month' } as const;
+
+export async function rendimientoProducto(
+  db: PrismaService,
+  tenantId: string,
+  rango: Rango,
+  clave: string,
+  agrupacion: Granularidad,
+  hoy = new Date(),
+) {
+  const desde = claveFechaEnZona(rango.desde, rango.zona);
+  const hasta = claveFechaEnZona(
+    rango.hasta < hoy ? rango.hasta : hoy,
+    rango.zona,
+  );
+  if (desde > hasta) return [];
+  const unidad = unidades[agrupacion];
+  if (
+    diasEntreClaves(desde, hasta) >
+    { dia: 1, semana: 7, mes: 28 }[agrupacion] * 5000
+  ) {
+    throw new BadRequestException(
+      'Elegí un período más corto o una agrupación mayor para ver el gráfico.',
+    );
+  }
+  return db.$queryRaw<Punto[]>`
+    WITH lineas AS (
+      SELECT date_trunc(${unidad}, (ot."fechaEmision" AT TIME ZONE 'UTC') AT TIME ZONE ${rango.zona}) AS periodo,
+             ot.id, oti.subtotal, oti.cantidad, COALESCE(NULLIF(oti."cantidadUnidad", ''), 'Sin unidad') AS medida
+      ${lineas(tenantId, rango)} AND ${producto} = ${clave} AND ot."fechaEmision" <= ${hoy}
+    ), grupos AS (
+      SELECT periodo, medida, GROUPING(medida) AS total, SUM(cantidad) AS cantidad,
+             SUM(subtotal) AS ventas, COUNT(DISTINCT id)::int AS ordenes
+      FROM lineas GROUP BY GROUPING SETS ((periodo), (periodo, medida))
+    ), puntos AS (
+      SELECT periodo, MAX(ventas) FILTER (WHERE total = 1) AS ventas,
+             MAX(ordenes) FILTER (WHERE total = 1) AS ordenes,
+             jsonb_object_agg(medida, cantidad) FILTER (WHERE total = 0) AS cantidades
+      FROM grupos GROUP BY periodo
+    )
+    SELECT to_char(cal.periodo, 'YYYY-MM-DD') AS fecha, COALESCE(p.ventas,0)::float8 AS ventas,
+           COALESCE(p.ordenes,0) AS ordenes, COALESCE(p.cantidades, '{}'::jsonb) AS cantidades
+    FROM generate_series(date_trunc(${unidad}, ${desde}::date::timestamp),
+                         date_trunc(${unidad}, ${hasta}::date::timestamp), ${'1 ' + unidad}::interval) cal(periodo)
+    LEFT JOIN puntos p USING (periodo) ORDER BY cal.periodo
+  `;
+}
