@@ -283,7 +283,8 @@ export type AdicionalesPanel = {
   porProducto: ProductoAdicionalesPanel[];
 };
 export type OpcionProductoPanel = { clave: string; nombre: string; codigo: string };
-export type PuntoRendimientoPanel = { fecha: string; ventas: number; ordenes: number; cantidades: Record<string, number> };
+export type EventoPrecioPanel = { fecha: string; tipo: "aumento" | "baja" | "regla" };
+export type PuntoRendimientoPanel = { fecha: string; ventas: number; ordenes: number; cantidades: Record<string, number>; eventosPrecio?: EventoPrecioPanel[] };
 export function getRendimientoProducto(producto: string, agrupacion: GranularidadPanel, rango: { desde: string; hasta: string }) {
   const params = new URLSearchParams({ ...rango, producto, agrupacion });
   return apiRequest<PuntoRendimientoPanel[]>(`/reportes/panel/producto/rendimiento?${params}`);

@@ -11,16 +11,19 @@ vi.mock("./charts/tremor-charts", () => ({
     label,
     variant,
     yAxisWidth,
+    annotations,
   }: {
     label: string;
     variant: string;
     yAxisWidth: number;
+    annotations?: { periods: Map<string, string> };
   }) => (
     <div
       role="img"
       aria-label={label}
       data-variant={variant}
       data-axis-width={yAxisWidth}
+      data-markers={JSON.stringify(Array.from(annotations?.periods ?? []))}
     />
   ),
 }));
@@ -72,6 +75,10 @@ it("permite cambiar el gráfico de importe a cantidades y comparar por mes, sema
       ventas: 13_500_000,
       ordenes: 2,
       cantidades: { unidad: 15 },
+      eventosPrecio: [
+        { fecha: "2025-02-10", tipo: "aumento" },
+        { fecha: "2025-02-18", tipo: "regla" },
+      ],
     },
     { fecha: "2025-03-01", ventas: 0, ordenes: 0, cantidades: {} },
     { fecha: "2025-04-01", ventas: 360, ordenes: 1, cantidades: { unidad: 4 } },
@@ -109,6 +116,19 @@ it("permite cambiar el gráfico de importe a cantidades y comparar por mes, sema
     const anchoImportes = ancho();
     expect(anchoImportes).toBeGreaterThan(64);
     expect(grafico()).toBe("line");
+    const marcas = () =>
+      container.querySelector('[role="img"]')?.getAttribute("data-markers");
+    expect(marcas()).toBe(
+      JSON.stringify([["2025-02-01", "2 cambios de precio"]]),
+    );
+    expect(
+      container.querySelector('time[datetime="2025-02-10"]')?.parentElement
+        ?.textContent,
+    ).toContain("Aumento de precio");
+    expect(
+      container.querySelector('time[datetime="2025-02-18"]')?.parentElement
+        ?.textContent,
+    ).toContain("Cambio de regla de precio");
     const barras = Array.from(container.querySelectorAll("button")).find(
       (b) => b.textContent === "Barras",
     )!;
@@ -119,6 +139,7 @@ it("permite cambiar el gráfico de importe a cantidades y comparar por mes, sema
     expect(api).toHaveBeenCalledTimes(consultas);
     expect(ancho()).toBe(anchoImportes);
     await elegir("Mostrar en el gráfico", "m2");
+    expect(marcas()).toContain("2 cambios de precio");
     expect(ancho()).toBeLessThan(anchoImportes);
     expect(
       container.querySelector('[role="img"]')?.getAttribute("aria-label"),
@@ -128,8 +149,21 @@ it("permite cambiar el gráfico de importe a cantidades y comparar por mes, sema
       expect(api).toHaveBeenLastCalledWith("p", grupo, meta.rango);
       expect(grafico()).toBe("bar");
     }
-    api.mockResolvedValueOnce([]);
+    api.mockResolvedValueOnce([
+      {
+        fecha: "2025-04-01",
+        ventas: 0,
+        ordenes: 0,
+        cantidades: {},
+        eventosPrecio: [{ fecha: "2025-04-01", tipo: "baja" }],
+      },
+    ]);
     await elegir("Agrupar rendimiento por", "dia");
+    expect(marcas()).toContain("Baja de precio");
+    expect(container.textContent).toContain("Sin ventas del producto");
+    api.mockResolvedValueOnce([]);
+    await elegir("Agrupar rendimiento por", "mes");
+    expect(container.querySelector('[role="img"]')).toBeNull();
     expect(container.textContent).toContain("Sin ventas del producto");
   } finally {
     await act(async () => root.unmount());

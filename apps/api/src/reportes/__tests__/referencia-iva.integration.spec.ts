@@ -220,7 +220,7 @@ describe('referencia con IVA, sin cargos extra', () => {
           const bruto = 692.65;
           const cierre = new Date('2098-11-14T23:00:00Z');
           expect(await rendimientoProducto(tx as never, tenantId, rango, producto.id, 'dia', cierre))
-            .toEqual([{ fecha: '2098-11-14', ventas: neto, ordenes: 4, cantidades: { unidad: 4 } }]);
+            .toEqual([{ fecha: '2098-11-14', ventas: neto, ordenes: 4, cantidades: { unidad: 4 }, eventosPrecio: [] }]);
           expect(await equilibrioMensual(tx as never, tenantId, rango, cierre)).toEqual([
             expect.objectContaining({ contribucion: 570.63, items: 4, itemsEstimados: 0 }),
           ]);

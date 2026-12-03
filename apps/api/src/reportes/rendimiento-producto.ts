@@ -47,6 +47,7 @@ type Punto = {
   ventas: number;
   ordenes: number;
   cantidades: Record<string, number>;
+  eventosPrecio: { fecha: string; tipo: 'aumento' | 'baja' | 'regla' }[];
 };
 const unidades = { dia: 'day', semana: 'week', mes: 'month' } as const;
 
@@ -87,11 +88,22 @@ export async function rendimientoProducto(
              MAX(ordenes) FILTER (WHERE total = 1) AS ordenes,
              jsonb_object_agg(medida, cantidad) FILTER (WHERE total = 0) AS cantidades
       FROM grupos GROUP BY periodo
+    ), eventos AS (
+      SELECT date_trunc(${unidad}, e.fecha AT TIME ZONE ${rango.zona}) AS periodo,
+             jsonb_agg(jsonb_build_object('fecha', to_char(e.fecha AT TIME ZONE ${rango.zona}, 'YYYY-MM-DD'),
+                                          'tipo', e.tipo) ORDER BY e.fecha, e.id) AS lista
+      FROM "ProductoCambioPrecio" e
+      JOIN "Producto" prod ON prod.id = e."productoId" AND prod."tenantId" = ${tenantId}::uuid
+      WHERE e."productoId" = ${clave.startsWith('h-') ? null : clave}::uuid
+        AND e.fecha >= ${rango.desde} AND e.fecha < ${finExclusivo(rango)} AND e.fecha <= ${hoy}
+      GROUP BY 1
     )
     SELECT to_char(cal.periodo, 'YYYY-MM-DD') AS fecha, COALESCE(p.ventas,0)::float8 AS ventas,
-           COALESCE(p.ordenes,0) AS ordenes, COALESCE(p.cantidades, '{}'::jsonb) AS cantidades
+           COALESCE(p.ordenes,0) AS ordenes, COALESCE(p.cantidades, '{}'::jsonb) AS cantidades,
+           COALESCE(e.lista, '[]'::jsonb) AS "eventosPrecio"
     FROM generate_series(date_trunc(${unidad}, ${desde}::date::timestamp),
                          date_trunc(${unidad}, ${hasta}::date::timestamp), ${'1 ' + unidad}::interval) cal(periodo)
-    LEFT JOIN puntos p USING (periodo) ORDER BY cal.periodo
+    LEFT JOIN puntos p USING (periodo)
+    LEFT JOIN eventos e USING (periodo) ORDER BY cal.periodo
   `;
 }

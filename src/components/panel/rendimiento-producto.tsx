@@ -9,6 +9,7 @@ import { useConfigRegional } from "@/components/navigation/config-regional-provi
 import { formatearMoneda } from "@/lib/moneda";
 import {
   getRendimientoProducto,
+  type EventoPrecioPanel,
   type GranularidadPanel,
   type OpcionProductoPanel,
   type PuntoRendimientoPanel,
@@ -40,6 +41,16 @@ function variacion(actual: number, anterior?: number) {
 }
 
 const preferenciaGrafico = "grafoprint.reportes.producto.grafico";
+
+const tituloEvento: Record<EventoPrecioPanel["tipo"], string> = {
+  aumento: "Aumento de precio",
+  baja: "Baja de precio",
+  regla: "Cambio de regla de precio",
+};
+
+function describirEvento(evento: EventoPrecioPanel) {
+  return `${tituloEvento[evento.tipo]} · ${fechaDelReporte(evento.fecha, "dia", true)}`;
+}
 
 function graficoPreferido(): ChartStyle {
   try {
@@ -109,7 +120,9 @@ function Evolucion({
         Cargando rendimiento…
       </div>
     );
-  if (!puntos.some((p) => p.ordenes > 0))
+  const eventos = puntos.flatMap((p) => p.eventosPrecio ?? []);
+  const hayVentas = puntos.some((p) => p.ordenes > 0);
+  if (!hayVentas && !eventos.length)
     return (
       <NoData
         title="Sin ventas del producto en el período"
@@ -127,6 +140,17 @@ function Evolucion({
     fecha: p.fecha,
     valor: medida ? (p.cantidades[medida] ?? 0) : p.ventas,
   }));
+  const marcas = new Map<string, string>();
+  for (const { fecha, eventosPrecio } of puntos) {
+    if (eventosPrecio?.length) {
+      marcas.set(
+        fecha,
+        eventosPrecio.length === 1
+          ? describirEvento(eventosPrecio[0])
+          : `${eventosPrecio.length} cambios de precio`,
+      );
+    }
+  }
 
   // El eje usa la fuente monoespaciada de 11 px. Reservar también el margen
   // del tick y espacio para el redondeo del extremo que hace Recharts.
@@ -164,8 +188,18 @@ function Evolucion({
         </ToggleGroup>
       </div>
       <div className={shared.chartWrap}>
+        {!hayVentas && (
+          <p className={styles.toolbarHint}>
+            Sin ventas del producto en el período.
+          </p>
+        )}
         <TremorSeriesChart
           variant={grafico}
+          annotations={
+            marcas.size
+              ? { legend: "Cambio de precio de catálogo", periods: marcas }
+              : undefined
+          }
           yAxisWidth={anchoEje}
           data={filas}
           index="fecha"
@@ -176,6 +210,26 @@ function Evolucion({
           labelFormatter={fecha}
         />
       </div>
+      {eventos.length > 0 && (
+        <details className={shared.dataDetails}>
+          <summary>
+            Ver{" "}
+            {eventos.length === 1
+              ? "1 cambio de precio"
+              : `${eventos.length} cambios de precio`}
+          </summary>
+          <ol className={styles.eventosPrecio}>
+            {eventos.map((evento, i) => (
+              <li key={i}>
+                <time dateTime={evento.fecha}>
+                  {fechaDelReporte(evento.fecha, "dia", true)}
+                </time>
+                {tituloEvento[evento.tipo]}
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
       <details className={shared.dataDetails}>
         <summary>Comparar ventas, cantidades y órdenes</summary>
         <p>

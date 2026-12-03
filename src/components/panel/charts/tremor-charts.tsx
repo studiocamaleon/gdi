@@ -236,6 +236,7 @@ type SeriesChartProps = {
   mode?: "stacked" | "grouped";
   allowDecimals?: boolean;
   yAxisWidth?: number;
+  annotations?: { legend: string; periods: Map<string, string> };
 };
 
 export function TremorBarChart(props: SeriesChartProps) {
@@ -244,6 +245,7 @@ export function TremorBarChart(props: SeriesChartProps) {
 
 export function TremorSeriesChart({
   variant,
+  annotations,
   yAxisWidth = 64,
   data,
   index,
@@ -285,7 +287,12 @@ export function TremorSeriesChart({
               aria-label={label}
               aria-describedby={helpId}
               stackOffset="sign"
-              margin={{ top: 12, right: line ? 36 : 18, bottom: 8, left: 0 }}
+              margin={{
+                top: annotations ? 26 : 12,
+                right: line ? 36 : 18,
+                bottom: 8,
+                left: 0,
+              }}
               barCategoryGap="28%"
             >
               <CartesianGrid
@@ -315,6 +322,22 @@ export function TremorSeriesChart({
                 tickMargin={8}
               />
               <ReferenceLine y={0} stroke="var(--border-strong)" />
+              {annotations &&
+                Array.from(annotations.periods, ([period, title]) => (
+                  <ReferenceLine
+                    key={period}
+                    x={period}
+                    stroke="var(--muted-text)"
+                    strokeDasharray="3 4"
+                    label={{
+                      value: "◆",
+                      position: "top",
+                      fontSize: 12,
+                      fill: "var(--foreground)",
+                    }}
+                    aria-label={title}
+                  />
+                ))}
               <Tooltip
                 wrapperStyle={{ outline: "none" }}
                 isAnimationActive={false}
@@ -326,6 +349,7 @@ export function TremorSeriesChart({
                 offset={12}
                 content={({ active, payload, label: pointLabel }) => {
                   if (!active || !payload?.length) return null;
+                  const event = annotations?.periods.get(String(pointLabel));
                   return (
                     <div className={styles.tooltip} role="status">
                       <p>{labelFormatter(String(pointLabel))}</p>
@@ -353,6 +377,7 @@ export function TremorSeriesChart({
                           );
                         })}
                       </div>
+                      {event && <p>{event}</p>}
                     </div>
                   );
                 }}
@@ -363,7 +388,7 @@ export function TremorSeriesChart({
                     key={category.key}
                     name={category.label}
                     dataKey={category.key}
-                    type="linear"
+                    type="monotoneX"
                     stroke={category.color}
                     strokeWidth={2}
                     dot={
@@ -403,6 +428,12 @@ export function TremorSeriesChart({
             {category.label}
           </li>
         ))}
+        {annotations && (
+          <li>
+            <span aria-hidden="true">◆</span>
+            {annotations.legend}
+          </li>
+        )}
       </ul>
     </div>
   );

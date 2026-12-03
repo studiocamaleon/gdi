@@ -3144,6 +3144,7 @@ model Producto {
   pasosExtras                ProductoPasoExtra[]
   cargosDirectosCotizacion   ProductoCargoDirectoCotizacion[]
   preciosEspecialesClientes  ProductoPrecioEspecialClienteV2[]
+  cambiosPrecio              ProductoCambioPrecio[]
   impuestosAplicados         ProductoImpuestoAplicado[]
   comisionesAplicadas        ProductoComisionAplicada[]
   cotizacionItems            CotizacionItem[]
@@ -3155,6 +3156,18 @@ model Producto {
   @@index([tenantId, activo])
   @@index([tenantId, estructuraProducto])
   @@index([subcategoriaComercialId])
+}
+
+/// Cambios efectivos en la configuración de precio del catálogo. El trigger
+/// los registra en la misma transacción que la edición del producto.
+model ProductoCambioPrecio {
+  id         BigInt   @id @default(autoincrement())
+  productoId String   @db.Uuid
+  fecha      DateTime @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(3)
+  tipo       String
+  producto   Producto @relation(fields: [productoId], references: [id], onDelete: Cascade)
+
+  @@index([productoId, fecha])
 }
 
 model ProductoRutaAlternativa {
