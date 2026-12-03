@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useConfigRegional } from "@/components/navigation/config-regional-provider";
 import { abreviarMoneda, formatearMoneda } from "@/lib/moneda";
+import { calidadEquilibrioMes, estadoEquilibrioMes } from '@/lib/equilibrio-mensual';
 import { fechaDelReporte } from "@/lib/reporte-resumen";
 import type { FinanzasData, FranjaAgingPanel } from "@/lib/panel-api";
 import { cn } from "@/lib/utils";
@@ -164,6 +165,16 @@ export function ReporteFinanzas({ d }: { d: FinanzasData }) {
         />
       </div>
 
+      <ReportCard title="Día de equilibrio mensual" description="Primer día en que la contribución acumulada desde el inicio del mes cubrió todos los gastos fijos mensuales. Se reconstruye con las OT y los gastos vigentes al consultar.">
+        {r.equilibrioMensual?.length ? <div className={shared.tableScroll}><table className={shared.table} aria-label="Historial mensual de equilibrio">
+          <thead><tr><th>Al cierre del día</th><th>Gastos fijos del mes</th><th>Contribución</th><th>Primer día de equilibrio</th><th>Saldo al corte</th></tr></thead>
+          <tbody>{r.equilibrioMensual.map(m => <tr key={m.mes}>
+            <th scope="row">{fechaDelReporte(m.corte, "dia", true)}</th><td>{money(m.fijos)}</td><td>{money(m.contribucion)}</td>
+            <td>{estadoEquilibrioMes(m)}{m.itemsEstimados > 0 && <div>{calidadEquilibrioMes(m)}</div>}</td>
+            <td>{m.fijos > 0 ? money(m.saldo) : "—"}</td>
+          </tr>)}</tbody>
+        </table></div> : <NoData title="Sin meses transcurridos" description="Elegí un período hasta la fecha de hoy." />}
+      </ReportCard>
       <div className={styles.primaryGrid}>
         <ReportCard
           title="Ventas vs costo"

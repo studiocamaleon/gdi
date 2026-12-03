@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { FinanzasData } from "@/lib/panel-api";
+import { fechaDelReporte } from '@/lib/reporte-resumen';
 import { ReporteFinanzas } from "./reporte-finanzas";
 
 const datos: FinanzasData = {
@@ -70,6 +71,13 @@ const datos: FinanzasData = {
 const render = (d = datos) => renderToStaticMarkup(<ReporteFinanzas d={d} />);
 
 describe("Reporte Finanzas", () => {
+  it("conserva el primer día alcanzado y el saldo negativo posterior", () => {
+    const html = render({ ...datos, rentabilidad: { ...datos.rentabilidad, equilibrioMensual: [
+      { mes: "2026-09", corte: "2026-09-16", fijos: 1000, contribucion: 900, saldo: -100,
+        primerDia: "2026-09-12", items: 5, itemsEstimados: 2 },
+    ] } });
+    for (const texto of [fechaDelReporte("2026-09-12", "dia", true), "-100", "2 de 5 ítems"]) expect(html).toContain(texto);
+  });
   it("conserva pérdidas y precisión monetaria en los datos del resultado", () => {
     const html = render();
     expect(html).toContain("-19,75");

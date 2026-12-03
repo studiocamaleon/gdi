@@ -24,6 +24,7 @@ import type {
 } from "@/lib/panel-api";
 import { cn } from "@/lib/utils";
 import { Metric, NoData, ReportCard, ReportSource, IvaReference, SalesScopeNote, sumarReferencias } from "./reportes-ui";
+import { RendimientoProducto } from './rendimiento-producto';
 import { ProductoMix, VentasProductoTabla } from "./reporte-producto-mix";
 import shared from "./reportes.module.css";
 import styles from "./reporte-producto.module.css";
@@ -173,6 +174,7 @@ export function ReporteProducto({
         />
       </div>
 
+      <RendimientoProducto productos={d.productosRendimiento ?? []} meta={d.meta} />
       <ProductoMix d={d} rango={rango} />
 
       <div className={shared.detailGrid}>

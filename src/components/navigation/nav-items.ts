@@ -285,7 +285,7 @@ export const NAV: NavItem[] = [
       "Producción",
       "Equipo",
       "Finanzas",
-      "Ventas y producto",
+      "Rendimiento de productos",
       "Salud del ETA",
     ],
   },

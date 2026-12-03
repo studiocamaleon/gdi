@@ -55,6 +55,13 @@ const datos: ComercialPanel & { meta: MetaPanel } = {
 const render = (d = datos) => renderToStaticMarkup(<ReporteComercial d={d} />);
 
 describe("Reporte Comercial", () => {
+  it("distingue participación en ventas y en órdenes, incluso para el canal sin indicar", () => {
+    const html = render({ ...datos, canales: [
+      { canal: "whatsapp", ventas: 650, ventasConIva: 650, ventasPct: 65, ordenes: 2, ordenesPct: 40 },
+      { canal: null, ventas: 350, ventasConIva: 350, ventasPct: 35, ordenes: 3, ordenesPct: 60 },
+    ] });
+    for (const texto of ["WhatsApp", "65%", "40%", "Sin indicar"]) expect(html).toContain(texto);
+  });
   it("muestra el IVA informado como referencia y lo conserva en la exportación, sin estimarlo", () => {
     const html = render({
       ...datos,

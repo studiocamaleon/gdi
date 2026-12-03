@@ -20,6 +20,7 @@ import type {
   RankingPanel,
 } from "@/lib/panel-api";
 import { cn } from "@/lib/utils";
+import { nombreCanalVenta } from '@/lib/canales-venta';
 import { Metric, NoData, ReportCard, ReportSource, IvaReference, SalesScopeNote } from "./reportes-ui";
 import { TremorAreaChart, TremorSparkAreaChart } from "./charts/tremor-charts";
 import shared from "./reportes.module.css";
@@ -340,6 +341,15 @@ export function ReporteComercial({
           hint="Situación actual de clientes recurrentes según su historial de compras. Este indicador no depende del período seleccionado."
         />
       </div>
+      <ReportCard title="Ventas por canal" description="Participación de cada canal en las ventas sin IVA y en las órdenes emitidas del período.">
+        {d.canales?.length ? <div className={shared.tableScroll}><table className={shared.table} aria-label="Participación por canal">
+          <thead><tr><th>Canal de venta</th><th>Ventas</th><th>% de ventas</th><th>OT</th><th>% de OT</th></tr></thead>
+          <tbody>{d.canales.map(c => <tr key={c.canal ?? ""}>
+            <th scope="row">{nombreCanalVenta(c.canal)}</th><td>{money(c.ventas)}<IvaReference value={c.ventasConIva} /></td>
+            <td>{c.ventasPct == null ? "—" : porcentaje(c.ventasPct)}</td><td>{numero(c.ordenes)}</td><td>{porcentaje(c.ordenesPct)}</td>
+          </tr>)}</tbody>
+        </table></div> : <NoData title="Sin órdenes emitidas en el período" description="La participación por canal aparece cuando hay ventas registradas." />}
+      </ReportCard>
       <div className={styles.chartGrid}>
         <ReportCard
           title="Ventas del período"

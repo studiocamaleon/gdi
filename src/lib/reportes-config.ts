@@ -101,8 +101,8 @@ export const REPORTES: Reporte[] = [
   },
   {
     href: "/reportes/producto",
-    label: "Ventas y producto",
-    descripcion: "Mix, materiales, medidas y comportamiento del catálogo.",
+    label: "Rendimiento de productos",
+    descripcion: "Unidades y ventas por producto, evolución del catálogo, materiales y medidas.",
     categoria: "Producto",
     Icon: PackageIcon,
   },

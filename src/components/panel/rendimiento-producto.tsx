@@ -1,0 +1,264 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { SelectField } from "@/components/design-system/select-field";
+import { ActionButton } from "@/components/design-system/action-button";
+import { SelectBuscable } from "@/components/ui/select-buscable";
+import { useConfigRegional } from "@/components/navigation/config-regional-provider";
+import { formatearMoneda } from "@/lib/moneda";
+import {
+  getRendimientoProducto,
+  type GranularidadPanel,
+  type OpcionProductoPanel,
+  type PuntoRendimientoPanel,
+  type MetaPanel,
+} from "@/lib/panel-api";
+import { fechaDelReporte } from "@/lib/reporte-resumen";
+import { TremorBarChart } from "./charts/tremor-charts";
+import { NoData, ReportCard } from "./reportes-ui";
+import shared from "./reportes.module.css";
+import styles from "./reporte-producto.module.css";
+
+const numero = (n: number) =>
+  n.toLocaleString("es-AR", { maximumFractionDigits: 2 });
+const labels: Record<string, string> = {
+  unidad: "Unidades",
+  m2: "m²",
+  metro_lineal: "Metros lineales",
+};
+const agrupaciones = [
+  { value: "dia", label: "Día" },
+  { value: "semana", label: "Semana" },
+  { value: "mes", label: "Mes" },
+] as const;
+
+function variacion(actual: number, anterior?: number) {
+  if (anterior == null || anterior <= 0) return "";
+  const pct = ((actual - anterior) / anterior) * 100;
+  return ` (${pct > 0 ? "+" : ""}${numero(pct)}%)`;
+}
+
+function Evolucion({
+  producto,
+  desde,
+  hasta,
+  agrupacion,
+}: {
+  producto: string;
+  desde: string;
+  hasta: string;
+  agrupacion: GranularidadPanel;
+}) {
+  const { moneda } = useConfigRegional();
+  const [puntos, setPuntos] = useState<PuntoRendimientoPanel[]>();
+  const [error, setError] = useState("");
+  const [intento, setIntento] = useState(0);
+  const [medida, setMedida] = useState("");
+  useEffect(() => {
+    let activo = true;
+    getRendimientoProducto(producto, agrupacion, { desde, hasta })
+      .then((res) => {
+        if (activo) setPuntos(res);
+      })
+      .catch((err: unknown) => {
+        if (activo)
+          setError(err instanceof Error ? err.message : "Volvé a intentar.");
+      });
+    return () => {
+      activo = false;
+    };
+  }, [producto, agrupacion, desde, hasta, intento]);
+
+  if (error)
+    return (
+      <div className={styles.loadState} role="alert">
+        <strong>No se pudo cargar el rendimiento</strong>
+        <p>{error}</p>
+        <ActionButton
+          variant="outline"
+          onPress={() => {
+            setError("");
+            setIntento((i) => i + 1);
+          }}
+        >
+          Reintentar
+        </ActionButton>
+      </div>
+    );
+  if (!puntos)
+    return (
+      <div className={styles.loadState} role="status">
+        Cargando rendimiento…
+      </div>
+    );
+  if (!puntos.some((p) => p.ordenes > 0))
+    return (
+      <NoData
+        title="Sin ventas del producto en el período"
+        description="Podés ampliar el rango de fechas o elegir otro producto."
+      />
+    );
+  const unidades = [
+    ...new Set(puntos.flatMap((p) => Object.keys(p.cantidades))),
+  ].sort();
+  const etiqueta = (u: string) => labels[u] ?? u;
+  const titulo = medida ? etiqueta(medida) : "Ventas netas";
+  const formato = medida ? numero : (n: number) => formatearMoneda(n, moneda);
+  const fecha = (s: string) => fechaDelReporte(s, agrupacion, true);
+  const filas = puntos.map((p) => ({
+    fecha: p.fecha,
+    valor: medida ? (p.cantidades[medida] ?? 0) : p.ventas,
+  }));
+
+  return (
+    <>
+      <div className={styles.mixToolbar}>
+        <div className={styles.categorySelect}>
+          <span>Mostrar en el gráfico</span>
+          <SelectField
+            aria-label="Mostrar en el gráfico"
+            value={medida}
+            onChange={setMedida}
+            options={[
+              { value: "", label: "Ventas netas" },
+              ...unidades.map((u) => ({ value: u, label: etiqueta(u) })),
+            ]}
+          />
+        </div>
+      </div>
+      <div className={shared.chartWrap}>
+        <TremorBarChart
+          data={filas}
+          index="fecha"
+          categories={[{ key: "valor", label: titulo, color: "var(--accent)" }]}
+          label={titulo + " por período"}
+          valueFormatter={formato}
+          tickFormatter={(s) => fechaDelReporte(s, agrupacion)}
+          labelFormatter={fecha}
+        />
+      </div>
+      <details className={shared.dataDetails}>
+        <summary>Comparar ventas, cantidades y órdenes</summary>
+        <p>
+          La variación compara con la fila anterior cuando su valor supera cero.
+          Los períodos de los extremos incluyen sólo los días consultados hasta
+          hoy.
+        </p>
+        <div className={shared.tableScroll}>
+          <table className={shared.table} aria-label="Evolución del producto">
+            <thead>
+              <tr>
+                <th>Período</th>
+                <th>Ventas sin IVA</th>
+                {unidades.map((u) => (
+                  <th key={u}>{etiqueta(u)}</th>
+                ))}
+                <th>OT</th>
+              </tr>
+            </thead>
+            <tbody>
+              {puntos.map((p, i) => {
+                const anterior = puntos[i - 1];
+                return (
+                  <tr key={p.fecha}>
+                    <th scope="row">
+                      {agrupacion === "semana" ? "Semana del " : ""}
+                      {fecha(p.fecha)}
+                    </th>
+                    <td>
+                      {formatearMoneda(p.ventas, moneda)}
+                      {variacion(p.ventas, anterior?.ventas)}
+                    </td>
+                    {unidades.map((u) => (
+                      <td key={u}>
+                        {numero(p.cantidades[u] ?? 0)}
+                        {variacion(
+                          p.cantidades[u] ?? 0,
+                          anterior ? (anterior.cantidades[u] ?? 0) : undefined,
+                        )}
+                      </td>
+                    ))}
+                    <td>{numero(p.ordenes)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </details>
+    </>
+  );
+}
+
+export function RendimientoProducto({
+  productos,
+  meta,
+}: {
+  productos: OpcionProductoPanel[];
+  meta: MetaPanel;
+}) {
+  const [seleccion, setSeleccion] = useState("");
+  const [agrupacion, setAgrupacion] = useState<GranularidadPanel>(
+    meta.granularidad,
+  );
+  const producto = productos.some((p) => p.clave === seleccion)
+    ? seleccion
+    : productos[0]?.clave;
+  return (
+    <ReportCard
+      title="Rendimiento de productos"
+      description="Evolución de las cantidades vendidas y las ventas netas de un producto en el período elegido."
+    >
+      {!producto ? (
+        <NoData
+          title="Sin productos para consultar"
+          description="Los productos del catálogo y los trabajos emitidos aparecen acá."
+        />
+      ) : (
+        <>
+          <div className={styles.mixToolbar}>
+            <div className={styles.categorySelect}>
+              <span>Producto</span>
+              <SelectBuscable
+                ariaLabel="Buscar producto"
+                placeholderBusqueda="Buscar por nombre o código"
+                minimoParaBuscar={0}
+                value={producto}
+                onChange={setSeleccion}
+                opciones={productos.map((p) => ({
+                  value: p.clave,
+                  label: p.nombre,
+                  detalle: p.codigo,
+                }))}
+              />
+            </div>
+            <div className={styles.categorySelect}>
+              <span>Agrupar por</span>
+              <SelectField
+                aria-label="Agrupar rendimiento por"
+                value={agrupacion}
+                onChange={(v) => {
+                  const elegida = agrupaciones.find((a) => a.value === v);
+                  if (elegida) setAgrupacion(elegida.value);
+                }}
+                options={agrupaciones}
+              />
+            </div>
+          </div>
+          <Evolucion
+            key={[
+              producto,
+              agrupacion,
+              meta.rango.desde,
+              meta.rango.hasta,
+            ].join("/")}
+            producto={producto}
+            agrupacion={agrupacion}
+            desde={meta.rango.desde}
+            hasta={meta.rango.hasta}
+          />
+        </>
+      )}
+    </ReportCard>
+  );
+}

@@ -30,7 +30,13 @@ export type CategoriaGastoPanel = { categoria: string; monto: number; pct: numbe
  * Deltas: ventas en % vs. período anterior; márgenes en PUNTOS. null =
  * sin comparativa (el período anterior no tuvo ventas).
  */
+export type MesEquilibrioPanel = {
+  mes: string; corte: string; fijos: number; contribucion: number; saldo: number;
+  primerDia: string | null; items: number; itemsEstimados: number;
+};
+
 export type RentabilidadPanel = {
+  equilibrioMensual?: MesEquilibrioPanel[];
   ventas: number;
   ventasConIva?: number;
   ventasDeltaPct: number | null;
@@ -84,6 +90,7 @@ export type PuntoTicketPanel = {
 /** Celda del heatmap categoría × mes (últimos 12 meses). */
 export type CeldaEstacionalidadPanel = { categoria: string; mes: string; monto: number; montoConIva?: number };
 export type ComercialPanel = {
+  canales?: Array<{ canal: string | null; ventas: number; ventasConIva: number; ordenes: number; ventasPct: number | null; ordenesPct: number }>;
   kpis: {
     ventas: number;
     ventasConIva?: number;
@@ -275,7 +282,15 @@ export type AdicionalesPanel = {
   porAdicional: AdicionalUsoPanel[];
   porProducto: ProductoAdicionalesPanel[];
 };
+export type OpcionProductoPanel = { clave: string; nombre: string; codigo: string };
+export type PuntoRendimientoPanel = { fecha: string; ventas: number; ordenes: number; cantidades: Record<string, number> };
+export function getRendimientoProducto(producto: string, agrupacion: GranularidadPanel, rango: { desde: string; hasta: string }) {
+  const params = new URLSearchParams({ ...rango, producto, agrupacion });
+  return apiRequest<PuntoRendimientoPanel[]>(`/reportes/panel/producto/rendimiento?${params}`);
+}
+
 export type ProductoPanel = {
+  productosRendimiento?: OpcionProductoPanel[];
   margenesVisibles: boolean;
   porCategoria: ProductoMargenPanel[];
   porProducto: ProductoMargenPanel[];
