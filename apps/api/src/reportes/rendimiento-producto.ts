@@ -2,6 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { claveFechaEnZona } from '../common/zona';
 import { PrismaService } from '../prisma/prisma.service';
+import { PRODUCTO_CON_IVA_SQL } from './importes-referencia-sql';
 import {
   diasEntreClaves,
   finExclusivo,
@@ -49,6 +50,34 @@ type Punto = {
   cantidades: Record<string, number>;
   eventosPrecio: { fecha: string; tipo: 'aumento' | 'baja' | 'regla' }[];
 };
+
+export async function participacionProductos(
+  db: PrismaService, tenantId: string, rango: Rango, pagina: number, buscar: string,
+) {
+  const tamano = 10;
+  // Sólo se pagina después de calcular el total del período. Ni buscar por
+  // código ni avanzar de página cambia la participación de un producto.
+  const filas = await db.$queryRaw<(Opcion & { monto: number; montoConIva: number; pct: number | null })[]>`
+    WITH vendidos AS (
+      SELECT ${producto} AS clave, MIN(ci."productoId"::text)::uuid AS catalogo_id,
+             MIN(oti.nombre) AS nombre, MIN(oti.codigo) AS codigo,
+             SUM(oti.subtotal) AS monto, SUM(${Prisma.raw(PRODUCTO_CON_IVA_SQL)}) AS bruto
+      ${lineas(tenantId, rango)} GROUP BY 1
+    ), ranking AS (
+      SELECT v.clave, COALESCE(p.nombre, v.nombre) AS nombre, COALESCE(p.codigo, v.codigo) AS codigo,
+             v.monto, v.bruto, SUM(v.monto) OVER () AS total
+      FROM vendidos v
+      LEFT JOIN "Producto" p ON p.id = v.catalogo_id AND p."tenantId" = ${tenantId}::uuid
+    )
+    SELECT clave, nombre, codigo, monto::float8 AS monto, bruto::float8 AS "montoConIva",
+           ROUND(100 * monto / NULLIF(total, 0), 2)::float8 AS pct
+    FROM ranking
+    WHERE strpos(lower(nombre || ' ' || codigo), lower(${buscar.trim()})) > 0
+    ORDER BY ranking.monto DESC, nombre, codigo, clave
+    LIMIT ${tamano + 1} OFFSET ${(pagina - 1) * tamano}
+  `;
+  return { filas: filas.slice(0, tamano), hayMas: filas.length > tamano };
+}
 const unidades = { dia: 'day', semana: 'week', mes: 'month' } as const;
 
 export async function rendimientoProducto(

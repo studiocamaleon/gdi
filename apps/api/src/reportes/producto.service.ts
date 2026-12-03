@@ -1,5 +1,5 @@
 import { PRODUCTO_CON_IVA_SQL } from './importes-referencia-sql';
-import { opcionesRendimiento, rendimientoProducto } from './rendimiento-producto';
+import { opcionesRendimiento, participacionProductos, rendimientoProducto } from './rendimiento-producto';
 import { Injectable } from '@nestjs/common';
 import { PASOS_ECONOMICOS_SQL, COSTO_VARIABLE_PASO_SQL } from './costos-snapshot-sql';
 import { PrismaService } from '../prisma/prisma.service';
@@ -136,6 +136,10 @@ export class ProductoService {
 
   rendimiento(tenantId: string, rango: Rango, producto: string, agrupacion: Granularidad) {
     return rendimientoProducto(this.prisma, tenantId, rango, producto, agrupacion);
+  }
+
+  participacion(tenantId: string, rango: Rango, pagina: number, buscar: string) {
+    return participacionProductos(this.prisma, tenantId, rango, pagina, buscar);
   }
 
   /** Serie por producto y tabla de margen para la categoría seleccionada. */

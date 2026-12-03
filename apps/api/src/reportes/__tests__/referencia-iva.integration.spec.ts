@@ -1,7 +1,7 @@
 import { PrismaClient, Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { equilibrioMensual } from '../equilibrio-mensual';
-import { rendimientoProducto } from '../rendimiento-producto';
+import { participacionProductos, rendimientoProducto } from '../rendimiento-producto';
 import { RentabilidadService } from '../rentabilidad.service';
 import { VentasService } from '../ventas.service';
 import { ProductoService } from '../producto.service';
@@ -218,6 +218,10 @@ describe('referencia con IVA, sin cargos extra', () => {
           }
           const neto = 650.63;
           const bruto = 692.65;
+          expect(await participacionProductos(tx as never, tenantId, rango, 1, producto.codigo)).toMatchObject({
+            filas: [{ clave: producto.id, nombre: producto.nombre, monto: neto, montoConIva: bruto, pct: 100 }],
+            hayMas: false,
+          });
           const cierre = new Date('2098-11-14T23:00:00Z');
           expect(await rendimientoProducto(tx as never, tenantId, rango, producto.id, 'dia', cierre))
             .toEqual([{ fecha: '2098-11-14', ventas: neto, ordenes: 4, cantidades: { unidad: 4 }, eventosPrecio: [] }]);

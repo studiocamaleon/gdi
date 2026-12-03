@@ -3,6 +3,7 @@ import { PrismaClient } from '@prisma/client';
 import { equilibrioMensual } from '../equilibrio-mensual';
 import {
   opcionesRendimiento,
+  participacionProductos,
   rendimientoProducto,
 } from '../rendimiento-producto';
 import { parseRango, periodoAnterior } from '../periodo';
@@ -176,4 +177,44 @@ it('reconcilia ventas, cantidades y equilibrio en el calendario de la empresa', 
       { timeout: 30000 },
     ),
   ).rejects.toBe(revertir);
+}, 35000);
+
+it('ordena todos los productos y mantiene la participación sobre el período al buscar y paginar', async () => {
+  const revertir = new Error('revertir ranking');
+  await expect(db.$transaction(async tx => {
+    const empresa = await tx.tenant.create({ data: { nombre: 'Ejemplo', slug: randomUUID() } });
+    const tenantId = empresa.id;
+    const hoy = new Date('2025-07-15T13:00:00Z');
+    const rango = parseRango('2025-07-01', '2025-07-31', hoy, 'UTC');
+    const orden = await tx.ordenTrabajo.create({ data: { tenantId, numero: 'MUESTRA', estado: 'produccion', fechaEmision: hoy } });
+    const fila = (codigo: string, subtotal: number, categoriaComercial: string) => ({
+      ordenId: orden.id, tenantId, familia: 'Manual', nombre: 'Producto de muestra', codigo,
+      subtotal, impuestos: 0, total: subtotal, cantidad: 1, cantidadUnidad: 'unidad', categoriaComercial,
+    });
+    await tx.ordenTrabajoItem.createMany({ data: [
+      fila('LIDER', 45, 'Impresos'), fila('LIDER', 5, 'Impresos'),
+      ...Array.from({ length: 10 }, (_, i) => fila('COD-' + i, 5, '   ')),
+    ] });
+    const pagina = (n: number, buscar = '') => participacionProductos(tx as never, tenantId, rango, n, buscar);
+    const comercial = () => new VentasService(tx as never).comercial(tenantId, rango, periodoAnterior(rango), hoy);
+    const r = await comercial();
+    expect(r.kpis.ventas).toBe(100);
+    expect(r.mixCategoria).toMatchObject([{ nombre: 'Impresos', monto: 50, pct: 50 }, { nombre: 'Sin categoría', monto: 50, pct: 50 }]);
+    expect(r.canales).toMatchObject([{ canal: null, ventasPct: 100, ordenes: 1 }]);
+    const primera = await pagina(1);
+    const ultima = await pagina(2);
+    expect(primera.filas).toHaveLength(10);
+    expect(primera.hayMas).toBe(true);
+    expect(primera.filas[0]).toMatchObject({ codigo: 'LIDER', monto: 50, pct: 50 });
+    expect(ultima).toMatchObject({ filas: [{ codigo: 'COD-9', pct: 5 }], hayMas: false });
+    const todas = [...primera.filas, ...ultima.filas];
+    expect(new Set(todas.map(p => p.clave)).size).toBe(11);
+    expect(todas.reduce((s, p) => s + p.pct!, 0)).toBe(100);
+    expect(await pagina(1, 'cod-9')).toEqual(ultima);
+    expect(await pagina(1, '%')).toEqual({ filas: [], hayMas: false });
+    await tx.ordenTrabajoItem.create({ data: fila('AJUSTE', -100, 'Impresos') });
+    expect((await pagina(1, 'LIDER')).filas[0].pct).toBeNull();
+    expect((await comercial()).mixCategoria.every(c => c.pct == null)).toBe(true);
+    throw revertir;
+  }, { timeout: 30000 })).rejects.toBe(revertir);
 }, 35000);

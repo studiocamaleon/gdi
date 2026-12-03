@@ -21,6 +21,7 @@ import { EquipoService } from './equipo.service';
 import { EmbudoService } from './embudo.service';
 import { RangoReporteDto } from './dto/rango-reporte.dto';
 import { RendimientoProductoDto } from './dto/rendimiento-producto.dto';
+import { ParticipacionProductosDto } from './dto/participacion-productos.dto';
 import { MixCategoriaDto } from './dto/mix-categoria.dto';
 import { ActualizarUmbralesDto } from './dto/actualizar-umbrales.dto';
 import { Permiso, RequiereVista } from '../auth/permiso.decorator';
@@ -322,6 +323,14 @@ export class ReportesController {
   async rendimientoProducto(@CurrentSession() auth: CurrentAuth, @Query() query: RendimientoProductoDto) {
     const { rango } = await this.service.resolverRango(auth.tenantId, query);
     return this.productos.rendimiento(auth.tenantId, rango, query.producto, query.agrupacion);
+  }
+
+  @RequiereCapacidad('reportes_comerciales')
+  @Permiso("reportes.producto.ver")
+  @Get('producto/participacion')
+  async participacionProductos(@CurrentSession() auth: CurrentAuth, @Query() query: ParticipacionProductosDto) {
+    const { rango } = await this.service.resolverRango(auth.tenantId, query);
+    return this.productos.participacion(auth.tenantId, rango, query.pagina ?? 1, query.buscar ?? '');
   }
 
   @RequiereCapacidad('reportes_comerciales')

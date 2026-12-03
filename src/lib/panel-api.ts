@@ -72,6 +72,16 @@ function qs(rango?: RangoPanel): string {
 /** Ventas (tab Comercial + top clientes del Resumen). */
 export type RankingPanel = { id: string | null; nombre: string; ordenes: number; facturado: number; facturadoConIva?: number };
 export type MixPanel = { nombre: string; monto: number; montoConIva?: number; pct: number };
+export type ParticipacionVentaPanel = Omit<MixPanel, "pct"> & { pct: number | null };
+export type PaginaVentasProducto = {
+  filas: (ParticipacionVentaPanel & { clave: string; codigo: string })[];
+  hayMas: boolean;
+};
+
+export function getVentasPorProducto(rango: MetaPanel["rango"], pagina: number, buscar: string, signal?: AbortSignal) {
+  const params = new URLSearchParams({ ...rango, pagina: String(pagina), buscar });
+  return apiRequest<PaginaVentasProducto>(`/reportes/panel/producto/participacion?${params}`, { signal });
+}
 export type ClienteDormidoPanel = {
   clienteId: string | null;
   cliente: string;
@@ -112,8 +122,8 @@ export type ComercialPanel = {
   granularidad: GranularidadPanel;
   rankingClientes: RankingPanel[];
   rankingVendedores: RankingPanel[];
-  mixCategoria: MixPanel[];
-  mixTecnologia: MixPanel[];
+  mixCategoria: ParticipacionVentaPanel[];
+  mixTecnologia: ParticipacionVentaPanel[];
   dormidos: ClienteDormidoPanel[];
 };
 

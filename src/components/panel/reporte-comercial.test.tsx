@@ -1,9 +1,15 @@
 // @vitest-environment jsdom
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { describe, expect, it, vi } from "vitest";
 import type { ComercialPanel, MetaPanel } from "@/lib/panel-api";
 import { filasVisibles } from "./reporte-export-button";
 import { ReporteComercial } from "./reporte-comercial";
+import { getVentasPorProducto } from "@/lib/panel-api";
+import { VentasPorProducto } from "./participacion-ventas";
+
+vi.mock("@/lib/panel-api", () => ({ getVentasPorProducto: vi.fn() }));
 
 const datos: ComercialPanel & { meta: MetaPanel } = {
   meta: {
@@ -55,6 +61,46 @@ const datos: ComercialPanel & { meta: MetaPanel } = {
 const render = (d = datos) => renderToStaticMarkup(<ReporteComercial d={d} />);
 
 describe("Reporte Comercial", () => {
+  it("da acceso directo a los tres rankings según el permiso de productos", () => {
+    const html = renderToStaticMarkup(<ReporteComercial d={datos} verProductos />);
+    const dom = new DOMParser().parseFromString(html, "text/html");
+    const accesos = [...dom.querySelectorAll('nav[aria-label="Ir a la distribución de ventas"] a')];
+    expect(accesos.map(a => a.textContent)).toEqual(["Canal", "Categoría", "Producto"]);
+    for (const a of accesos) expect(dom.querySelector(a.getAttribute("href")!)).not.toBeNull();
+    expect(render()).not.toContain('id="ventas-por-producto"');
+    expect(render({ ...datos, mixCategoria: [{ nombre: "Ajustes", monto: 0, pct: null }] })).toContain("Las ventas netas del período suman cero");
+  });
+  it("recorre el ranking por página y busca por código conservando el porcentaje del período", async () => {
+    Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+    const div = document.createElement("div");
+    document.body.appendChild(div);
+    const root = createRoot(div);
+    const api = vi.mocked(getVentasPorProducto);
+    const fila = { nombre: "Producto de muestra", codigo: "COD-11", clave: "once", monto: 5, pct: 5 };
+    api.mockResolvedValueOnce({ filas: [{ ...fila, codigo: "LIDER", monto: 50, pct: 50 }], hayMas: true })
+      .mockResolvedValue({ filas: [fila], hayMas: false });
+    const boton = (texto: string) => [...div.querySelectorAll("button")].find(b => b.textContent === texto)!;
+    try {
+      await act(async () => root.render(<VentasPorProducto rango={datos.meta.rango} />));
+      expect(div.querySelector("table")?.textContent).toContain("50%");
+      await act(async () => boton("Siguiente").click());
+      expect(api).toHaveBeenLastCalledWith(datos.meta.rango, 2, "", expect.any(AbortSignal));
+      expect(div.querySelector("table")?.textContent).toContain("5%");
+      const input = div.querySelector("input")!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "COD-11");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await act(async () => div.querySelector("form")!.requestSubmit());
+      expect(api).toHaveBeenLastCalledWith(datos.meta.rango, 1, "COD-11", expect.any(AbortSignal));
+      expect(div.querySelector("table")?.textContent).toContain("5%");
+      await act(async () => boton("Limpiar").click());
+      expect(api).toHaveBeenLastCalledWith(datos.meta.rango, 1, "", expect.any(AbortSignal));
+    } finally {
+      await act(async () => root.unmount());
+      div.remove();
+    }
+  });
   it("distingue participación en ventas y en órdenes, incluso para el canal sin indicar", () => {
     const html = render({ ...datos, canales: [
       { canal: "whatsapp", ventas: 650, ventasConIva: 650, ventasPct: 65, ordenes: 2, ordenesPct: 40 },

@@ -51,7 +51,7 @@ export const REPORTES: Reporte[] = [
   {
     href: "/reportes/comercial",
     label: "Comercial",
-    descripcion: "Ventas, ticket, clientes principales y mix comercial.",
+    descripcion: "Ventas por canal, categoría y producto. Ticket y clientes principales.",
     categoria: "Comercial",
     Icon: BriefcaseIcon,
   },

@@ -44,6 +44,7 @@ const rutas = [
   ['producto', 'reportes_comerciales'],
   ['producto/mix-categoria', 'reportes_comerciales'],
   ['producto/rendimiento', 'reportes_comerciales'],
+  ['producto/participacion', 'reportes_comerciales'],
   ['clientes', 'reportes_comerciales'],
   ['produccion', 'reportes_produccion'],
   ['equipo', 'reportes_produccion'],
@@ -347,6 +348,7 @@ it('el permiso financiero requiere también la vista; una vista comercial no con
       }
       expect(calculo).not.toHaveBeenCalled();
       f.setAuth({ ...f.completa, permisos: new Set(['reportes.comercial.ver']) });
+      await f.get('producto/participacion').expect(403);
       await f.get('resumen').expect(403);
       await f.get('finanzas').expect(403);
       await f.http
