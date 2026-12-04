@@ -16,10 +16,11 @@ import { fechaDelReporte } from "@/lib/reporte-resumen";
 import type {
   ComercialPanel,
   MetaPanel,
-  MixPanel,
   RankingPanel,
 } from "@/lib/panel-api";
 import { cn } from "@/lib/utils";
+import { nombreCanalVenta } from '@/lib/canales-venta';
+import { TablaParticipacion, VentasPorProducto } from "./participacion-ventas";
 import { Metric, NoData, ReportCard, ReportSource, IvaReference, SalesScopeNote } from "./reportes-ui";
 import { TremorAreaChart, TremorSparkAreaChart } from "./charts/tremor-charts";
 import shared from "./reportes.module.css";
@@ -46,65 +47,6 @@ function DataDetails({
       </summary>
       <div className={shared.tableScroll}>{children}</div>
     </details>
-  );
-}
-
-function SalesMix({
-  rows,
-  technology = false,
-}: {
-  rows: MixPanel[];
-  technology?: boolean;
-}) {
-  const { moneda } = useConfigRegional();
-  if (!rows.length)
-    return (
-      <NoData
-        title="Sin ventas para distribuir"
-        description="La participación aparece cuando hay ventas en el período seleccionado."
-      />
-    );
-  return (
-    <div className={shared.tableScroll}>
-      <table
-        className={cn(shared.table, styles.mixTable)}
-        aria-label={
-          technology ? "Ventas por tecnología" : "Ventas por categoría"
-        }
-      >
-        <thead>
-          <tr>
-            <th scope="col">{technology ? "Tecnología" : "Categoría"}</th>
-            <th scope="col">Participación</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((m) => {
-            const nombre = technology
-              ? technologyCodeLabel(m.nombre) || m.nombre
-              : m.nombre;
-            return (
-              <tr key={m.nombre}>
-                <th scope="row">
-                  <span>{nombre}</span>
-                  <div className={shared.rankTrack} aria-hidden="true">
-                    <span
-                      style={{ width: `${Math.min(100, Math.max(0, m.pct))}%` }}
-                    />
-                  </div>
-                </th>
-                <td
-                  data-reporte-exportar={`${porcentaje(m.pct)} · ${formatearMoneda(m.monto, moneda)} sin IVA${m.montoConIva == null ? "" : ` · ${formatearMoneda(m.montoConIva, moneda)} con IVA`}`}
-                >
-                  <strong>{porcentaje(m.pct)}</strong>
-                  <small>{formatearMoneda(m.monto, moneda)}</small><IvaReference value={m.montoConIva} />
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
   );
 }
 
@@ -270,8 +212,10 @@ function Seasonality({ cells }: { cells: ComercialPanel["estacionalidad"] }) {
 
 export function ReporteComercial({
   d,
+  verProductos = false,
 }: {
   d: ComercialPanel & { meta: MetaPanel };
+  verProductos?: boolean;
 }) {
   const { moneda } = useConfigRegional();
   const k = d.kpis;
@@ -283,7 +227,12 @@ export function ReporteComercial({
   return (
     <div className={shared.report}>
       <div className={shared.periodNote}>
-        <span>Lectura comercial</span>
+        <nav aria-label="Ir a la distribución de ventas" className={styles.accesosVentas}>
+          <span>Ventas por</span>
+          <a href="#ventas-por-canal">Canal</a>
+          <a href="#ventas-por-categoria">Categoría</a>
+          {verProductos && <a href="#ventas-por-producto">Producto</a>}
+        </nav>
         <span data-reporte-periodo>{range}</span>
       </div>
       <SalesScopeNote />
@@ -340,6 +289,38 @@ export function ReporteComercial({
           hint="Situación actual de clientes recurrentes según su historial de compras. Este indicador no depende del período seleccionado."
         />
       </div>
+      <div className={styles.distribuciones}>
+        <div id="ventas-por-canal">
+          <ReportCard title="Ventas por canal" description="Participación en las ventas sin IVA y en las OT emitidas del período.">
+            {d.canales ? (
+              <TablaParticipacion
+                dimension="Canal"
+                label="Participación por canal"
+                filas={d.canales.map(c => ({
+                  clave: c.canal ?? "",
+                  nombre: nombreCanalVenta(c.canal),
+                  monto: c.ventas,
+                  montoConIva: c.ventasConIva,
+                  pct: c.ventasPct,
+                  ordenes: { cantidad: c.ordenes, pct: c.ordenesPct },
+                }))}
+              />
+            ) : (
+              <p className={styles.cardNote}>El detalle por canal todavía no está disponible.</p>
+            )}
+          </ReportCard>
+        </div>
+        <div id="ventas-por-categoria">
+          <ReportCard title="Ventas por categoría" description="Categorías ordenadas por su importe de venta sin IVA en el período.">
+            <TablaParticipacion dimension="Categoría" label="Ventas por categoría" filas={d.mixCategoria} />
+          </ReportCard>
+        </div>
+      </div>
+      {verProductos && <div id="ventas-por-producto" className={styles.detalleProductos}>
+        <ReportCard title="Ventas por producto" description="Productos de mayor a menor venta sin IVA. El porcentaje se calcula sobre el total del período.">
+          <VentasPorProducto key={d.meta.rango.desde + "/" + d.meta.rango.hasta} rango={d.meta.rango} />
+        </ReportCard>
+      </div>}
       <div className={styles.chartGrid}>
         <ReportCard
           title="Ventas del período"
@@ -404,10 +385,10 @@ export function ReporteComercial({
           )}
         </ReportCard>
         <ReportCard
-          title="Mix por categoría"
-          description="Qué categorías aportan a tus ventas · sin IVA"
+          title="Mix por tecnología"
+          description="Participación sobre las ventas · sin IVA"
         >
-          <SalesMix rows={d.mixCategoria} />
+          <TablaParticipacion dimension="Tecnología" label="Ventas por tecnología" filas={d.mixTecnologia.map(m => ({ ...m, clave: m.nombre, nombre: technologyCodeLabel(m.nombre) || m.nombre }))} />
         </ReportCard>
         <ReportCard
           title="Evolución del ticket"
@@ -474,12 +455,7 @@ export function ReporteComercial({
             />
           )}
         </ReportCard>
-        <ReportCard
-          title="Mix por tecnología"
-          description="Participación sobre las ventas · sin IVA"
-        >
-          <SalesMix rows={d.mixTecnologia} technology />
-        </ReportCard>
+
       </div>
       <ReportCard
         title="Estacionalidad por categoría"

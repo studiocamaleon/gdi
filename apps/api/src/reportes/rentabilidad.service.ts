@@ -2,6 +2,7 @@ import { PRODUCTO_CON_IVA_SQL } from './importes-referencia-sql';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PASOS_ECONOMICOS_SQL, COSTO_VARIABLE_PASO_SQL } from './costos-snapshot-sql';
+import { equilibrioMensual } from './equilibrio-mensual';
 import { PrismaService } from '../prisma/prisma.service';
 import { finExclusivo, fraccionMesEnRango, mesesDelRango, type Rango } from './periodo';
 
@@ -155,14 +156,21 @@ export class RentabilidadService {
    * las tabs Resumen y Finanzas.
    */
   async bloque(tenantId: string, rango: Rango, anterior: Rango) {
-    const [actual, prev] = await Promise.all([
+    const [actual, prev, meses] = await Promise.all([
       this.periodo(tenantId, rango),
       this.periodo(tenantId, anterior),
+      this.prisma.$transaction(async (tx) => {
+        // El costo estimado del árbol recursivo dispara JIT incluso con una OT.
+        // SET LOCAL sólo afecta esta consulta y se revierte al liberar la conexión.
+        await tx.$executeRaw`SET LOCAL jit = off`;
+        return equilibrioMensual(tx, tenantId, rango);
+      }),
     ]);
     const sinComparativa = prev.ventas === 0;
     return {
       actual,
       sinComparativa,
+      equilibrioMensual: meses,
       deltas: {
         // Ventas: variación porcentual. Márgenes: variación en PUNTOS.
         ventasPct: prev.ventas > 0 ? r2(((actual.ventas - prev.ventas) / prev.ventas) * 100) : null,

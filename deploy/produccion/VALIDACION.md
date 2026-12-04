@@ -1,5 +1,26 @@
 # Validación de producción
 
+## 2026-12-04 — Ventas por canal, categoría y producto e historial de precios
+
+La web, la API y los dos workers ejecutan `4075525e7348a4590242f717de375d091f74eb91` del [PR #147](https://github.com/studiocamaleon/gdi/pull/147), con las imágenes verificadas en staging. [Abrir Comercial](https://app.grafoprint.com.ar/reportes/comercial#ventas-por-canal).
+
+- **Comercial.** En una transacción de producción de solo lectura se compararon las ventas sin IVA y el número de OT con una suma independiente de los renglones emitidos. Se recorrieron todas las páginas del ranking de productos y se comprobaron los porcentajes de canal, categoría y producto sobre el total del período.
+- **Productos y equilibrio.** Las series diaria, semanal y mensual del producto de mayor venta reprodujeron el mismo importe del período. Se verificó la consulta de eventos de precio y el resultado del equilibrio para los dos meses consultados. En staging se probaron aumentos, bajas, cambios de regla y guardados repetidos en un producto ficticio. [Pruebas en staging](../staging/VALIDACION.md).
+- **Historial de precios.** Se aplicó la migración aditiva `20261203190000_cambios_precio_producto`. Se verificaron las 327 migraciones, el trigger y los permisos de la aplicación y del lector del respaldo. Los cambios de precio se registran a partir de la publicación en producción.
+- **Servicios.** La API y la base respondieron, se comprobaron en lectura una OT, un cobro y un archivo, y el servicio privado generó un PDF válido. La ruta de Comercial llevó al ingreso desde una sesión pública.
+- **Respaldo.** Se guardó el archivo Git del commit en el depósito privado de producción, con cifrado independiente y retención de 31 días. Se verificaron la firma del comprobante previo y la integridad de su manifiesto cifrado. El [cierre del PR #147](https://github.com/studiocamaleon/gdi/pull/147) documenta el comprobante posterior a la publicación.
+
+| Servicio | Imagen en producción | Imagen anterior | Recursos |
+|---|---|---|---|
+| Web | `sha256:9dcfc85a46f9b916f53767705a484e5e144a5c5e552d575304eec1feeb69453b` | `sha256:10e7ff2790ba79c9736b436a358afe617865f0ab156768befb2ab7f1157fd517` | 1 vCPU shared, 1024 MB |
+| API | `sha256:786030c2cde42776180ed2923f39f94bf101a1ab98056103267705b1666a50d6` | `sha256:b0bca4e68ba6418a10cb33f755452d8b0a58d8e9e84ec7a42dec3f69547f8b7e` | 1 vCPU performance, 2048 MB |
+| Worker | `sha256:786030c2cde42776180ed2923f39f94bf101a1ab98056103267705b1666a50d6` | `sha256:b0bca4e68ba6418a10cb33f755452d8b0a58d8e9e84ec7a42dec3f69547f8b7e` | 2 vCPU shared, 4096 MB |
+| Worker PDF | `sha256:786030c2cde42776180ed2923f39f94bf101a1ab98056103267705b1666a50d6` | `sha256:b0bca4e68ba6418a10cb33f755452d8b0a58d8e9e84ec7a42dec3f69547f8b7e` | 1 vCPU shared, 1024 MB |
+| Generador PDF | `sha256:202cccf50639fc390b06535e98f322daba0f09dbbf7a4b6691f567eea23130bc` | `sha256:202cccf50639fc390b06535e98f322daba0f09dbbf7a4b6691f567eea23130bc` | 1 vCPU shared, 1024 MB |
+| Copiador | `sha256:d7fea1e72a9742a8f33df5296983be41ac30012dafbd878361b9fd737a8ef258` | `sha256:d7fea1e72a9742a8f33df5296983be41ac30012dafbd878361b9fd737a8ef258` | 1 vCPU shared, 512 MB |
+
+Para revertir la aplicación, restaurar las imágenes anteriores de la web, la API y los dos workers. Conservar la tabla de cambios de precio y su historial.
+
 ## 2026-12-01 — Recarga del tablero y presupuestos de PVC sin impresión
 
 Web, API y los dos workers ejecutan `100ffeccc54626bbc8e4887333159b1f911abd10` de los [PR #145](https://github.com/studiocamaleon/gdi/pull/145) y [PR #146](https://github.com/studiocamaleon/gdi/pull/146). El esquema tiene 326 migraciones aplicadas.

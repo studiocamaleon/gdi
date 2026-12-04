@@ -20,6 +20,8 @@ import { ClientesService } from './clientes.service';
 import { EquipoService } from './equipo.service';
 import { EmbudoService } from './embudo.service';
 import { RangoReporteDto } from './dto/rango-reporte.dto';
+import { RendimientoProductoDto } from './dto/rendimiento-producto.dto';
+import { ParticipacionProductosDto } from './dto/participacion-productos.dto';
 import { MixCategoriaDto } from './dto/mix-categoria.dto';
 import { ActualizarUmbralesDto } from './dto/actualizar-umbrales.dto';
 import { Permiso, RequiereVista } from '../auth/permiso.decorator';
@@ -89,7 +91,7 @@ export class ReportesController {
       anterior,
     );
     const [
-      { actual, sinComparativa, deltas },
+      { actual, sinComparativa, deltas, equilibrioMensual },
       topClientes,
       topProductos,
       prodKpis,
@@ -125,6 +127,7 @@ export class ReportesController {
         contribucionPct: actual.contribucionPct,
         contribucionDeltaPts: deltas.contribucionPts,
         costosFijos: actual.costosFijos,
+        equilibrioMensual,
         puntoEquilibrio: actual.puntoEquilibrio,
         avancePct: actual.avancePct,
       },
@@ -213,7 +216,7 @@ export class ReportesController {
       auth.tenantId,
       query,
     );
-    const [{ actual, sinComparativa, deltas }, cobranza] = await Promise.all([
+    const [{ actual, sinComparativa, deltas, equilibrioMensual }, cobranza] = await Promise.all([
       this.rentabilidad.bloque(auth.tenantId, rango, anterior),
       this.cobranza.finanzas(auth, rango),
     ]);
@@ -236,6 +239,7 @@ export class ReportesController {
         contribucion: actual.contribucion,
         contribucionPct: actual.contribucionPct,
         costosFijos: actual.costosFijos,
+        equilibrioMensual,
         puntoEquilibrio: actual.puntoEquilibrio,
         avancePct: actual.avancePct,
         gastoPorCategoria: actual.gastoPorCategoria,
@@ -311,6 +315,22 @@ export class ReportesController {
       margenesVisibles: Boolean(auth.permisos?.has('finanzas.ver_margenes')),
       ...producto,
     };
+  }
+
+  @RequiereCapacidad('reportes_comerciales')
+  @Permiso("reportes.producto.ver")
+  @Get('producto/rendimiento')
+  async rendimientoProducto(@CurrentSession() auth: CurrentAuth, @Query() query: RendimientoProductoDto) {
+    const { rango } = await this.service.resolverRango(auth.tenantId, query);
+    return this.productos.rendimiento(auth.tenantId, rango, query.producto, query.agrupacion);
+  }
+
+  @RequiereCapacidad('reportes_comerciales')
+  @Permiso("reportes.producto.ver")
+  @Get('producto/participacion')
+  async participacionProductos(@CurrentSession() auth: CurrentAuth, @Query() query: ParticipacionProductosDto) {
+    const { rango } = await this.service.resolverRango(auth.tenantId, query);
+    return this.productos.participacion(auth.tenantId, rango, query.pagina ?? 1, query.buscar ?? '');
   }
 
   @RequiereCapacidad('reportes_comerciales')

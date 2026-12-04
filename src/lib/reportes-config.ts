@@ -51,7 +51,7 @@ export const REPORTES: Reporte[] = [
   {
     href: "/reportes/comercial",
     label: "Comercial",
-    descripcion: "Ventas, ticket, clientes principales y mix comercial.",
+    descripcion: "Ventas por canal, categoría y producto. Ticket y clientes principales.",
     categoria: "Comercial",
     Icon: BriefcaseIcon,
   },
@@ -101,8 +101,8 @@ export const REPORTES: Reporte[] = [
   },
   {
     href: "/reportes/producto",
-    label: "Ventas y producto",
-    descripcion: "Mix, materiales, medidas y comportamiento del catálogo.",
+    label: "Rendimiento de productos",
+    descripcion: "Unidades y ventas por producto, evolución del catálogo, materiales y medidas.",
     categoria: "Producto",
     Icon: PackageIcon,
   },

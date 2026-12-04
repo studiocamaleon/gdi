@@ -1,4 +1,5 @@
 import { PRODUCTO_CON_IVA_SQL } from './importes-referencia-sql';
+import { opcionesRendimiento, participacionProductos, rendimientoProducto } from './rendimiento-producto';
 import { Injectable } from '@nestjs/common';
 import { PASOS_ECONOMICOS_SQL, COSTO_VARIABLE_PASO_SQL } from './costos-snapshot-sql';
 import { PrismaService } from '../prisma/prisma.service';
@@ -105,7 +106,7 @@ export class ProductoService {
     const hastaExcl = finExclusivo(rango);
     const filtro = { tenantId, desde, hastaExcl };
 
-    const [categoria, producto, papel, tintas, medidas, totalM2, tecnologia, mixEvolutivo, adicionales] =
+    const [categoria, producto, papel, tintas, medidas, totalM2, tecnologia, mixEvolutivo, adicionales, productosRendimiento] =
       await Promise.all([
         this.margenPor(filtro, `COALESCE(NULLIF(oti."categoriaComercial", ''), 'Sin categoría')`),
         this.margenPor(filtro, DIM_PRODUCTO, 20),
@@ -116,9 +117,11 @@ export class ProductoService {
         this.tecnologia(filtro),
         this.serieMix(filtro, granularidad(rango), rango.zona),
         this.adicionales(filtro),
+        opcionesRendimiento(this.prisma, tenantId, rango),
       ]);
 
     return {
+      productosRendimiento,
       porCategoria: categoria,
       porProducto: producto,
       porPapel: papel,
@@ -131,10 +134,15 @@ export class ProductoService {
     };
   }
 
-  /**
-   * Drill del mix evolutivo: dentro de UNA categoría, la serie por
-   * producto y su tabla de margen del período.
-   */
+  rendimiento(tenantId: string, rango: Rango, producto: string, agrupacion: Granularidad) {
+    return rendimientoProducto(this.prisma, tenantId, rango, producto, agrupacion);
+  }
+
+  participacion(tenantId: string, rango: Rango, pagina: number, buscar: string) {
+    return participacionProductos(this.prisma, tenantId, rango, pagina, buscar);
+  }
+
+  /** Serie por producto y tabla de margen para la categoría seleccionada. */
   async mixCategoria(tenantId: string, rango: Rango, categoria: string) {
     const filtro = { tenantId, desde: rango.desde, hastaExcl: finExclusivo(rango) };
     const [serie, productos] = await Promise.all([

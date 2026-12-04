@@ -50,6 +50,24 @@
   font-size: 11px;
   padding-bottom: 8px;
 }
+.eventosPrecio {
+  display: grid;
+  gap: 8px;
+  padding: 0 22px 16px;
+  margin: 0;
+  list-style: none;
+  font-size: 12px;
+}
+.eventosPrecio li {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+.eventosPrecio time {
+  color: var(--muted-text);
+  font-variant-numeric: tabular-nums;
+}
 .mixSummary {
   display: flex;
   justify-content: space-between;

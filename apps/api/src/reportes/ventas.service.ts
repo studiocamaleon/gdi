@@ -27,7 +27,7 @@ const DIAS_DORMIDO = 60;
 const TRUNC: Record<Granularidad, string> = { dia: 'day', semana: 'week', mes: 'month' };
 
 export type RankingItem = { id: string | null; nombre: string; ordenes: number; facturado: number; facturadoConIva: number };
-export type MixItem = { nombre: string; monto: number; montoConIva: number; pct: number };
+export type MixItem = { nombre: string; monto: number; montoConIva: number; pct: number | null };
 export type ClienteDormido = {
   clienteId: string | null;
   cliente: string;
@@ -165,9 +165,9 @@ export class VentasService {
     const hastaExcl = finExclusivo(rango);
     const gran = granularidad(rango);
 
-    const [totalRows, prevRows, anualRows, serieRows, ticketRows, estacionalidadRows, clientes, vendedores, categoria, tecnologia, historia] =
+    const [canales, prevRows, anualRows, serieRows, ticketRows, estacionalidadRows, clientes, vendedores, categoria, tecnologia, historia] =
       await Promise.all([
-        this.totales(tenantId, rango),
+        this.ventasPorCanal(tenantId, rango),
         this.totales(tenantId, anterior),
         this.totales(tenantId, mismoPeriodoAnioAnterior(rango)),
         this.serie(tenantId, rango),
@@ -187,14 +187,14 @@ export class VentasService {
           ORDER BY facturado DESC
         `,
         this.prisma.$queryRaw<Array<{ nombre: string; monto: number; montoConIva: number }>>`
-          SELECT COALESCE(NULLIF(oti."categoriaComercial", ''), 'Sin categoría') AS nombre,
+          SELECT COALESCE(NULLIF(trim(oti."categoriaComercial"), ''), 'Sin categoría') AS nombre,
                  COALESCE(SUM(oti.subtotal), 0)::float8 AS monto,
              COALESCE(SUM(${Prisma.raw(PRODUCTO_CON_IVA_SQL)}), 0)::float8 AS "montoConIva"
           FROM "OrdenTrabajoItem" oti
           JOIN "OrdenTrabajo" ot ON ot.id = oti."ordenId"
           WHERE oti."parentItemId" IS NULL AND oti."tenantId" = ${tenantId}::uuid AND ot.estado NOT IN ('borrador', 'cancelada')
             AND ot."fechaEmision" >= ${desde} AND ot."fechaEmision" < ${hastaExcl}
-          GROUP BY 1 ORDER BY monto DESC
+          GROUP BY 1 ORDER BY monto DESC, nombre
         `,
         this.prisma.$queryRaw<Array<{ nombre: string; monto: number; montoConIva: number }>>`
           SELECT COALESCE(ci."jobContextJson"->>'tecnologia', 'Sin especificar') AS nombre,
@@ -222,10 +222,14 @@ export class VentasService {
         `,
       ]);
 
-    const total = totalRows;
+    const total = canales.reduce((s, c) => ({
+      ventas: s.ventas + c.ventas, ventasConIva: s.ventasConIva + c.ventasConIva,
+      ordenes: s.ordenes + c.ordenes, items: s.items + c.items,
+    }), { ventas: 0, ventasConIva: 0, ordenes: 0, items: 0 });
     const prev = prevRows;
-    const mixCategoria = this.conPct(categoria);
-    const mixTecnologia = this.conPct(tecnologia);
+    const ventasPeriodo = r2(total.ventas);
+    const mixCategoria = this.conPct(categoria, ventasPeriodo);
+    const mixTecnologia = this.conPct(tecnologia, ventasPeriodo);
 
     // Nuevos (primera compra en el rango) y dormidos (recurrentes parados).
     // La medianoche de HOY en la zona del tenant, no la del proceso.
@@ -274,11 +278,32 @@ export class VentasService {
       granularidad: gran,
       rankingClientes: clientes,
       rankingVendedores: vendedores.map((v) => ({ ...v, facturado: r2(v.facturado), facturadoConIva: r2(v.facturadoConIva) })),
+      canales: canales.map((c) => ({
+        canal: c.canal, ventas: r2(c.ventas), ventasConIva: r2(c.ventasConIva), ordenes: c.ordenes,
+        ventasPct: ventasPeriodo !== 0 ? r2(100 * c.ventas / ventasPeriodo) : null,
+        ordenesPct: r2(100 * c.ordenes / total.ordenes),
+      })),
       mixCategoria,
       mixTecnologia,
       dormidos,
       sinComparativa,
     };
+  }
+
+  private ventasPorCanal(tenantId: string, rango: Rango) {
+    return this.prisma.$queryRaw<Array<{
+      canal: string | null; ventas: number; ventasConIva: number; ordenes: number; items: number;
+    }>>`
+      SELECT NULLIF(trim(ot."canalVenta"), '') AS canal, SUM(oti.subtotal)::float8 AS ventas,
+             SUM(${Prisma.raw(PRODUCTO_CON_IVA_SQL)})::float8 AS "ventasConIva",
+             COUNT(DISTINCT ot.id)::int AS ordenes, COUNT(*)::int AS items
+      FROM "OrdenTrabajo" ot
+      JOIN "OrdenTrabajoItem" oti ON oti."ordenId" = ot.id AND oti."tenantId" = ot."tenantId"
+      WHERE ot."tenantId" = ${tenantId}::uuid AND oti."parentItemId" IS NULL
+        AND ot.estado NOT IN ('borrador', 'cancelada')
+        AND ot."fechaEmision" >= ${rango.desde} AND ot."fechaEmision" < ${finExclusivo(rango)}
+      GROUP BY 1 ORDER BY ventas DESC, canal
+    `;
   }
 
   private async totales(tenantId: string, rango: Rango) {
@@ -297,13 +322,12 @@ export class VentasService {
     return rows[0] ?? { ventas: 0, ventasConIva: 0, ordenes: 0, items: 0 };
   }
 
-  private conPct(rows: Array<{ nombre: string; monto: number; montoConIva: number }>): MixItem[] {
-    const total = rows.reduce((a, r) => a + r.monto, 0);
+  private conPct(rows: Array<{ nombre: string; monto: number; montoConIva: number }>, total: number): MixItem[] {
     return rows.map((r) => ({
       nombre: r.nombre,
       monto: r2(r.monto),
       montoConIva: r2(r.montoConIva),
-      pct: total > 0 ? r2((r.monto / total) * 100) : 0,
+      pct: total !== 0 ? r2((r.monto / total) * 100) : null,
     }));
   }
 }

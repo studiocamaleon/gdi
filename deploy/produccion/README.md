@@ -1,6 +1,8 @@
 # Producción de Grafoprint
 
-> **Estado vigente al 01/12/2026.** Web, API y workers ejecutan `100ffeccc` de los [PR #145](https://github.com/studiocamaleon/gdi/pull/145) y [PR #146](https://github.com/studiocamaleon/gdi/pull/146). El tablero conserva los estados y fechas al recargar y un presupuesto de PVC sin impresión se convierte en OT sin exigir máquina. [Pruebas, imágenes y reversión](VALIDACION.md).
+> **Estado vigente al 04/12/2026.** La web, la API y los dos workers ejecutan `4075525e7` del [PR #147](https://github.com/studiocamaleon/gdi/pull/147). Comercial muestra la participación por canal, categoría y producto. Rendimiento de productos incluye las marcas de precio y Finanzas muestra el día de equilibrio mensual. [Pruebas, imágenes y reversión](VALIDACION.md).
+
+> **Publicación anterior del 01/12/2026.** Web, API y workers ejecutan `100ffeccc` de los [PR #145](https://github.com/studiocamaleon/gdi/pull/145) y [PR #146](https://github.com/studiocamaleon/gdi/pull/146). El tablero conserva los estados y fechas al recargar y un presupuesto de PVC sin impresión se convierte en OT sin exigir máquina. [Pruebas, imágenes y reversión](VALIDACION.md).
 
 > **Publicación anterior del 01/12/2026.** Web, API y workers ejecutan `0271799c1` de los [PR #143](https://github.com/studiocamaleon/gdi/pull/143) y [PR #144](https://github.com/studiocamaleon/gdi/pull/144). La API usa `cross-spawn` 7.1.2 y los tres proyectos de interfaz usan `@types/react` 19.3.3. [Pruebas, imágenes, reversión y respaldo](VALIDACION.md).
 

@@ -15,6 +15,7 @@ import {
   TargetIcon,
   TriangleAlertIcon,
 } from "lucide-react";
+import { calidadEquilibrioMes, estadoEquilibrioMes } from '@/lib/equilibrio-mensual';
 import { useConfigRegional } from "@/components/navigation/config-regional-provider";
 import { usePuedeFn } from "@/components/navigation/permisos-provider";
 import { ActionLink } from "@/components/design-system/action-link";
@@ -51,6 +52,7 @@ export function ResumenEjecutivo({ d }: { d: ResumenData }) {
         ? ruta
         : `${ruta}?periodo=${periodo}`;
   const r = d.rentabilidad;
+  const mes = r.equilibrioMensual?.at(-1);
   const serie = serieDelResumen(d.serie);
   const monto = (v: number) => formatearMoneda(v, moneda, { decimales: 0 });
   const montoExacto = (v: number) => formatearMoneda(v, moneda);
@@ -307,6 +309,12 @@ export function ResumenEjecutivo({ d }: { d: ResumenData }) {
               }
             />
           )}
+          {mes && <div className={styles.cardAction}>
+            <strong>Equilibrio mensual · {fechaDelReporte(mes.corte, "mes")}</strong>
+            <p>{estadoEquilibrioMes(mes)}</p>
+            {mes.fijos > 0 && <p>{mes.saldo < 0 ? "Contribución que falta" : "Excedente de contribución"} al {fechaDelReporte(mes.corte, "dia")}: {montoExacto(Math.abs(mes.saldo))}</p>}
+            {mes.itemsEstimados > 0 && <small>{calidadEquilibrioMes(mes)}</small>}
+          </div>}
           {destinos.has("/reportes/finanzas") ? (
             <div className={styles.cardAction}>
               <ActionLink variant="outline" href={href("/reportes/finanzas")}>

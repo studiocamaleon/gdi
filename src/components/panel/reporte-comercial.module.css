@@ -10,6 +10,45 @@
   gap: 20px;
   align-items: start;
 }
+.distribuciones {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 20px;
+}
+.accesosVentas,
+.controles {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+.accesosVentas a {
+  color: var(--foreground);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.controles {
+  padding: 12px 20px;
+  font-size: 12px;
+}
+.controles input {
+  flex: 1 1 160px;
+  max-width: 360px;
+}
+.codigo {
+  display: block;
+  color: var(--muted-text);
+  font-weight: 400;
+}
+.distribuciones > div,
+.detalleProductos {
+  min-width: 0;
+  scroll-margin-top: 76px;
+}
+.chartGrid > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
 .cardNote {
   margin: 0;
   padding: 14px 22px;
@@ -129,6 +168,7 @@
   }
 }
 @container reporte (max-width: 850px) {
+  .distribuciones,
   .chartGrid {
     grid-template-columns: 1fr;
   }

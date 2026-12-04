@@ -13,6 +13,8 @@ import {
   Bar,
   BarChart as RechartsBarChart,
   CartesianGrid,
+  Line,
+  LineChart as RechartsLineChart,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
@@ -219,19 +221,9 @@ export function TremorAreaChart({
   );
 }
 
-export function TremorBarChart({
-  data,
-  index,
-  categories,
-  valueFormatter,
-  axisFormatter = valueFormatter,
-  labelFormatter = String,
-  tickFormatter = String,
-  label,
-  height = 280,
-  mode = "stacked",
-  allowDecimals = true,
-}: {
+export type ChartStyle = "line" | "bar";
+
+type SeriesChartProps = {
   data: ChartDatum[];
   index: string;
   categories: ChartCategory[];
@@ -243,11 +235,39 @@ export function TremorBarChart({
   height?: number;
   mode?: "stacked" | "grouped";
   allowDecimals?: boolean;
-}) {
+  yAxisWidth?: number;
+  annotations?: { legend: string; periods: Map<string, string> };
+};
+
+export function TremorBarChart(props: SeriesChartProps) {
+  return <TremorSeriesChart {...props} variant="bar" />;
+}
+
+export function TremorSeriesChart({
+  variant,
+  annotations,
+  yAxisWidth = 64,
+  data,
+  index,
+  categories,
+  valueFormatter,
+  axisFormatter = valueFormatter,
+  labelFormatter = String,
+  tickFormatter = String,
+  label,
+  height = 280,
+  mode = "stacked",
+  allowDecimals = true,
+}: SeriesChartProps & { variant: ChartStyle }) {
+  const line = variant === "line";
+  const Chart = line ? RechartsLineChart : RechartsBarChart;
   const helpId = useId();
   const ready = useChartReady();
   return (
-    <div className={styles.chart} data-chart="tremor-bar">
+    <div
+      className={styles.chart}
+      data-chart={line ? "tremor-line" : "tremor-bar"}
+    >
       <p id={helpId} className="sr-only">
         {label}. Usá las flechas izquierda y derecha para recorrer los períodos.
         Los valores también están disponibles en Ver datos.
@@ -260,14 +280,19 @@ export function TremorBarChart({
             minWidth={0}
             initialDimension={{ width: 320, height }}
           >
-            <RechartsBarChart
+            <Chart
               id={`${helpId}-chart`}
               data={data}
               accessibilityLayer
               aria-label={label}
               aria-describedby={helpId}
               stackOffset="sign"
-              margin={{ top: 12, right: 18, bottom: 8, left: 0 }}
+              margin={{
+                top: annotations ? 26 : 12,
+                right: line ? 36 : 18,
+                bottom: 8,
+                left: 0,
+              }}
               barCategoryGap="28%"
             >
               <CartesianGrid
@@ -288,7 +313,7 @@ export function TremorBarChart({
               />
               <YAxis
                 allowDecimals={allowDecimals}
-                width={64}
+                width={yAxisWidth}
                 axisLine={false}
                 tickLine={false}
                 tickFormatter={axisFormatter}
@@ -297,13 +322,34 @@ export function TremorBarChart({
                 tickMargin={8}
               />
               <ReferenceLine y={0} stroke="var(--border-strong)" />
+              {annotations &&
+                Array.from(annotations.periods, ([period, title]) => (
+                  <ReferenceLine
+                    key={period}
+                    x={period}
+                    stroke="var(--muted-text)"
+                    strokeDasharray="3 4"
+                    label={{
+                      value: "◆",
+                      position: "top",
+                      fontSize: 12,
+                      fill: "var(--foreground)",
+                    }}
+                    aria-label={title}
+                  />
+                ))}
               <Tooltip
                 wrapperStyle={{ outline: "none" }}
                 isAnimationActive={false}
-                cursor={{ fill: "var(--foreground)", opacity: 0.035 }}
+                cursor={
+                  line
+                    ? { stroke: "var(--border-strong)", strokeDasharray: "3 4" }
+                    : { fill: "var(--foreground)", opacity: 0.035 }
+                }
                 offset={12}
                 content={({ active, payload, label: pointLabel }) => {
                   if (!active || !payload?.length) return null;
+                  const event = annotations?.periods.get(String(pointLabel));
                   return (
                     <div className={styles.tooltip} role="status">
                       <p>{labelFormatter(String(pointLabel))}</p>
@@ -331,32 +377,63 @@ export function TremorBarChart({
                           );
                         })}
                       </div>
+                      {event && <p>{event}</p>}
                     </div>
                   );
                 }}
               />
-              {categories.map((category) => (
-                <Bar
-                  key={category.key}
-                  name={category.label}
-                  dataKey={category.key}
-                  stackId={mode === "stacked" ? "stack" : undefined}
-                  fill={category.color}
-                  maxBarSize={mode === "stacked" ? 56 : 96}
-                  isAnimationActive={false}
-                />
-              ))}
-            </RechartsBarChart>
+              {categories.map((category) =>
+                line ? (
+                  <Line
+                    key={category.key}
+                    name={category.label}
+                    dataKey={category.key}
+                    type="monotoneX"
+                    stroke={category.color}
+                    strokeWidth={2}
+                    dot={
+                      data.length <= 12 ? { r: 3, fill: category.color } : false
+                    }
+                    activeDot={{ r: 4 }}
+                    isAnimationActive={false}
+                  />
+                ) : (
+                  <Bar
+                    key={category.key}
+                    name={category.label}
+                    dataKey={category.key}
+                    stackId={mode === "stacked" ? "stack" : undefined}
+                    fill={category.color}
+                    maxBarSize={mode === "stacked" ? 56 : 96}
+                    isAnimationActive={false}
+                  />
+                ),
+              )}
+            </Chart>
           </ResponsiveContainer>
         ) : null}
       </div>
       <ul className={styles.legend} aria-label="Series del gráfico">
         {categories.map((category) => (
           <li key={category.key}>
-            <i style={{ background: category.color }} aria-hidden="true" />
+            <i
+              className={line ? styles.lineKey : undefined}
+              style={
+                line
+                  ? { borderColor: category.color, borderStyle: "solid" }
+                  : { background: category.color }
+              }
+              aria-hidden="true"
+            />
             {category.label}
           </li>
         ))}
+        {annotations && (
+          <li>
+            <span aria-hidden="true">◆</span>
+            {annotations.legend}
+          </li>
+        )}
       </ul>
     </div>
   );

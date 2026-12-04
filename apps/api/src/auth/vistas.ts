@@ -307,7 +307,7 @@ export const VISTAS = [
   {
     clave: 'reportes.producto',
     modulo: 'reportes',
-    label: 'Ventas y producto',
+    label: 'Rendimiento de productos',
     lecturaAnterior: 'reportes.ver',
     gestionAnterior: null,
     extras: [],

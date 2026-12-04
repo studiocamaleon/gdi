@@ -30,7 +30,13 @@ export type CategoriaGastoPanel = { categoria: string; monto: number; pct: numbe
  * Deltas: ventas en % vs. período anterior; márgenes en PUNTOS. null =
  * sin comparativa (el período anterior no tuvo ventas).
  */
+export type MesEquilibrioPanel = {
+  mes: string; corte: string; fijos: number; contribucion: number; saldo: number;
+  primerDia: string | null; items: number; itemsEstimados: number;
+};
+
 export type RentabilidadPanel = {
+  equilibrioMensual?: MesEquilibrioPanel[];
   ventas: number;
   ventasConIva?: number;
   ventasDeltaPct: number | null;
@@ -66,6 +72,16 @@ function qs(rango?: RangoPanel): string {
 /** Ventas (tab Comercial + top clientes del Resumen). */
 export type RankingPanel = { id: string | null; nombre: string; ordenes: number; facturado: number; facturadoConIva?: number };
 export type MixPanel = { nombre: string; monto: number; montoConIva?: number; pct: number };
+export type ParticipacionVentaPanel = Omit<MixPanel, "pct"> & { pct: number | null };
+export type PaginaVentasProducto = {
+  filas: (ParticipacionVentaPanel & { clave: string; codigo: string })[];
+  hayMas: boolean;
+};
+
+export function getVentasPorProducto(rango: MetaPanel["rango"], pagina: number, buscar: string, signal?: AbortSignal) {
+  const params = new URLSearchParams({ ...rango, pagina: String(pagina), buscar });
+  return apiRequest<PaginaVentasProducto>(`/reportes/panel/producto/participacion?${params}`, { signal });
+}
 export type ClienteDormidoPanel = {
   clienteId: string | null;
   cliente: string;
@@ -84,6 +100,7 @@ export type PuntoTicketPanel = {
 /** Celda del heatmap categoría × mes (últimos 12 meses). */
 export type CeldaEstacionalidadPanel = { categoria: string; mes: string; monto: number; montoConIva?: number };
 export type ComercialPanel = {
+  canales?: Array<{ canal: string | null; ventas: number; ventasConIva: number; ordenes: number; ventasPct: number | null; ordenesPct: number }>;
   kpis: {
     ventas: number;
     ventasConIva?: number;
@@ -105,8 +122,8 @@ export type ComercialPanel = {
   granularidad: GranularidadPanel;
   rankingClientes: RankingPanel[];
   rankingVendedores: RankingPanel[];
-  mixCategoria: MixPanel[];
-  mixTecnologia: MixPanel[];
+  mixCategoria: ParticipacionVentaPanel[];
+  mixTecnologia: ParticipacionVentaPanel[];
   dormidos: ClienteDormidoPanel[];
 };
 
@@ -275,7 +292,16 @@ export type AdicionalesPanel = {
   porAdicional: AdicionalUsoPanel[];
   porProducto: ProductoAdicionalesPanel[];
 };
+export type OpcionProductoPanel = { clave: string; nombre: string; codigo: string };
+export type EventoPrecioPanel = { fecha: string; tipo: "aumento" | "baja" | "regla" };
+export type PuntoRendimientoPanel = { fecha: string; ventas: number; ordenes: number; cantidades: Record<string, number>; eventosPrecio?: EventoPrecioPanel[] };
+export function getRendimientoProducto(producto: string, agrupacion: GranularidadPanel, rango: { desde: string; hasta: string }) {
+  const params = new URLSearchParams({ ...rango, producto, agrupacion });
+  return apiRequest<PuntoRendimientoPanel[]>(`/reportes/panel/producto/rendimiento?${params}`);
+}
+
 export type ProductoPanel = {
+  productosRendimiento?: OpcionProductoPanel[];
   margenesVisibles: boolean;
   porCategoria: ProductoMargenPanel[];
   porProducto: ProductoMargenPanel[];
