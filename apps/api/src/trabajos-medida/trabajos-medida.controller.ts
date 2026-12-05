@@ -24,6 +24,12 @@ export class TrabajosMedidaController {
   @Get('opciones') opciones(@CurrentSession() auth: CurrentAuth) {
     return this.trabajos.opciones(auth);
   }
+  @Get('recetas/:id') receta(
+    @CurrentSession() auth: CurrentAuth,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.trabajos.receta(auth, id);
+  }
   @Get(':id') obtener(
     @CurrentSession() auth: CurrentAuth,
     @Param('id', ParseUUIDPipe) id: string,

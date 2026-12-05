@@ -32,7 +32,9 @@ describe('Trabajos a medida: HTTP, órdenes, producción y economía en base ais
   const db = new PrismaService();
   const capacidades = capacidadesDePrueba();
   const cotizaciones = new CotizacionesService(db);
-  jest.spyOn(cotizaciones, 'dolar').mockRejectedValue(new Error('Esta prueba usa una tasa manual.'));
+  jest
+    .spyOn(cotizaciones, 'dolar')
+    .mockRejectedValue(new Error('Esta prueba usa una tasa manual.'));
   const cambio = new TipoCambioService(db, cotizaciones, capacidades);
   const service = new TrabajosMedidaService(db, cambio, capacidades);
   const tenantId = randomUUID(),
@@ -709,6 +711,237 @@ describe('Trabajos a medida: HTTP, órdenes, producción y economía en base ais
       await db.productoCategoriaComercial.delete({
         where: { id: categoria.id },
       });
+    }
+  });
+  it('importa la configuración publicada, conserva las elecciones y emite sólo los pasos activos', async () => {
+    const cat = await db.productoCategoriaComercial.create({
+      data: { codigo: randomUUID(), nombre: 'Terminaciones de prueba' },
+    });
+    const sub = await db.productoSubcategoriaComercial.create({
+      data: {
+        categoriaId: cat.id,
+        codigo: randomUUID(),
+        nombre: 'Muestras',
+        atributosSchemaJson: {},
+      },
+    });
+    const producto = await db.producto.create({
+      data: {
+        tenantId,
+        subcategoriaComercialId: sub.id,
+        codigo: 'CARTEL-MUESTRA',
+        nombre: 'Cartel de muestra',
+      },
+    });
+    try {
+      const alternativa = await db.productoRutaAlternativa.create({
+        data: {
+          tenantId,
+          productoId: producto.id,
+          rutaId,
+          rutaVersion: 1,
+          nombre: 'Terminación',
+        },
+      });
+      const receta = await db.productoReceta.create({
+        data: {
+          tenantId,
+          productoId: producto.id,
+          rutaAlternativaId: alternativa.id,
+          codigo: 'REC-MUESTRA',
+          nombre: 'Terminación',
+        },
+      });
+      const obligatorio = randomUUID(),
+        laminado = randomUUID(),
+        refuerzo = randomUUID(),
+        cargo = randomUUID();
+      const pasos = [
+        {
+          id: obligatorio,
+          nombre: 'Imprimir',
+          config: { modoActivacion: 'OBLIGATORIO' },
+        },
+        {
+          id: refuerzo,
+          nombre: 'Refuerzo',
+          config: { modoActivacion: 'OPCIONAL' },
+        },
+        {
+          id: laminado,
+          nombre: 'Laminar',
+          config: {
+            modoActivacion: 'OPCIONAL',
+            requiereRutaPasoIds: [refuerzo],
+            cargos: [
+              {
+                id: cargo,
+                modoActivacion: 'OPCIONAL',
+                cargoDirectoCatalogo: {
+                  id: randomUUID(),
+                  codigo: 'INSUMO',
+                  nombre: 'Protección extra',
+                  modoCalculo: 'POR_UNIDAD_INPUT',
+                  configJson: {
+                    precioPorUnidad: 25,
+                    inputCantidad: 'cantidad',
+                  },
+                  aplicaMargen: true,
+                },
+              },
+            ],
+          },
+        },
+      ];
+      const revision = await db.productoRecetaRevision.create({
+        data: {
+          tenantId,
+          recetaId: receta.id,
+          rutaAlternativaId: alternativa.id,
+          rutaVersion: 1,
+          numero: 1,
+          estado: 'PUBLICADA',
+          huellaConfiguracion: '0'.repeat(64),
+          creadaPorNombre: 'Prueba',
+          snapshotJson: {
+            pasos: pasos.map((p, i) => ({
+              clave: 'ruta:' + p.id,
+              familiaCodigo: 'trabajo_manual',
+              nombre: p.nombre,
+              orden: i,
+              configuracion: p.config,
+              recurso: { centroCosto: { id: centroId } },
+            })),
+          },
+        },
+      });
+      await db.productoReceta.update({
+        where: { id: receta.id },
+        data: { revisionPublicadaId: revision.id },
+      });
+      const opciones = await service.opciones(auth);
+      expect(opciones.recetas.some((r) => r.id === revision.id)).toBe(true);
+      const referencia = await service.receta(auth, revision.id);
+      expect(referencia.pasos[2].cargos[0].nombre).toBe('Protección extra');
+      const dto: TrabajoMedidaDto = {
+        ...entrada(),
+        rutaOrigenId: null,
+        recetaRevisionId: revision.id,
+        costos: { modo: 'DESGLOSADO', materiales: 0, otros: [] },
+        operaciones: referencia.pasos.map((p) => ({
+          clave: randomUUID(),
+          origen: 'PRODUCTO',
+          pasoOrigenId: p.id,
+          nombre: p.nombre,
+          familiaCodigo: p.familiaCodigo,
+          centroCostoId: centroId,
+          horas: 1,
+        })),
+      };
+      const apagado = await guardar(dto);
+      expect(apagado.resumen.costoTotal).toBe(20000);
+      const orden = await ordenes.create(auth, payload(apagado));
+      const item = await db.ordenTrabajoItem.findFirstOrThrow({
+        where: { ordenId: orden.id },
+        include: { pasos: true },
+      });
+      expect(item.pasos.map((p) => p.nombre)).toEqual(['Imprimir']);
+      dto.operaciones[2].elegido = true;
+      dto.operaciones[2].cargosElegidos = [cargo];
+      const activado = await guardar(dto);
+      expect(activado.resumen.costoTotal).toBe(60075);
+      expect(activado.resumen.total).toBe(apagado.resumen.total);
+      expect(activado.result.cotizacion.opcionalesIncluidos).toEqual([
+        'Refuerzo',
+        'Laminar',
+        'Protección extra',
+      ]);
+      expect(
+        (
+          (await service.obtener(
+            auth,
+            activado.cotizacionItemId,
+          )) as TrabajoMedidaDto
+        ).operaciones[2].cargosElegidos,
+      ).toEqual([cargo]);
+      const otActiva = await ordenes.create(auth, payload(activado));
+      const producido = await db.ordenTrabajoItem.findFirstOrThrow({
+        where: { ordenId: otActiva.id },
+        include: { pasos: { orderBy: { indice: 'asc' } } },
+      });
+      expect(producido.pasos.map((p) => p.nombre)).toEqual([
+        'Imprimir',
+        'Refuerzo',
+        'Laminar',
+      ]);
+      const ajeno = { ...auth, tenantId: ajenoId };
+      await expect(service.receta(ajeno, revision.id)).rejects.toThrow(
+        'no está disponible',
+      );
+      await expect(
+        service.calcular(auth, {
+          ...dto,
+          operaciones: dto.operaciones.filter(
+            (o) => o.pasoOrigenId !== refuerzo,
+          ),
+        }),
+      ).rejects.toThrow('necesita otro paso');
+      await expect(
+        service.calcular(auth, {
+          ...dto,
+          costos: {
+            modo: 'TOTAL',
+            totalEstimado: 60000,
+            materiales: 0,
+            otros: [],
+          },
+        }),
+      ).rejects.toThrow('horas y los cargos');
+    } finally {
+      await db.productoReceta.deleteMany({
+        where: { tenantId, productoId: producto.id },
+      });
+      await db.producto.delete({ where: { id: producto.id } });
+      await db.productoSubcategoriaComercial.delete({ where: { id: sub.id } });
+      await db.productoCategoriaComercial.delete({ where: { id: cat.id } });
+    }
+  });
+
+  it('reconoce la configuración del taller en un paso suelto y al importar una ruta', async () => {
+    const base = await db.familiaPasoDefaults.create({
+      data: {
+        tenantId,
+        familiaCodigo: 'trabajo_manual',
+        configBaseJson: {
+          modoActivacion: 'OPCIONAL',
+          centroCostoId: centroId,
+          modoTiempo: 'T-1',
+          tiempoFijoOverrideMin: 30,
+        },
+      },
+    });
+    try {
+      const opciones = await service.opciones(auth);
+      const paso = opciones.rutas.find((r) => r.id === rutaId)!.pasos[0];
+      expect(paso).toMatchObject({ modoActivacion: 'OPCIONAL', horas: 0.5 });
+      expect(
+        opciones.taller.find((p) => p.id === 'trabajo_manual'),
+      ).toMatchObject({ modoActivacion: 'OPCIONAL' });
+      for (const origen of ['TALLER', 'RUTA'] as const) {
+        const dto = entrada();
+        dto.operaciones[1] = {
+          ...dto.operaciones[1],
+          estacionId: null,
+          origen,
+          pasoOrigenId: origen === 'RUTA' ? paso.id : undefined,
+          elegido: false,
+        };
+        expect((await guardar(dto)).result.cotizacion.pasos).toHaveLength(1);
+        dto.operaciones[1].elegido = true;
+        expect((await guardar(dto)).result.cotizacion.pasos).toHaveLength(2);
+      }
+    } finally {
+      await db.familiaPasoDefaults.delete({ where: { id: base.id } });
     }
   });
 });

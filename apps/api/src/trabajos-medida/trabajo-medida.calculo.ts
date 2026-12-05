@@ -1,3 +1,7 @@
+import {
+  cargosDeOperacion,
+  type DefinicionPasoMedida,
+} from './produccion-medida';
 import { BadRequestException } from '@nestjs/common';
 import Decimal from 'decimal.js';
 import type { TrabajoMedidaDto } from './trabajo-medida.dto';
@@ -13,6 +17,7 @@ export function calcularTrabajoMedida(
   impuestos: ImpuestoSnapshot[],
   comisiones: ComisionSnapshot[],
   decimales: number,
+  definiciones = new Map<string, DefinicionPasoMedida>(),
 ) {
   const r = (v: Decimal.Value) =>
     new Decimal(v).toDecimalPlaces(decimales).toNumber();
@@ -26,24 +31,42 @@ export function calcularTrabajoMedida(
       throw new BadRequestException(
         `El centro de «${o.nombre}» no tiene una tarifa vigente publicada.`,
       );
+    const costo = r(new Decimal(o.horas ?? 0).mul(tarifa ?? 0));
+    const cargos = cargosDeOperacion(
+      o,
+      definiciones.get(o.clave),
+      dto.cantidad,
+      costo,
+    ).map((c) => ({ ...c, monto: r(c.monto) }));
     return {
       ...o,
+      cargos,
       tarifaHora: tarifa ?? 0,
-      costo: r(new Decimal(o.horas ?? 0).mul(tarifa ?? 0)),
+      costo,
     };
   });
   let materiales = r(dto.costos.materiales);
   let otros = r(Decimal.sum(0, ...dto.costos.otros.map((o) => o.costo)));
   const horas = r(Decimal.sum(0, ...operaciones.map((o) => o.costo)));
+  const cargos = r(
+    Decimal.sum(0, ...operaciones.flatMap((o) => o.cargos.map((c) => c.monto))),
+  );
+  otros = r(new Decimal(otros).add(cargos));
   if (dto.costos.modo === 'TOTAL') {
     if (
       dto.costos.totalEstimado == null ||
       !Number.isFinite(dto.costos.totalEstimado)
     )
       throw new BadRequestException('Ingresá el costo total aproximado.');
-    if (r(dto.costos.totalEstimado) < horas)
+    if (
+      new Decimal(r(dto.costos.totalEstimado)).lt(
+        new Decimal(horas).add(cargos),
+      )
+    )
       throw new BadRequestException(
-        'El costo total aproximado debe incluir al menos el costo de las horas cargadas.',
+        cargos
+          ? 'El costo total aproximado debe cubrir las horas y los cargos de los pasos activos.'
+          : 'El costo total aproximado debe incluir al menos el costo de las horas cargadas.',
       );
     materiales = 0;
     otros = r(new Decimal(dto.costos.totalEstimado).sub(horas));

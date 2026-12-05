@@ -1,4 +1,12 @@
 import {
+  pasosDeTaller,
+  pasosDeReceta,
+  resolverProduccion,
+  type DefinicionPasoMedida,
+} from './produccion-medida';
+import { leerWorkflowRuta } from '../productos-servicios/ruta-workflow';
+import { listarRutasProduccion } from '../productos-servicios/rutas-produccion.service';
+import {
   BadRequestException,
   ConflictException,
   Injectable,
@@ -47,49 +55,64 @@ export class TrabajosMedidaService {
     await this.capacidades.exigir(auth.tenantId, 'cotizacion');
     const regional = await regionalDelTenant(this.prisma, auth.tenantId);
     const periodo = periodoActual(regional.zonaHoraria);
-    const [centros, tarifas, rutas, maquinas, estaciones] = await Promise.all([
-      this.prisma.centroCosto.findMany({
-        where: { tenantId: auth.tenantId, activo: true },
-        select: { id: true, nombre: true },
-        orderBy: { nombre: 'asc' },
-      }),
-      loadTarifasHorarias(this.prisma, { tenantId: auth.tenantId, periodo }),
-      this.prisma.ruta.findMany({
-        where: { tenantId: auth.tenantId, activo: true, sistemaCodigo: null },
-        select: {
-          id: true,
-          nombre: true,
-          versionActual: true,
-          pasos: {
-            where: { activo: true },
-            orderBy: { orden: 'asc' },
-            select: {
-              id: true,
-              version: true,
-              nombreVisible: true,
-              familiaCodigo: true,
+    const [centros, tarifas, rutas, maquinas, estaciones, taller, recetas] =
+      await Promise.all([
+        this.prisma.centroCosto.findMany({
+          where: { tenantId: auth.tenantId, activo: true },
+          select: { id: true, nombre: true },
+          orderBy: { nombre: 'asc' },
+        }),
+        loadTarifasHorarias(this.prisma, { tenantId: auth.tenantId, periodo }),
+        listarRutasProduccion(this.prisma, auth.tenantId),
+        this.prisma.maquina.findMany({
+          where: { tenantId: auth.tenantId, activo: true },
+          select: {
+            id: true,
+            nombre: true,
+            centroCostoPrincipalId: true,
+            estacionId: true,
+          },
+          orderBy: { nombre: 'asc' },
+        }),
+        this.prisma.estacion.findMany({
+          where: { tenantId: auth.tenantId, activo: true },
+          select: { id: true, nombre: true },
+          orderBy: { nombre: 'asc' },
+        }),
+        pasosDeTaller(this.prisma, auth.tenantId),
+        this.prisma.productoReceta.findMany({
+          where: {
+            tenantId: auth.tenantId,
+            activo: true,
+            producto: { activo: true, sistemaCodigo: null },
+            rutaAlternativa: { activo: true },
+            revisionPublicada: {
+              estado: 'PUBLICADA',
+              topologiaProduccion: 'LINEAL',
+              componentes: { none: {} },
             },
           },
-        },
-        orderBy: { nombre: 'asc' },
-      }),
-      this.prisma.maquina.findMany({
-        where: { tenantId: auth.tenantId, activo: true },
-        select: {
-          id: true,
-          nombre: true,
-          centroCostoPrincipalId: true,
-          estacionId: true,
-        },
-        orderBy: { nombre: 'asc' },
-      }),
-      this.prisma.estacion.findMany({
-        where: { tenantId: auth.tenantId, activo: true },
-        select: { id: true, nombre: true },
-        orderBy: { nombre: 'asc' },
-      }),
-    ]);
+          select: {
+            nombre: true,
+            producto: { select: { nombre: true } },
+            revisionPublicada: { select: { id: true, numero: true } },
+          },
+          orderBy: [{ producto: { nombre: 'asc' } }, { nombre: 'asc' }],
+        }),
+      ]);
+    const porFamilia = new Map(taller.map((p) => [p.id, p]));
     return {
+      taller,
+      recetas: recetas.flatMap((r) =>
+        r.revisionPublicada
+          ? [
+              {
+                id: r.revisionPublicada.id,
+                nombre: `${r.producto.nombre} · ${r.nombre} · v${r.revisionPublicada.numero}`,
+              },
+            ]
+          : [],
+      ),
       estaciones,
       moneda: regional.moneda,
       periodo,
@@ -100,19 +123,46 @@ export class TrabajosMedidaService {
           : null,
       })),
       maquinas,
-      rutas: rutas.map((r) => ({
-        id: r.id,
-        nombre: r.nombre,
-        pasos: r.pasos
-          .filter((p) => p.version === r.versionActual)
-          .map((p) => ({
+      rutas: rutas.map((r) => {
+        const pasos = r.pasos;
+        const lineal =
+          r.workflow.topologia === 'LINEAL' &&
+          r.workflow.nodos.every((n) => n.tipo === 'PASO') &&
+          pasos.every((p) => porFamilia.has(p.familiaCodigo));
+        return {
+          id: r.id,
+          nombre: r.nombre,
+          version: r.versionActual,
+          lineal,
+          pasos: pasos.map((p) => ({
+            ...porFamilia.get(p.familiaCodigo),
             id: p.id,
+            familiaCodigo: p.familiaCodigo,
             nombre:
               p.nombreVisible ||
+              porFamilia.get(p.familiaCodigo)?.nombre ||
               resolverFamilia(p.familiaCodigo)?.nombre ||
               p.familiaCodigo,
-            familiaCodigo: p.familiaCodigo,
           })),
+        };
+      }),
+    };
+  }
+
+  async receta(auth: CurrentAuth, id: string) {
+    exigirTrabajoMedida(auth);
+    await this.capacidades.exigir(auth.tenantId, 'cotizacion');
+    const receta = await pasosDeReceta(this.prisma, auth.tenantId, id);
+    return {
+      ...receta,
+      pasos: receta.pasos.map((paso) => ({
+        ...paso,
+        cargos: paso.cargos.map(({ id, nombre, modo, nivel }) => ({
+          id,
+          nombre,
+          modo,
+          nivel,
+        })),
       })),
     };
   }
@@ -140,21 +190,62 @@ export class TrabajosMedidaService {
       );
     const regional = await regionalDelTenant(this.prisma, tenantId);
     const periodo = dto.periodo ?? periodoActual(regional.zonaHoraria);
+    const [taller, receta] = await Promise.all([
+      dto.operaciones.some((o) => o.origen === 'TALLER' || o.origen === 'RUTA')
+        ? pasosDeTaller(this.prisma, tenantId)
+        : [],
+      dto.recetaRevisionId
+        ? pasosDeReceta(this.prisma, tenantId, dto.recetaRevisionId)
+        : null,
+    ]);
+    const definiciones = new Map<string, DefinicionPasoMedida>();
+    const usados = new Set<string>();
+    for (const o of dto.operaciones) {
+      if (!o.origen) {
+        if (
+          o.elegido != null ||
+          o.pasoOrigenId ||
+          o.nivelCodigo ||
+          o.cargosElegidos?.length
+        )
+          throw new BadRequestException(
+            'Elegí el paso de origen para configurar opcionales.',
+          );
+        continue;
+      }
+      const d =
+        o.origen === 'PRODUCTO'
+          ? receta?.pasos.find((p) => p.id === o.pasoOrigenId)
+          : taller.find((p) => p.id === o.familiaCodigo);
+      if (
+        !d ||
+        d.familiaCodigo !== o.familiaCodigo ||
+        (o.origen === 'RUTA' && (!dto.rutaOrigenId || !o.pasoOrigenId))
+      )
+        throw new BadRequestException(
+          `El paso de origen de «${o.nombre}» no está disponible.`,
+        );
+      if (o.origen === 'PRODUCTO') {
+        if (usados.has(d.id))
+          throw new BadRequestException('Hay un paso de producto repetido.');
+        usados.add(d.id);
+      }
+      definiciones.set(o.clave, d);
+    }
+    const operaciones = resolverProduccion(dto, definiciones);
     const ids = [
       ...new Set(
-        dto.operaciones.flatMap((o) =>
-          o.centroCostoId ? [o.centroCostoId] : [],
-        ),
+        operaciones.flatMap((o) => (o.centroCostoId ? [o.centroCostoId] : [])),
       ),
     ];
     const maquinasIds = [
       ...new Set(
-        dto.operaciones.flatMap((o) => (o.maquinaId ? [o.maquinaId] : [])),
+        operaciones.flatMap((o) => (o.maquinaId ? [o.maquinaId] : [])),
       ),
     ];
     const estacionesIds = [
       ...new Set(
-        dto.operaciones.flatMap((o) => (o.estacionId ? [o.estacionId] : [])),
+        operaciones.flatMap((o) => (o.estacionId ? [o.estacionId] : [])),
       ),
     ];
     const [
@@ -172,7 +263,9 @@ export class TrabajosMedidaService {
         where: {
           tenantId,
           activo: true,
-          ...(dto.rutaOrigenId ? {} : { id: { in: estacionesIds } }),
+          ...(dto.rutaOrigenId || operaciones.some((o) => o.origen)
+            ? {}
+            : { id: { in: estacionesIds } }),
         },
         select: {
           id: true,
@@ -197,7 +290,14 @@ export class TrabajosMedidaService {
             },
             select: {
               nombre: true,
-              pasos: { select: { id: true, familiaCodigo: true } },
+              pasos: {
+                select: {
+                  id: true,
+                  familiaCodigo: true,
+                  version: true,
+                  orden: true,
+                },
+              },
             },
           })
         : null,
@@ -270,10 +370,42 @@ export class TrabajosMedidaService {
         centroCostoId: m.centroCostoPrincipalId,
       })),
     }));
-    for (const o of dto.operaciones) {
-      const pasoBase = ruta?.pasos.find(
-        (p) => p.id === o.clave && p.familiaCodigo === o.familiaCodigo,
-      );
+    const importadas = dto.operaciones.filter((o) => o.origen === 'RUTA');
+    if (ruta && importadas.length) {
+      const version = ruta.pasos.find(
+        (p) => p.id === importadas[0].pasoOrigenId,
+      )?.version;
+      const pasosVersion = ruta.pasos.filter((p) => p.version === version);
+      for (const o of importadas) {
+        if (
+          !pasosVersion.some(
+            (p) =>
+              p.id === o.pasoOrigenId && p.familiaCodigo === o.familiaCodigo,
+          )
+        )
+          throw new BadRequestException(
+            `«${o.nombre}» no pertenece a esa versión de la ruta.`,
+          );
+      }
+      const snapshot = await this.prisma.rutaVersion.findFirst({
+        where: { tenantId, rutaId: dto.rutaOrigenId!, version },
+        select: { snapshotJson: true },
+      });
+      const workflow = leerWorkflowRuta(snapshot?.snapshotJson, pasosVersion);
+      if (
+        workflow.topologia !== 'LINEAL' ||
+        workflow.nodos.some((n) => n.tipo !== 'PASO')
+      )
+        throw new BadRequestException(
+          'Elegí una ruta lineal con pasos simples.',
+        );
+    }
+    for (const o of operaciones) {
+      const pasoBase =
+        o.origen ||
+        ruta?.pasos.find(
+          (p) => p.id === o.clave && p.familiaCodigo === o.familiaCodigo,
+        );
       if (
         pasoBase &&
         !resolverEstacionDePaso(estacionesDeRuta, {
@@ -361,11 +493,12 @@ export class TrabajosMedidaService {
     const decimales =
       regional.redondeoPrecio === 'entero' ? 0 : regional.moneda.decimales;
     const c = calcularTrabajoMedida(
-      dto,
+      { ...dto, operaciones },
       tarifas,
       impuestos,
       comisiones,
       decimales,
+      definiciones,
     );
     const cantidad = dto.cantidad;
     // Los importes y las tarifas son económicos; no generan materiales de inventario.
@@ -420,8 +553,19 @@ export class TrabajosMedidaService {
             }
           : undefined,
       materiales: [],
-      cargosDirectosPaso: [],
-      costoTotal: o.costo,
+      cargosDirectosPaso: o.cargos.map((c) => ({
+        cargoNombre: c.nombre,
+        cargoCodigo: c.cargoCodigo,
+        cargoDirectoCatalogoId: c.cargoDirectoCatalogoId,
+        modoCalculo: c.modoCalculo,
+        aplicaMargen: c.aplicaMargen,
+        monto: c.monto,
+      })),
+      costoTotal: Number(
+        (o.costo + o.cargos.reduce((sum, c) => sum + c.monto, 0)).toFixed(
+          decimales,
+        ),
+      ),
     }));
     const desglosePrecio = {
       precioConfig: {
@@ -449,10 +593,20 @@ export class TrabajosMedidaService {
     };
     const cotizacion = {
       trabajoMedida,
+      ...(definiciones.size
+        ? {
+            opcionalesIncluidos: c.operaciones.flatMap((o) => [
+              ...(definiciones.get(o.clave)?.modoActivacion === 'OPCIONAL'
+                ? [o.nombre]
+                : []),
+              ...o.cargos.filter((c) => c.opcional).map((c) => c.nombre),
+            ]),
+          }
+        : {}),
       tipoCambio: cambio,
       productoId: '',
       productoNombre: dto.nombre.trim(),
-      rutaNombre: ruta?.nombre ?? 'Ruta del trabajo a medida',
+      rutaNombre: receta?.nombre ?? ruta?.nombre ?? 'Ruta del trabajo a medida',
       cantidadEfectiva: cantidad,
       cantidadPedida: cantidad,
       cantidadComercialReal: cantidad,
@@ -478,7 +632,7 @@ export class TrabajosMedidaService {
         margen: c.margen,
         estimacionParcial:
           dto.costos.modo !== 'TOTAL' &&
-          dto.operaciones.some((o) => o.horas == null),
+          operaciones.some((o) => o.horas == null),
         contribucion: c.contribucion,
         neto: c.neto,
         impuestos: c.iva,
@@ -498,6 +652,7 @@ export class TrabajosMedidaService {
     const snapshot = {
       origen: 'TRABAJO_MEDIDA',
       trabajoMedida: c.trabajoMedida,
+      opcionalesIncluidos: c.opcionalesIncluidos,
       tipoCambio: c.tipoCambio,
       autoria: {
         usuarioId: auth.userId,
