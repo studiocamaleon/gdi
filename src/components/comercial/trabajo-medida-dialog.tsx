@@ -14,6 +14,11 @@ import {
   WalletIcon,
   XIcon,
 } from "lucide-react";
+import {
+  RecorridoTrabajoMedida,
+  operacionDesdePaso,
+  recorridoMedida,
+} from "./recorrido-trabajo-medida";
 import { FormDialog } from "@/components/design-system/form-dialog";
 import { ActionButton } from "@/components/design-system/action-button";
 import { SegmentedControl } from "@/components/design-system/choice-controls";
@@ -36,6 +41,8 @@ import { formatearMoneda } from "@/lib/moneda";
 import type { PropuestaItem } from "@/lib/propuestas";
 import {
   opcionesTrabajoMedida,
+  recetaTrabajoMedida,
+  type RutaMedida,
   obtenerTrabajoMedida,
   calcularTrabajoMedida,
   itemDesdeTrabajoMedida,
@@ -45,6 +52,8 @@ import {
   type CalculoMedida,
   type OperacionMedida,
 } from "@/lib/trabajos-medida-api";
+
+import { validarTrabajoMedida } from "./validacion-trabajo-medida";
 
 const inicial = (): TrabajoMedidaInput => ({
   nombre: "",
@@ -69,6 +78,7 @@ function recuperarPasosDeRuta(
   previo: TrabajoMedidaInput,
   opciones: OpcionesMedida,
 ) {
+  if (previo.operaciones.some((o) => o.origen)) return previo.operaciones;
   const pasos = opciones.rutas.find(
     (ruta) => ruta.id === previo.rutaOrigenId,
   )?.pasos;
@@ -93,13 +103,18 @@ function Elegir({
   value,
   opciones,
   onChange,
+  controlId,
+  error,
 }: {
+  error?: string;
+  controlId?: string;
   label: string;
   value: string;
   opciones: Array<{ id: string; nombre: string }>;
   onChange: (v: string) => void;
 }) {
-  const id = React.useId();
+  const generado = React.useId();
+  const id = controlId ?? generado;
   return (
     <Field>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
@@ -111,6 +126,11 @@ function Elegir({
         onChange={onChange}
         options={opciones.map((o) => ({ value: o.id, label: o.nombre }))}
       />
+      {error && (
+        <FieldDescription role="alert" className={s.fieldError}>
+          {error}
+        </FieldDescription>
+      )}
     </Field>
   );
 }
@@ -155,6 +175,12 @@ export function TrabajoMedidaDialog({
   const [input, setInput] = React.useState<TrabajoMedidaInput>(inicial);
   const [opciones, setOpciones] = React.useState<OpcionesMedida | null>(null);
   const [calculo, setCalculo] = React.useState<CalculoMedida | null>(null);
+  const [receta, setReceta] = React.useState<RutaMedida | null>(null);
+  const [seleccion, setSeleccion] = React.useState("");
+  const [reemplazo, setReemplazo] = React.useState<string | null>(null);
+  const [cargandoRuta, setCargandoRuta] = React.useState(false);
+  const solicitudRuta = React.useRef(0);
+  const [mostrarPendientes, setMostrarPendientes] = React.useState(false);
   const [error, setError] = React.useState("");
   const [cargando, setCargando] = React.useState(false);
   const [calculando, setCalculando] = React.useState(false);
@@ -173,6 +199,11 @@ export function TrabajoMedidaDialog({
     const { item: original, fechaEntrega: fechaInicial } = datosDeApertura();
     let vigente = true;
     setMaterialPendiente(false);
+    setReceta(null);
+    setSeleccion("");
+    setReemplazo(null);
+    setCargandoRuta(false);
+    setMostrarPendientes(false);
     setCargando(true);
     setCalculando(false);
     setOpciones(null);
@@ -186,8 +217,12 @@ export function TrabajoMedidaDialog({
         ? obtenerTrabajoMedida(original.cotizacionItemId)
         : Promise.resolve(original ? trabajoMedidaDe(original) : null),
     ])
-      .then(([o, previo]) => {
+      .then(async ([o, previo]) => {
+        const origen = previo?.recetaRevisionId
+          ? await recetaTrabajoMedida(previo.recetaRevisionId)
+          : null;
         if (!vigente) return;
+        setReceta(origen);
         setOpciones(o);
         setInput(
           previo
@@ -214,6 +249,7 @@ export function TrabajoMedidaDialog({
       });
     return () => {
       vigente = false;
+      solicitudRuta.current++;
       revision.current += 1;
     };
   }, [open, itemId]);
@@ -230,6 +266,10 @@ export function TrabajoMedidaDialog({
   }, [calculo]);
 
   const cambiar = (c: Partial<TrabajoMedidaInput>) => {
+    if (c.operaciones) {
+      solicitudRuta.current++;
+      setCargandoRuta(false);
+    }
     revision.current++;
     setCalculando(false);
     setInput((p) => ({ ...p, ...c }));
@@ -252,24 +292,85 @@ export function TrabajoMedidaDialog({
   const importeResumen = (importe: number | undefined) =>
     importe === undefined ? "—" : money(importe);
   const rutaElegida = opciones?.rutas.find((r) => r.id === input.rutaOrigenId);
+  const filas = recorridoMedida(input, opciones, receta);
+  const filaActual = filas.find((f) => f.id === seleccion) ?? filas[0];
   const esPasoDeRuta = (o: OperacionMedida) =>
-    rutaElegida?.pasos.some(
+    !!o.origen ||
+    !!rutaElegida?.pasos.some(
       (p) => p.id === o.clave && p.familiaCodigo === o.familiaCodigo,
     );
-  const sinEstacion = input.operaciones.findIndex(
-    (o) => !esPasoDeRuta(o) && !o.estacionId,
+  async function elegirOrigen(valor: string) {
+    if (!opciones) return;
+    const solicitud = ++solicitudRuta.current;
+    setReemplazo(null);
+    setCargandoRuta(true);
+    setError("");
+    try {
+      const esReceta = valor.startsWith("producto:");
+      const nueva = esReceta
+        ? await recetaTrabajoMedida(valor.slice(9))
+        : opciones.rutas.find((r) => r.id === valor);
+      if (solicitudRuta.current !== solicitud) return;
+      if (nueva?.lineal === false)
+        throw Error(
+          "Esta ruta tiene paralelos, etapas o componentes. Elegí una ruta lineal.",
+        );
+      const importadas =
+        nueva?.pasos.map((p) =>
+          operacionDesdePaso(p, esReceta ? "PRODUCTO" : "RUTA", opciones),
+        ) ?? [];
+      const propias = input.operaciones.filter(
+        (o) => o.origen === "TALLER" || (!o.origen && !esPasoDeRuta(o)),
+      );
+      cambiar({
+        rutaOrigenId: esReceta ? null : (nueva?.id ?? null),
+        recetaRevisionId: esReceta ? nueva?.id : null,
+        operaciones: [...importadas, ...propias],
+      });
+      setReceta(esReceta ? (nueva ?? null) : null);
+      setSeleccion(importadas[0]?.clave ?? propias[0]?.clave ?? "");
+    } catch (e) {
+      if (solicitudRuta.current === solicitud)
+        setError(e instanceof Error ? e.message : "No se pudo cargar la ruta.");
+    } finally {
+      if (solicitudRuta.current === solicitud) setCargandoRuta(false);
+    }
+  }
+  const { pendientes, problemaRuta } = validarTrabajoMedida(
+    input,
+    opciones,
+    filas,
+    esPasoDeRuta,
   );
-  const problemaRuta = !input.operaciones.length
-    ? "Elegí una ruta de producción o agregá al menos un paso manual con estación."
-    : sinEstacion >= 0
-      ? `Elegí la estación del paso ${sinEstacion + 1}.`
-      : "";
+  const errorCampo = (id: string) =>
+    mostrarPendientes
+      ? pendientes.find((p) => p.id === id)?.mensaje
+      : undefined;
+  const atributosCampo = (id: string) => ({
+    "aria-invalid": Boolean(errorCampo(id)),
+    "aria-describedby": errorCampo(id) ? id + "-error" : undefined,
+  });
+  const avisoCampo = (id: string) =>
+    errorCampo(id) ? (
+      <FieldDescription id={id + "-error"} className={s.fieldError}>
+        {errorCampo(id)}
+      </FieldDescription>
+    ) : null;
+  const irAPendiente = (p: (typeof pendientes)[number]) => {
+    if (p.paso) setSeleccion(p.paso);
+    requestAnimationFrame(() => document.getElementById(p.id)?.focus());
+  };
   const revisar = async () => {
     setError("");
     setCalculando(true);
     const actual = ++revision.current;
     try {
-      if (problemaRuta) throw new Error(problemaRuta);
+      setMostrarPendientes(true);
+      if (pendientes.length) {
+        irAPendiente(pendientes[0]);
+        setCalculo(null);
+        return;
+      }
       const material = confirmarMaterial.current?.();
       const desglose = { ...input.costos, ...material };
       if (material) setInput((previo) => ({ ...previo, costos: desglose }));
@@ -327,17 +428,20 @@ export function TrabajoMedidaDialog({
                     <Input
                       className={focus.singleBorder}
                       id="medida-nombre"
+                      {...atributosCampo("medida-nombre")}
                       placeholder="Ej.: Exhibidor para mostrador"
                       value={input.nombre}
                       maxLength={200}
                       onChange={(e) => cambiar({ nombre: e.target.value })}
                     />
+                    {avisoCampo("medida-nombre")}
                   </Field>
                   <Field>
                     <FieldLabel htmlFor="medida-cantidad">Cantidad</FieldLabel>
                     <Input
                       className={focus.singleBorder}
                       id="medida-cantidad"
+                      {...atributosCampo("medida-cantidad")}
                       type="number"
                       min="0.01"
                       step="0.01"
@@ -348,6 +452,7 @@ export function TrabajoMedidaDialog({
                         cambiar({ cantidad: e.target.valueAsNumber })
                       }
                     />
+                    {avisoCampo("medida-cantidad")}
                   </Field>
                   <Elegir
                     label="Unidad"
@@ -474,6 +579,7 @@ export function TrabajoMedidaDialog({
                       <Input
                         className={focus.singleBorder}
                         id="medida-costo-total"
+                        {...atributosCampo("medida-costo-total")}
                         type="number"
                         min="0"
                         step="any"
@@ -494,6 +600,7 @@ export function TrabajoMedidaDialog({
                           })
                         }
                       />
+                      {avisoCampo("medida-costo-total")}
                       <FieldDescription>
                         Incluí materiales, mano de obra y máquina. Las horas que
                         cargues sirven para desglosar el importe y no se suman
@@ -649,183 +756,336 @@ export function TrabajoMedidaDialog({
                 <FieldGroup className={s.fields}>
                   <Elegir
                     label="Ruta de producción"
-                    value={input.rutaOrigenId ?? ""}
+                    controlId="medida-ruta"
+                    error={errorCampo("medida-ruta")}
+                    value={
+                      input.recetaRevisionId
+                        ? "producto:" + input.recetaRevisionId
+                        : (input.rutaOrigenId ?? "")
+                    }
                     opciones={[
                       { id: "", nombre: "Armar los pasos de este trabajo" },
                       ...opciones.rutas.filter((r) => r.pasos.length),
+                      ...(opciones.recetas ?? []).map((r) => ({
+                        id: "producto:" + r.id,
+                        nombre: r.nombre,
+                      })),
+                      ...(receta &&
+                      !opciones.recetas?.some((r) => r.id === receta.id)
+                        ? [
+                            {
+                              id: "producto:" + receta.id,
+                              nombre: receta.nombre,
+                            },
+                          ]
+                        : []),
                     ]}
                     onChange={(id) => {
-                      const ruta = opciones.rutas.find((r) => r.id === id);
-                      cambiar({
-                        rutaOrigenId: id || null,
-                        operaciones: ruta
-                          ? ruta.pasos.map((p) => ({
-                              nombre: p.nombre,
-                              familiaCodigo: p.familiaCodigo,
-                              clave: p.id,
-                              horas: null,
-                              centroCostoId: null,
-                            }))
-                          : input.operaciones,
-                      });
+                      if (rutaElegida || receta) {
+                        setReemplazo(id);
+                        return;
+                      }
+                      void elegirOrigen(id);
                     }}
+                  />
+                  {reemplazo !== null && (
+                    <Alert>
+                      <AlertDescription>
+                        Se reemplazarán los pasos importados y sus horas. Se
+                        conservarán los pasos agregados individualmente.
+                        <ActionButton
+                          variant="outline"
+                          onPress={() => void elegirOrigen(reemplazo)}
+                        >
+                          Cambiar ruta
+                        </ActionButton>
+                        <ActionButton
+                          variant="ghost"
+                          onPress={() => setReemplazo(null)}
+                        >
+                          Conservar ruta
+                        </ActionButton>
+                      </AlertDescription>
+                    </Alert>
+                  )}
+                  {cargandoRuta && (
+                    <FieldDescription role="status">
+                      Cargando pasos…
+                    </FieldDescription>
+                  )}
+                  <Elegir
+                    label="Agregar paso existente"
+                    value=""
+                    opciones={[
+                      { id: "", nombre: "Elegí un paso del taller" },
+                      ...(opciones.taller ?? []),
+                    ]}
+                    onChange={(id) => {
+                      const p = opciones.taller?.find((t) => t.id === id);
+                      if (!p) return;
+                      const nueva = operacionDesdePaso(p, "TALLER", opciones);
+                      cambiar({ operaciones: [...input.operaciones, nueva] });
+                      setSeleccion(nueva.clave);
+                    }}
+                  />
+                  <RecorridoTrabajoMedida
+                    filas={filas}
+                    seleccion={filaActual?.id}
+                    seleccionar={setSeleccion}
+                    estaciones={opciones.estaciones ?? []}
                   />
                   <FieldDescription>
                     Horas para el trabajo completo. Tarifas publicadas de{" "}
                     {opciones.periodo}.
                   </FieldDescription>
-                  {input.operaciones.map((o, i) => (
-                    <fieldset key={o.clave} className={s.operation}>
-                      <legend>Paso {i + 1}</legend>
-                      <FieldGroup className={s.twoFields}>
-                        <Field>
-                          <FieldLabel htmlFor={`operacion-${o.clave}`}>
-                            Operación
-                          </FieldLabel>
-                          <Input
-                            className={focus.singleBorder}
-                            id={`operacion-${o.clave}`}
-                            value={o.nombre}
-                            onChange={(e) =>
-                              operacion(o.clave, { nombre: e.target.value })
-                            }
-                          />
-                        </Field>
-                        {!esPasoDeRuta(o) && (
+                  {input.operaciones.map((o, i) => {
+                    if (o.clave !== filaActual?.id) return null;
+                    const { def, activo, modoActivacion } = filaActual;
+                    const nivel =
+                      o.nivelCodigo ??
+                      (
+                        def?.niveles?.find((n) => n.esDefault) ??
+                        def?.niveles?.[0]
+                      )?.codigo;
+                    return (
+                      <fieldset key={o.clave} className={s.operation}>
+                        <legend>
+                          Paso {i + 1} · {o.nombre || "Operación manual"}
+                        </legend>
+                        {modoActivacion === "OPCIONAL" && (
+                          <label className={s.check}>
+                            <input
+                              type="checkbox"
+                              checked={activo}
+                              disabled={activo && !o.elegido}
+                              onChange={(e) =>
+                                operacion(o.clave, {
+                                  elegido: e.target.checked,
+                                })
+                              }
+                            />
+                            {activo && !o.elegido
+                              ? "Activado por dependencia de otro paso"
+                              : "Incluir este paso opcional"}
+                          </label>
+                        )}
+                        {activo && !!def?.niveles?.length && (
                           <Elegir
-                            label="Estación"
-                            value={o.estacionId ?? ""}
-                            opciones={[
-                              { id: "", nombre: "Elegí una estación" },
-                              ...(opciones.estaciones ?? []),
-                            ]}
-                            onChange={(id) =>
+                            label="Nivel del paso"
+                            value={nivel ?? ""}
+                            opciones={def.niveles.map((n) => ({
+                              id: n.codigo,
+                              nombre: n.nombre,
+                            }))}
+                            onChange={(nivelCodigo) =>
                               operacion(o.clave, {
-                                estacionId: id || null,
-                                maquinaId:
-                                  opciones.maquinas.find(
-                                    (m) => m.id === o.maquinaId,
-                                  )?.estacionId === id
-                                    ? o.maquinaId
-                                    : null,
+                                nivelCodigo,
+                                cargosElegidos: (o.cargosElegidos ?? []).filter(
+                                  (id) =>
+                                    def.cargos?.some(
+                                      (c) =>
+                                        c.id === id &&
+                                        (!c.nivel || c.nivel === nivelCodigo),
+                                    ),
+                                ),
                               })
                             }
                           />
                         )}
-                        <Elegir
-                          label="Centro de costo"
-                          value={o.centroCostoId ?? ""}
-                          opciones={[
-                            { id: "", nombre: "Sin centro asignado" },
-                            ...opciones.centros.map((c) => ({
-                              id: c.id,
-                              nombre: `${c.nombre} · ${c.tarifaHora == null ? "Sin tarifa vigente" : money(c.tarifaHora) + "/h"}`,
-                            })),
-                          ]}
-                          onChange={(id) =>
-                            operacion(o.clave, {
-                              centroCostoId: id || null,
-                              maquinaId: null,
-                            })
-                          }
-                        />
-                        <Field>
-                          <FieldLabel htmlFor={`horas-${o.clave}`}>
-                            Horas estimadas
-                          </FieldLabel>
-                          <Input
-                            className={focus.singleBorder}
-                            id={`horas-${o.clave}`}
-                            type="number"
-                            min="0"
-                            step="any"
-                            value={o.horas ?? ""}
-                            placeholder="Sin estimar"
-                            onChange={(e) =>
-                              operacion(o.clave, {
-                                horas:
-                                  e.target.value === ""
-                                    ? null
-                                    : Number(e.target.value),
+                        {activo &&
+                          def?.cargos
+                            ?.filter(
+                              (c) =>
+                                c.modo === "OPCIONAL" &&
+                                (!c.nivel || c.nivel === nivel),
+                            )
+                            .map((c) => (
+                              <label className={s.check} key={c.id}>
+                                <input
+                                  type="checkbox"
+                                  checked={
+                                    o.cargosElegidos?.includes(c.id) ?? false
+                                  }
+                                  onChange={(e) =>
+                                    operacion(o.clave, {
+                                      cargosElegidos: e.target.checked
+                                        ? [...(o.cargosElegidos ?? []), c.id]
+                                        : o.cargosElegidos?.filter(
+                                            (id) => id !== c.id,
+                                          ),
+                                    })
+                                  }
+                                />
+                                {c.nombre}
+                              </label>
+                            ))}
+                        {activo && (
+                          <>
+                            <FieldGroup className={s.twoFields}>
+                              <Field>
+                                <FieldLabel htmlFor={`operacion-${o.clave}`}>
+                                  Operación
+                                </FieldLabel>
+                                <Input
+                                  className={focus.singleBorder}
+                                  id={`operacion-${o.clave}`}
+                                  {...atributosCampo(`operacion-${o.clave}`)}
+                                  value={o.nombre}
+                                  onChange={(e) =>
+                                    operacion(o.clave, {
+                                      nombre: e.target.value,
+                                    })
+                                  }
+                                />
+                                {avisoCampo(`operacion-${o.clave}`)}
+                              </Field>
+                              {!esPasoDeRuta(o) && (
+                                <Elegir
+                                  controlId={`estacion-${o.clave}`}
+                                  error={errorCampo(`estacion-${o.clave}`)}
+                                  label="Estación"
+                                  value={o.estacionId ?? ""}
+                                  opciones={[
+                                    { id: "", nombre: "Elegí una estación" },
+                                    ...(opciones.estaciones ?? []),
+                                  ]}
+                                  onChange={(id) =>
+                                    operacion(o.clave, {
+                                      estacionId: id || null,
+                                      maquinaId:
+                                        opciones.maquinas.find(
+                                          (m) => m.id === o.maquinaId,
+                                        )?.estacionId === id
+                                          ? o.maquinaId
+                                          : null,
+                                    })
+                                  }
+                                />
+                              )}
+                              <Elegir
+                                controlId={`centro-${o.clave}`}
+                                error={errorCampo(`centro-${o.clave}`)}
+                                label="Centro de costo"
+                                value={o.centroCostoId ?? ""}
+                                opciones={[
+                                  { id: "", nombre: "Sin centro asignado" },
+                                  ...opciones.centros.map((c) => ({
+                                    id: c.id,
+                                    nombre: `${c.nombre} · ${c.tarifaHora == null ? "Sin tarifa vigente" : money(c.tarifaHora) + "/h"}`,
+                                  })),
+                                ]}
+                                onChange={(id) =>
+                                  operacion(o.clave, {
+                                    centroCostoId: id || null,
+                                    maquinaId: null,
+                                  })
+                                }
+                              />
+                              <Field>
+                                <FieldLabel htmlFor={`horas-${o.clave}`}>
+                                  Horas estimadas
+                                </FieldLabel>
+                                <Input
+                                  className={focus.singleBorder}
+                                  id={`horas-${o.clave}`}
+                                  {...atributosCampo(`horas-${o.clave}`)}
+                                  type="number"
+                                  min="0"
+                                  step="any"
+                                  value={o.horas ?? ""}
+                                  placeholder="Sin estimar"
+                                  onChange={(e) =>
+                                    operacion(o.clave, {
+                                      horas:
+                                        e.target.value === ""
+                                          ? null
+                                          : Number(e.target.value),
+                                    })
+                                  }
+                                />
+                                {avisoCampo(`horas-${o.clave}`)}
+                              </Field>
+                              <Elegir
+                                label="Máquina (opcional)"
+                                value={o.maquinaId ?? ""}
+                                opciones={[
+                                  { id: "", nombre: "Sin máquina" },
+                                  ...opciones.maquinas.filter(
+                                    (m) =>
+                                      m.centroCostoPrincipalId ===
+                                        o.centroCostoId &&
+                                      (!o.estacionId ||
+                                        m.estacionId === o.estacionId),
+                                  ),
+                                ]}
+                                onChange={(id) =>
+                                  operacion(o.clave, { maquinaId: id || null })
+                                }
+                              />
+                            </FieldGroup>
+                          </>
+                        )}
+                        <div className={s.operationActions}>
+                          <ActionButton
+                            isIconOnly
+                            variant="ghost"
+                            isDisabled={i === 0}
+                            aria-label={`Subir paso ${i + 1}`}
+                            onPress={() => mover(i, -1)}
+                          >
+                            <ArrowUpIcon />
+                          </ActionButton>
+                          <ActionButton
+                            isIconOnly
+                            variant="ghost"
+                            isDisabled={i === input.operaciones.length - 1}
+                            aria-label={`Bajar paso ${i + 1}`}
+                            onPress={() => mover(i, 1)}
+                          >
+                            <ArrowDownIcon />
+                          </ActionButton>
+                          <ActionButton
+                            isIconOnly
+                            variant="ghost"
+                            aria-label={`Quitar paso ${i + 1}`}
+                            onPress={() =>
+                              cambiar({
+                                operaciones: input.operaciones.filter(
+                                  (v) => v.clave !== o.clave,
+                                ),
                               })
                             }
-                          />
-                        </Field>
-                        <Elegir
-                          label="Máquina (opcional)"
-                          value={o.maquinaId ?? ""}
-                          opciones={[
-                            { id: "", nombre: "Sin máquina" },
-                            ...opciones.maquinas.filter(
-                              (m) =>
-                                m.centroCostoPrincipalId === o.centroCostoId &&
-                                (!o.estacionId ||
-                                  m.estacionId === o.estacionId),
-                            ),
-                          ]}
-                          onChange={(id) =>
-                            operacion(o.clave, { maquinaId: id || null })
-                          }
-                        />
-                      </FieldGroup>
-                      <div className={s.operationActions}>
-                        <ActionButton
-                          isIconOnly
-                          variant="ghost"
-                          isDisabled={i === 0}
-                          aria-label={`Subir paso ${i + 1}`}
-                          onPress={() => mover(i, -1)}
-                        >
-                          <ArrowUpIcon />
-                        </ActionButton>
-                        <ActionButton
-                          isIconOnly
-                          variant="ghost"
-                          isDisabled={i === input.operaciones.length - 1}
-                          aria-label={`Bajar paso ${i + 1}`}
-                          onPress={() => mover(i, 1)}
-                        >
-                          <ArrowDownIcon />
-                        </ActionButton>
-                        <ActionButton
-                          isIconOnly
-                          variant="ghost"
-                          aria-label={`Quitar paso ${i + 1}`}
-                          onPress={() =>
-                            cambiar({
-                              operaciones: input.operaciones.filter(
-                                (v) => v.clave !== o.clave,
-                              ),
-                            })
-                          }
-                        >
-                          <Trash2Icon />
-                        </ActionButton>
-                      </div>
-                    </fieldset>
-                  ))}
+                          >
+                            <Trash2Icon />
+                          </ActionButton>
+                        </div>
+                      </fieldset>
+                    );
+                  })}
                   <ActionButton
                     className={s.inlineAction}
                     variant="outline"
-                    onPress={() =>
+                    onPress={() => {
+                      const clave = crypto.randomUUID();
                       cambiar({
                         operaciones: [
                           ...input.operaciones,
                           {
-                            clave: crypto.randomUUID(),
+                            clave,
                             nombre: "",
                             familiaCodigo: "trabajo_manual",
                             horas: null,
                             centroCostoId: null,
                           },
                         ],
-                      })
-                    }
+                      });
+                      setSeleccion(clave);
+                    }}
                   >
                     <PlusIcon aria-hidden />
                     Agregar paso
                   </ActionButton>
-                  {problemaRuta && (
+                  {problemaRuta && !mostrarPendientes && (
                     <FieldDescription>{problemaRuta}</FieldDescription>
                   )}
                 </FieldGroup>
@@ -841,6 +1101,7 @@ export function TrabajoMedidaDialog({
                     <Input
                       className={focus.singleBorder}
                       id="medida-precio"
+                      {...atributosCampo("medida-precio")}
                       type="number"
                       min="0"
                       step="any"
@@ -854,6 +1115,7 @@ export function TrabajoMedidaDialog({
                         })
                       }
                     />
+                    {avisoCampo("medida-precio")}
                   </Field>
                   <FieldGroup className={s.fields}>
                     <Field>
@@ -970,15 +1232,16 @@ export function TrabajoMedidaDialog({
                     )}
                   </Card.Content>
                 </Card>
-                {calculo && input.operaciones.some((o) => o.horas == null) && (
-                  <Alert className={s.notice}>
-                    <AlertDescription>
-                      {input.costos.modo === "TOTAL"
-                        ? "Hay horas sin desglosar. El total se conserva y el costo sin asignar a centros se considera variable."
-                        : "Hay pasos sin horas estimadas. El margen todavía es parcial."}
-                    </AlertDescription>
-                  </Alert>
-                )}
+                {calculo &&
+                  filas.some(({ o, activo }) => activo && o.horas == null) && (
+                    <Alert className={s.notice}>
+                      <AlertDescription>
+                        {input.costos.modo === "TOTAL"
+                          ? "Hay horas sin desglosar. El total se conserva y el costo sin asignar a centros se considera variable."
+                          : "Hay pasos sin horas estimadas. El margen todavía es parcial."}
+                      </AlertDescription>
+                    </Alert>
+                  )}
                 {calculo && calculo.resumen.margen < 0 && (
                   <Alert className={s.notice}>
                     <AlertDescription>
@@ -997,6 +1260,23 @@ export function TrabajoMedidaDialog({
           </div>
         )
       )}
+      {mostrarPendientes && pendientes.length > 0 && (
+        <Alert variant="destructive" className={s.error}>
+          <AlertDescription>
+            Revisá {pendientes.length === 1 ? "este dato" : "estos datos"} antes
+            de calcular.
+            <ul>
+              {pendientes.map((p) => (
+                <li key={p.id}>
+                  <button type="button" onClick={() => irAPendiente(p)}>
+                    {p.mensaje}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </AlertDescription>
+        </Alert>
+      )}
       {error && (
         <Alert variant="destructive" className={s.error}>
           <AlertDescription>{error}</AlertDescription>
@@ -1010,7 +1290,7 @@ export function TrabajoMedidaDialog({
           <ActionButton
             className={s.reviewButton}
             variant="outline"
-            isDisabled={cargando || !opciones}
+            isDisabled={cargando || cargandoRuta || !opciones}
             isPending={calculando}
             onPress={() => void revisar()}
           >
@@ -1026,6 +1306,7 @@ export function TrabajoMedidaDialog({
               !calculo ||
               calculando ||
               cargando ||
+              cargandoRuta ||
               materialPendiente ||
               Boolean(problemaRuta)
             }

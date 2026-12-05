@@ -1,6 +1,12 @@
 # Crear trabajo a medida · diagnóstico y propuesta
 
-Revisión local del 5 de diciembre de 2026 sobre `origin/main` en `079f4a791`. El alcance de esta rama es el análisis. Las mejoras y los criterios de aceptación que siguen quedan para acordar e implementar.
+Revisión local del 5 de diciembre de 2026 sobre `origin/main` en `079f4a791`. El diagnóstico describe el comportamiento de esa base. La primera etapa ya está implementada en esta rama.
+
+## Primera etapa disponible en local
+
+En **Crear trabajo a medida → Producción y horas**, el vendedor puede elegir una ruta lineal del taller, incorporar un paso existente por separado o elegir la revisión publicada de una ruta lineal de producto. Las tarjetas del recorrido abren el detalle del paso. Allí se eligen los opcionales, los niveles y los cargos que ofrece el origen. Cambiar la ruta pide confirmación y conserva los pasos agregados individualmente.
+
+Al revisar, cada aviso indica qué campo o paso corregir. Con costo desglosado, el cálculo suma las horas y los cargos activos. Con costo total, verifica que la estimación alcance para cubrirlos. El precio se mantiene según lo pactado. La prueba de integración guarda las dos variantes de un cartel y comprueba los pasos emitidos en cada OT. [Pruebas del modal](../src/components/comercial/trabajo-medida-dialog.test.tsx) · [Pruebas con base de datos](../apps/api/src/trabajos-medida/trabajos-medida.integration.spec.ts)
 
 ## Qué debería poder hacer el vendedor
 
