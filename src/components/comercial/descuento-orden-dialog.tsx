@@ -14,7 +14,7 @@ import { SegmentedControl } from "@/components/design-system/choice-controls";
 import focus from "@/components/design-system/field-focus.module.css";
 import { useConfigRegional } from "@/components/navigation/config-regional-provider";
 import { formatCurrency, type PropuestaItem } from "@/lib/propuestas";
-import { netoListaDeItem, type DescuentoInput } from "@/lib/descuentos-orden";
+import { productosDescontables, netoListaDeItem, type DescuentoInput } from "@/lib/descuentos-orden";
 import s from "./orden-financial-forms.module.css";
 
 export type DescuentoTarget = {
@@ -25,22 +25,32 @@ export type DescuentoTarget = {
 /** Sólo descuento manual. El motor y el prorrateo permanecen en la ficha. */
 function DescuentoForm({
   target,
-  items,
+  items: productos,
+  permisoTrabajoMedida,
   aplicando,
   onClose,
   onApply,
 }: {
   target: DescuentoTarget;
   items: PropuestaItem[];
+  permisoTrabajoMedida?: boolean;
   aplicando: boolean;
   onClose: () => void;
   onApply: (
     scope: "item" | "orden",
     itemId: string | null,
     descuento: DescuentoInput | null,
+    incluirMedida: boolean,
   ) => void;
 }) {
   const { moneda } = useConfigRegional();
+  const [incluirMedida, setIncluirMedida] = useState(true);
+  // Las OT ya emitidas tienen su propia política de descuentos en el servidor.
+  const items = permisoTrabajoMedida === undefined
+    ? productos
+    : productosDescontables(productos, permisoTrabajoMedida, incluirMedida);
+  const manuales = productos.filter((item) => item.jobContext?.trabajoMedida);
+  const excluidos = productos.filter((item) => !items.includes(item));
   const descuentoInicial = (
     target.scope === "item"
       ? items.find((item) => item.id === target.itemId)
@@ -68,7 +78,8 @@ function DescuentoForm({
       ? Boolean(itemObjetivo?.descuentoInput)
       : items.some((item) => item.descuentoInput);
   const invalido =
-    valor <= 0 ||
+    valor <= 0 || netoLista <= 0 ||
+    (tipo === "MONTO" && valor > netoLista) ||
     (tipo === "PORCENTAJE" && valor > 100) ||
     !Number.isFinite(valor);
   const aplicar = () => {
@@ -78,7 +89,7 @@ function DescuentoForm({
       return;
     }
     if (invalido) return;
-    onApply(scope, scope === "item" ? itemId : null, { tipo, valor });
+    onApply(scope, scope === "item" ? itemId : null, { tipo, valor }, incluirMedida);
   };
   return (
     <FormDialog
@@ -100,9 +111,22 @@ function DescuentoForm({
             <strong>
               {scope === "item"
                 ? (itemObjetivo?.productoNombre ?? "Producto")
-                : `Toda la orden · ${items.length} ${items.length === 1 ? "producto" : "productos"}`}
+                : excluidos.length ? `${items.length} de ${productos.length} productos` : `Toda la orden · ${items.length} ${items.length === 1 ? "producto" : "productos"}`}
             </strong>
           </div>
+          {scope === "orden" && permisoTrabajoMedida && manuales.length > 0 && (
+            <label className={s.incluirMedida}>
+              <input type="checkbox" checked={incluirMedida} disabled={aplicando}
+                onChange={(event) => setIncluirMedida(event.target.checked)} />
+              Incluir trabajos a medida ({manuales.length})
+            </label>
+          )}
+          {scope === "orden" && excluidos.length > 0 && (
+            <p className={s.hint} role="status">
+              Conservan su precio · {excluidos.map((item) => item.productoNombre).join(", ")}
+              {!permisoTrabajoMedida && manuales.length > 0 && <small>Tu rol no permite modificar trabajos a medida.</small>}
+            </p>
+          )}
           <div className={s.field}>
             <span className={s.label}>Tipo de descuento</span>
             <SegmentedControl
@@ -133,13 +157,16 @@ function DescuentoForm({
               className={`${s.input} ${focus.singleBorder}`}
               type="number"
               min="0"
-              step={tipo === "PORCENTAJE" ? "0.5" : "1"}
+              step={tipo === "PORCENTAJE" ? "0.5" : 10 ** -moneda.decimales}
               max={tipo === "PORCENTAJE" ? "100" : undefined}
               value={valor}
               disabled={aplicando}
               onChange={(event) => setValor(Number(event.target.value) || 0)}
             />
           </label>
+          {tipo === "MONTO" && valor > netoLista && (
+            <p role="alert" className={s.hint}>El descuento supera el neto de los productos seleccionados.</p>
+          )}
           <dl
             className={s.calculation}
             aria-label="Vista previa del descuento"
@@ -178,7 +205,7 @@ function DescuentoForm({
               className={s.remove}
               isDisabled={aplicando}
               onPress={() =>
-                onApply(scope, scope === "item" ? itemId : null, null)
+                onApply(scope, scope === "item" ? itemId : null, null, incluirMedida)
               }
             >
               <Trash2Icon />

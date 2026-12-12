@@ -347,6 +347,8 @@ import {
 import { NestingCompraPliegoModal } from "./nesting-compra-pliego-viewer";
 import costC from "./propuesta-ficha-costos.module.css";
 import {
+  productosDescontables,
+  repartirDescuento,
   avisoMargenDescuento,
   netoListaDeItem,
   type DescuentoInput,
@@ -7475,17 +7477,16 @@ function PropuestaFichaContenido({
    * Aplica (o quita, con `descuentoInput = null`) un descuento. Alcance `item`
    * toca una línea; alcance `orden` reparte a TODAS: un % se copia igual a cada
    * una (es escala-libre), un monto se prorratea por peso del neto de lista y
-   * el último item absorbe el residuo para cuadrar exacto.
+   * se redondea el acumulado con la precisión de la moneda.
    */
   const aplicarDescuento = React.useCallback(
     async (
       scope: "item" | "orden",
       targetItemId: string | null,
       descuentoInput: DescuentoInput | null,
+      incluirMedida: boolean,
     ) => {
-      const recotizables = itemsRef.current.filter(
-        (item) => item.jobContext && item.motorCodigo,
-      );
+      const recotizables = productosDescontables(itemsRef.current, permisoTrabajoMedida, incluirMedida);
       if (recotizables.length === 0) {
         toast.error("No hay productos con datos para aplicar un descuento.");
         return;
@@ -7508,26 +7509,11 @@ function PropuestaFichaContenido({
           descuento: descuentoInput,
         }));
       } else {
-        const pesos = recotizables.map((item) => netoListaDeItem(item));
-        const totalPeso = pesos.reduce((acc, peso) => acc + peso, 0);
-        const monto = Math.max(0, descuentoInput.valor);
-        let repartido = 0;
-        plan = recotizables.map((item, index) => {
-          let share: number;
-          if (totalPeso <= 0) {
-            share = 0;
-          } else if (index === recotizables.length - 1) {
-            share = Math.max(0, Math.round(monto - repartido));
-          } else {
-            share = Math.round((monto * pesos[index]) / totalPeso);
-            repartido += share;
-          }
-          return {
-            item,
-            descuento:
-              share > 0 ? { tipo: "MONTO" as const, valor: share } : null,
-          };
-        });
+        const importes = repartirDescuento(recotizables, descuentoInput.valor, moneda.decimales);
+        plan = recotizables.map((item, index) => ({
+          item,
+          descuento: importes[index] > 0 ? { tipo: "MONTO", valor: importes[index] } : null,
+        }));
       }
 
       setDescuentoAplicando(true);
@@ -7536,19 +7522,19 @@ function PropuestaFichaContenido({
           plan.map(async ({ item, descuento }) => {
             try {
               return {
-                id: item.id,
+                item,
                 updated: await recotizarItemConDescuento(item, descuento),
               };
             } catch {
-              return { id: item.id, updated: null as PropuestaItem | null };
+              return { item, updated: null as PropuestaItem | null };
             }
           }),
         );
         const actualizados = new Map<string, PropuestaItem>();
-        let fallidos = 0;
+        const fallidos: string[] = [];
         for (const result of results) {
-          if (result.updated) actualizados.set(result.id, result.updated);
-          else fallidos += 1;
+          if (result.updated) actualizados.set(result.item.id, result.updated);
+          else fallidos.push(result.item.productoNombre);
         }
         if (actualizados.size > 0) {
           setItems((current) =>
@@ -7558,10 +7544,8 @@ function PropuestaFichaContenido({
           );
         }
 
-        if (fallidos > 0) {
-          toast.warning(
-            `${fallidos} producto${fallidos === 1 ? "" : "s"} no se pudo recotizar con el descuento.`,
-          );
+        if (fallidos.length > 0) {
+          toast.warning(`Se actualizaron ${actualizados.size} de ${plan.length} productos. Revisá el descuento de ${fallidos.join(", ")}.`);
         } else if (descuentoInput == null) {
           toast.success("Descuento quitado.");
         } else {
@@ -7599,7 +7583,7 @@ function PropuestaFichaContenido({
         setDescuentoAplicando(false);
       }
     },
-    [recotizarItemConDescuento, umbralDescuentoAprobacion, verMargenes],
+    [recotizarItemConDescuento, umbralDescuentoAprobacion, verMargenes, permisoTrabajoMedida, moneda.decimales],
   );
 
   /** Materializa exactamente el plan por línea calculado por el backend. */
@@ -9330,11 +9314,12 @@ function PropuestaFichaContenido({
         />
         <DescuentoOrdenDialog
           target={descuentoTarget}
-          items={items.filter((item) => item.jobContext && item.motorCodigo)}
+          items={items}
+          permisoTrabajoMedida={permisoTrabajoMedida}
           aplicando={descuentoAplicando}
           onClose={() => setDescuentoTarget(null)}
-          onApply={(scope, targetItemId, descuento) =>
-            void aplicarDescuento(scope, targetItemId, descuento)
+          onApply={(scope, targetItemId, descuento, incluirMedida) =>
+            void aplicarDescuento(scope, targetItemId, descuento, incluirMedida)
           }
         />
 

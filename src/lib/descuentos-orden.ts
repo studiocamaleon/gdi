@@ -1,3 +1,4 @@
+import { trabajoMedidaDe } from "./trabajos-medida-api";
 import type { PropuestaItem } from "./propuestas";
 import { descuentoMontoDeItem } from "./orden-productos-presentacion";
 import { metaCentroCopiado } from "./centro-copiado-api";
@@ -39,4 +40,34 @@ export function avisoMargenDescuento(
   return minimo != null && minimo < 15
     ? `El margen queda en ${minimo.toLocaleString("es-AR", { maximumFractionDigits: 1 })}% en el producto más ajustado. Revisá antes de emitir.`
     : null;
+}
+
+/** La vista previa y la aplicación tienen que cubrir exactamente las mismas líneas. */
+export function productosDescontables(
+  items: PropuestaItem[],
+  permisoTrabajoMedida: boolean,
+  incluirMedida = true,
+) {
+  return items.filter((item) =>
+    trabajoMedidaDe(item)
+      ? permisoTrabajoMedida && incluirMedida
+      : Boolean(item.jobContext && item.motorCodigo),
+  );
+}
+
+/** Redondear el acumulado evita descontar de más cuando hay muchas líneas pequeñas. */
+export function repartirDescuento(items: PropuestaItem[], monto: number, decimales: number) {
+  const escala = 10 ** decimales;
+  const pesos = items.map((item) => Math.round(netoListaDeItem(item) * escala));
+  const total = pesos.reduce((suma, peso) => suma + peso, 0);
+  const unidades = Math.round(monto * escala);
+  let acumulado = 0;
+  let repartido = 0;
+  return pesos.map((peso) => {
+    acumulado += peso;
+    const hasta = total > 0 ? Math.round(unidades * (acumulado / total)) : 0;
+    const importe = (hasta - repartido) / escala;
+    repartido = hasta;
+    return importe;
+  });
 }

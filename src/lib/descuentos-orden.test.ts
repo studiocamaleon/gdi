@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { avisoMargenDescuento } from "./descuentos-orden";
+import { avisoMargenDescuento, productosDescontables, netoListaDeItem, repartirDescuento } from "./descuentos-orden";
 import type { PropuestaItem } from "./propuestas";
 
 function item(
@@ -60,5 +60,29 @@ describe("aviso de margen después de descontar", () => {
     expect(avisoMargenDescuento([item(15), item(30)], true)).toBeNull();
     expect(avisoMargenDescuento([item(0, { descuento: 0 })], true)).toBeNull();
     expect(avisoMargenDescuento([], true)).toBeNull();
+  });
+});
+
+describe("descuentos en una OT nueva", () => {
+  const cartel = {
+    ...item(30), id: "cartel", motorCodigo: "",
+    jobContext: { trabajoMedida: { nombre: "Cartel" } },
+    cotizacion: { desglosePrecio: { descuento: { netoListaTotal: 100000 } } },
+  } as unknown as PropuestaItem;
+  const tarjetas = {
+    ...item(30), id: "tarjetas", motorCodigo: "tarjetas",
+    cotizacion: { desglosePrecio: { descuento: { netoListaTotal: 32580 } } },
+  } as unknown as PropuestaItem;
+  it("usa $132.580 de neto en una orden mixta, incluso si ya hubo descuentos", () => {
+    const mixtos = productosDescontables([cartel, tarjetas], true);
+    expect(mixtos.reduce((s, p) => s + netoListaDeItem(p), 0) * 0.1).toBe(13258);
+    expect(productosDescontables([cartel], true)).toEqual([cartel]);
+    expect(productosDescontables([cartel, tarjetas], false)).toEqual([tarjetas]);
+    expect(productosDescontables([cartel, tarjetas], true, false)).toEqual([tarjetas]);
+  });
+  it("prorratea por neto sin perder centavos ni inflar el descuento al redondear", () => {
+    expect(repartirDescuento([cartel, tarjetas], 13258, 2)).toEqual([10000, 3258]);
+    expect(repartirDescuento([cartel, tarjetas], 0.01, 2)).toEqual([0.01, 0]);
+    expect(repartirDescuento(Array(6).fill(cartel), 3, 0).reduce((a, b) => a + b, 0)).toBe(3);
   });
 });
