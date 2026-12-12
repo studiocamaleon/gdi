@@ -2,6 +2,7 @@
 import { act, type ReactNode, type ComponentProps } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { cobrosARevisar, recordarCobrosARevisar } from "@/lib/pagos-previstos";
 import { CapacidadesProvider } from "@/components/navigation/capacidades-provider";
 import { PermisosProvider } from "@/components/navigation/permisos-provider";
 import { CargasOtProvider } from "@/components/archivos/cargas-ot-provider";
@@ -1282,6 +1283,8 @@ it("si falla un pago deja la OT emitida pendiente de entrega, sin reemitir ni en
   await click("Emitir y entregar");
   expect(mocks.crearOrden).toHaveBeenCalledOnce();
   expect(mocks.entregar).not.toHaveBeenCalled();
+  expect(cobrosARevisar("orden-emitida")).toBe(1);
+  recordarCobrosARevisar("orden-emitida", 0);
   expect(mocks.error).toHaveBeenCalledWith(
     expect.stringContaining("No se registró la entrega"),
     expect.anything(),
@@ -1456,4 +1459,34 @@ it("bloquea edición y pagos durante la conversión y los recupera si falla", as
   expect(mocks.replace).not.toHaveBeenCalled();
   expect(mocks.editarOrden).not.toHaveBeenCalled();
   expect(mocks.error).toHaveBeenCalledWith("No se pudo guardar el cambio.");
+});
+
+it("impide emitir una OT común si los pagos cargados exceden el total vigente", async () => {
+  await montar();
+  await click("Canal de prueba");
+  await seleccionarCliente("cliente-ficticio");
+  await click("Agregar producto ficticio");
+  await verPagos();
+  await click("Pago completo ficticio");
+  await click("Pago parcial ficticio");
+  const emitir = [...container.querySelectorAll("button")].find(b => b.textContent === "Emitir OT")!;
+  expect(emitir.disabled).toBe(true);
+  expect(container.textContent).toContain("Los pagos superan el total");
+  expect(mocks.crearOrden).not.toHaveBeenCalled();
+});
+
+it("el presupuesto nuevo no ofrece cargar cobros que no se van a registrar", async () => {
+  await montar();
+  await click("Presupuesto");
+  expect([...container.querySelectorAll('[role="tab"]')].some(t => t.textContent?.includes("Pagos"))).toBe(false);
+});
+
+it("mantiene el aviso de pagos al abrir la OT hasta revisarlo", async () => {
+  const orden = { ...getMockOrdenDetalle("mock-0184")!, id: "ot-pago-sin-confirmar" };
+  recordarCobrosARevisar(orden.id, 2);
+  await montar(orden, undefined, ["comercial.ordenes.ver", "administracion.cobrar"]);
+  expect(container.textContent).toContain("Revisá los cobros de la emisión (2)");
+  await click("Ya revisé");
+  expect(cobrosARevisar(orden.id)).toBe(0);
+  expect(container.textContent).not.toContain("Revisá los cobros de la emisión");
 });

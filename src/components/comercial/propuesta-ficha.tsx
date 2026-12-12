@@ -1,6 +1,7 @@
 "use client";
 
 import { TrabajoMedidaDialog } from "./trabajo-medida-dialog";
+import { pagosPrevistos, recordarCobrosARevisar, cobrosARevisar } from "@/lib/pagos-previstos";
 import { trabajoMedidaDe, persistirTrabajoMedida, calcularTrabajoMedida, itemDesdeTrabajoMedida } from "@/lib/trabajos-medida-api";
 
 import { IluminacionTiraResumen } from "@/components/carteleria/iluminacion-tira-resumen";
@@ -4937,7 +4938,6 @@ function PropuestaFichaContenido({
   const puedeRegistrarCobros = permisoCobrar || permisoGestionarCobros;
   const puedeVerOrdenes = usePuede("comercial.ordenes.ver");
   const puedeVerCobros = usePuede("administracion.cobrar.ver");
-  const mostrarPagos = orden ? puedeVerOrdenes || puedeVerCobros : puedeRegistrarCobros;
   const puedeVerProduccion = usePuede("produccion.tablero.ver");
   const puedeVerComprobantes = usePuede("administracion.comprobantes.ver");
   const [refrescosComprobantes, setRefrescosComprobantes] = React.useState(0);
@@ -5063,6 +5063,11 @@ function PropuestaFichaContenido({
   }, [recienConvertida]);
   const [tipo, setTipo] = React.useState<TipoPropuesta>(presupuestoBase ? "presupuesto" : permisoOrdenes ? "orden_trabajo" : "presupuesto");
   const ordenTipo = tipoMap[tipo];
+  const mostrarPagos = orden ? puedeVerOrdenes || puedeVerCobros : ordenTipo === "orden" && puedeRegistrarCobros;
+  const [pagosARevisar, setPagosARevisar] = React.useState(0);
+  React.useEffect(() => {
+    if (orden?.id && mostrarPagos) setPagosARevisar(cobrosARevisar(orden.id));
+  }, [orden?.id, mostrarPagos]);
   const [tab, setTab] = React.useState<OrdenTab>(
     ordenProp ? "productos" : "datos",
   );
@@ -5155,19 +5160,17 @@ function PropuestaFichaContenido({
         (item.productoCodigo === "SYS-IMPRESION-DOC" ||
           metaCentroCopiado(item.jobContext)),
     );
-  const pagoCargado = cobrosStaged.reduce(
-    (total, cobro) => total + cobro.payload.montoBruto,
-    0,
-  );
-  const bloqueoEntregaInmediata = !emitirYEntregar
-    ? undefined
-    : !puedeEntregar
-      ? "Tu rol no permite registrar la entrega."
-      : pagoCargado <= 0 ||
-          Math.round(pagoCargado * 100) !==
-            Math.round((orden?.total ?? totalPropuesta) * 100)
-        ? "Cargá el pago del 100% del total en Pagos para emitir y entregar."
-        : undefined;
+  const totalParaPagos = orden && !editandoOrden ? orden.total : totalPropuesta;
+  const pagos = pagosPrevistos(totalParaPagos, cobrosStaged, moneda.decimales);
+  const bloqueoPagos = pagos.excedente > 0
+    ? `Los pagos superan el total por ${formatCurrency(pagos.excedente, moneda)}. Revisá Pagos.`
+    : !emitirYEntregar
+      ? undefined
+      : !puedeEntregar
+        ? "Tu rol no permite registrar la entrega."
+        : pagos.cargado <= 0 || pagos.saldo > 0
+          ? "Cargá el pago del 100% del total en Pagos para emitir y entregar."
+          : undefined;
   const actualizarSimulacionFidelizacion = React.useCallback(
     (simulacion: { canjeMonto: number; canjePuntos: number } | null) => {
       setFidelizacionCanjeMonto(simulacion?.canjeMonto ?? 0);
@@ -5996,7 +5999,7 @@ function PropuestaFichaContenido({
     : cuponValidando ? "Validando el cupón…"
     : descuentoAplicando ? "Aplicando el descuento…"
     : undefined;
-  const bloqueoEmision = bloqueoEntregaInmediata ?? motivoEsperaEmision;
+  const bloqueoEmision = bloqueoPagos ?? motivoEsperaEmision;
 
   const revisionCopiadoEnCurso = React.useRef(false);
   const [errorRevisionCopiado, setErrorRevisionCopiado] = React.useState<string | null>(
@@ -6383,6 +6386,8 @@ function PropuestaFichaContenido({
         }
       }
       if (fallidos.length > 0) {
+        recordarCobrosARevisar(emitida.id, fallidos.length);
+        setPagosARevisar(fallidos.length);
         toast.error(
           `La orden se emitió, pero quedaron cobros sin registrar: ${fallidos.join(" · ")}. Revisá Pagos en la orden.${emitirYEntregar ? " No se registró la entrega." : ""}`,
           { duration: 10000 },
@@ -6413,9 +6418,9 @@ function PropuestaFichaContenido({
     async (imprimir = false) => {
     if (!admiteFechaDiferida && !validarEntregaCalculada()) return;
       if (emisionEnCursoRef.current) return;
-      if (bloqueoEntregaInmediata) {
+      if (bloqueoPagos) {
         setTab("pagos");
-        toast.error(bloqueoEntregaInmediata);
+        toast.error(bloqueoPagos);
         return;
       }
       if (revisionCopiadoEnCurso.current) {
@@ -6511,7 +6516,7 @@ function PropuestaFichaContenido({
       zonaHoraria,
       cambiosSinGuardar,
       impresionDocumentos,
-      bloqueoEntregaInmediata,
+      bloqueoPagos,
       completarCobrosYEntrega,
       emitirYEntregar,
       items,
@@ -7015,9 +7020,9 @@ function PropuestaFichaContenido({
   const emitirOrden = React.useCallback(async (imprimir = false) => {
     if ((!admiteFechaDiferida && !validarEntregaCalculada()) || !validarDespacho()) return;
     if (emisionEnCursoRef.current) return;
-    if (bloqueoEntregaInmediata) {
+    if (bloqueoPagos) {
       setTab("pagos");
-      toast.error(bloqueoEntregaInmediata);
+      toast.error(bloqueoPagos);
       return;
     }
     if (revisionCopiadoEnCurso.current) {
@@ -7150,7 +7155,7 @@ function PropuestaFichaContenido({
     despacho,
     validarDespacho,
     validarCanalVenta,
-    bloqueoEntregaInmediata,
+    bloqueoPagos,
     emitirYEntregar,
     ambitoCargas,
     completarCobrosYEntrega,
@@ -8051,6 +8056,19 @@ function PropuestaFichaContenido({
                 onShowData={puedeEditarOrden ? () => setTab("datos") : undefined}
               >
                 <DistintivoDespacho localidad={orden?.despachoLocalidad} />
+                {orden && mostrarPagos && pagosARevisar > 0 && (
+                  <div role="alert" className="arc-variant-note">
+                    <div>
+                      <b>Revisá los cobros de la emisión ({pagosARevisar})</b>
+                      <p>Faltó confirmar el registro. Verificá los movimientos antes de volver a cobrar.</p>
+                      <button type="button" className="btn sm" onClick={() => setTab("pagos")}>Ver pagos</button>
+                      <button type="button" className="btn sm" onClick={() => {
+                        recordarCobrosARevisar(orden.id, 0);
+                        setPagosARevisar(0);
+                      }}>Ya revisé</button>
+                    </div>
+                  </div>
+                )}
                 <TipoCambioPanel
                   editable={puedeModificarProductos}
                   onAplicar={aplicarTipoCambio}
@@ -8409,7 +8427,14 @@ function PropuestaFichaContenido({
                     !modoOrden && !presupuestoBase && permisoOrdenes && permisoPresupuestos ? (
                       <OrdenSegmented
                         value={ordenTipo}
-                        onChange={(value) => setTipo(fromOrdenTipo(value))}
+                        onChange={(value) => {
+                          if (value === "presupuesto" && cobrosStaged.length) {
+                            toast.warning("Quitá los cobros pendientes antes de pasar a presupuesto.");
+                            setTab("pagos");
+                            return;
+                          }
+                          setTipo(fromOrdenTipo(value));
+                        }}
                       />
                     ) : (
                       <span className="text-sm font-medium">
@@ -8912,7 +8937,7 @@ function PropuestaFichaContenido({
                   {cambiandoTipoBorrador ? (
                     <p role="status">Cambiando tipo de borrador…</p>
                   ) : <PagosStagingTab
-                    total={orden?.total ?? totalPropuesta}
+                    total={totalParaPagos}
                     sinComprobante={sinComprobante}
                     cobros={cobrosStaged}
                     onAgregar={(draft) =>

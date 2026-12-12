@@ -1,4 +1,5 @@
 "use client";
+import { pagosPrevistos } from "@/lib/pagos-previstos";
 import { useCapacidad } from "@/components/navigation/capacidades-provider";
 import { FuncionNoIncluida } from "@/components/navigation/funcion-no-incluida";
 
@@ -42,6 +43,8 @@ export function PagosStagingTab({
   const { moneda } = useConfigRegional();
   const [metodos, setMetodos] = React.useState<MetodoPago[] | null>(null);
   const [cuentas, setCuentas] = React.useState<CuentaFondosResumen[]>([]);
+  const [errorCarga, setErrorCarga] = React.useState(false);
+  const [intento, setIntento] = React.useState(0);
   const [showForm, setShowForm] = React.useState(false);
 
   React.useEffect(() => {
@@ -54,16 +57,15 @@ export function PagosStagingTab({
         setCuentas(c);
       })
       .catch(() => {
-        if (activo) setMetodos([]);
+        if (activo) setErrorCarga(true);
       });
     return () => {
       activo = false;
     };
-  }, [conCobros, puedeCobrar]);
+  }, [conCobros, puedeCobrar, intento]);
 
-  const cobrado = cobros.reduce((s, c) => s + c.payload.montoBruto, 0);
-  const saldo = Math.max(0, total - cobrado);
-  const pct = total > 0 ? Math.min(100, Math.round((cobrado / total) * 100)) : 0;
+  const { cargado: cobrado, saldo, excedente } = pagosPrevistos(total, cobros, moneda.decimales);
+  const pct = total > 0 ? Math.round((cobrado / total) * 100) : 0;
   const metodosActivos = (metodos ?? []).filter((m) => m.activo);
   const cargando = metodos === null;
   const sinConfig = !cargando && (metodosActivos.length === 0 || cuentas.length === 0);
@@ -90,7 +92,7 @@ export function PagosStagingTab({
             {sinComprobante ? "sin comprobante" : "c/ impuestos"}
           </span>
         </div>
-        <div className={`pk ${cobros.length > 0 ? "pk-ok" : ""}`}>
+        <div className={`pk ${cobros.length > 0 && !excedente ? "pk-ok" : ""}`}>
           <span className="pk-l">A registrar al emitir</span>
           <span className="pk-v">{formatMonedaOrden(cobrado, moneda)}</span>
           <span className="pk-s">
@@ -99,18 +101,32 @@ export function PagosStagingTab({
               : `${pct}% · ${cobros.length} cobro${cobros.length === 1 ? "" : "s"}`}
           </span>
         </div>
-        <div className={`pk ${saldo <= 0 && total > 0 ? "pk-ok" : "pk-warn"}`}>
-          <span className="pk-l">Saldo restante</span>
-          <span className="pk-v">{formatMonedaOrden(saldo, moneda)}</span>
+        <div className={`pk ${!excedente && saldo <= 0 && total > 0 ? "pk-ok" : "pk-warn"}`}>
+          <span className="pk-l">{excedente ? "Excedente" : "Saldo restante"}</span>
+          <span className="pk-v">{formatMonedaOrden(excedente || saldo, moneda)}</span>
           <span className="pk-s">
-            {saldo <= 0 && total > 0 ? "Orden saldada" : "A cobrar"}
+            {excedente ? "Revisá los cobros antes de emitir" : saldo <= 0 && total > 0 ? "Cubierto al emitir" : "A cobrar"}
           </span>
         </div>
       </div>
 
-      {cargando ? (
+      {excedente > 0 && (
+        <p role="alert" className="arc-variant-note">
+          Los pagos superan el total por {formatMonedaOrden(excedente, moneda)}. Quitá el cobro y volvé a cargarlo por el saldo correcto.
+        </p>
+      )}
+      {errorCarga && (
+        <div role="alert" className="arc-variant-note">
+          No se pudieron consultar los métodos de pago y las cuentas.
+          <button type="button" className="btn sm" onClick={() => {
+            setErrorCarga(false);
+            setIntento(i => i + 1);
+          }}>Reintentar</button>
+        </div>
+      )}
+      {cargando && !errorCarga && !cobros.length ? (
         <div className="mov-empty">Cargando métodos de pago…</div>
-      ) : sinConfig ? (
+      ) : sinConfig && !cobros.length ? (
         <div className="pagos-empty">
           <div className="pe-ico">
             <CoinsIcon size={22} />
@@ -124,7 +140,7 @@ export function PagosStagingTab({
             Ir a Métodos de pago
           </Link>
         </div>
-      ) : showForm ? (
+      ) : showForm && !excedente ? (
         <CobroFormulario
           saldo={saldo}
           limitarAlSaldo
@@ -150,7 +166,7 @@ export function PagosStagingTab({
               <button
                 type="button"
                 className="btn btn-primary"
-                disabled={saldo <= 0}
+                disabled={saldo <= 0 || cargando || sinConfig}
                 onClick={() => setShowForm(true)}
               >
                 <PlusIcon />
