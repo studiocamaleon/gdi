@@ -12,6 +12,7 @@ import type { Archivo } from "@/lib/archivos";
 import { CLIENTE_ESCANEADO_EVENT } from "@/lib/clientes-api";
 import type { PropuestaItem } from "@/lib/propuestas";
 import { productoDiseno } from "./__fixtures__/orden-diseno";
+import { productoRentabilidad } from "./__fixtures__/rentabilidad";
 import { ejemploMateriales } from "./__fixtures__/materiales-previstos";
 import { productoDePrueba, tallerDePrueba } from "./__fixtures__/produccion-prevista";
 import { proyectarDemoraNuevos } from "@/lib/flujo-produccion";
@@ -31,6 +32,9 @@ const mocks = vi.hoisted(() => ({
   eta: false,
   conRuta: false,
   conMaterial: false,
+  conPrecio: false,
+  leerObjetivo: vi.fn(async () => ({ margenPctMin: 30 })),
+  guardarObjetivo: vi.fn(async () => ({ margenPctMin: 45 })),
   cotizar: vi.fn(),
   recotizar: vi.fn(),
   finalizado: false,
@@ -137,6 +141,8 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/lib/api", async (original) => ({
   ...(await original<typeof import("@/lib/api")>()),
   apiRequest: vi.fn(async (path: string, opciones: unknown) => {
+    if (path === "/cotizaciones/margen-objetivo") return mocks.leerObjetivo();
+    if (path === "/reportes/panel/umbrales") return mocks.guardarObjetivo();
     if (path.startsWith("/borradores/")) return mocks.cambiarTipo(path, opciones);
     throw new Error("Sin conexiones externas en esta prueba");
   }),
@@ -173,6 +179,7 @@ vi.mock("./agregar-producto-sheet", async (original) => {
               50000,
             ),
             motorCodigo: "producto-qa",
+            ...(mocks.conPrecio ? { cotizacion: productoRentabilidad("precio", 50000, 30000, 500).cotizacion } : {}),
             ...(mocks.conRuta ? { cotizacion: productoDePrueba().cotizacion } : {}),
             ...(mocks.conMaterial ? { cotizacion: ejemploMateriales().items[0].cotizacion } : {}),
             archivosPendientes: mocks.adjunto ? [mocks.adjunto] : [],
@@ -265,6 +272,9 @@ beforeEach(() => {
   mocks.eta = false;
   mocks.conRuta = false;
   mocks.conMaterial = false;
+  mocks.conPrecio = false;
+  mocks.leerObjetivo.mockClear();
+  mocks.guardarObjetivo.mockClear();
   mocks.finalizado = false;
   mocks.puedeEntregar = true;
   mocks.cobrar.mockResolvedValue({ id: "cobro-ficticio" });
@@ -346,6 +356,7 @@ async function montar(
             presupuestos: true,
             cobros: true,
             eta_capacidad: mocks.eta,
+            reportes_produccion: mocks.conPrecio,
           },
         }}
       >
@@ -1156,6 +1167,54 @@ it("muestra los horarios de la misma simulación aunque el plan no incluya previ
   expect(mocks.crearOrden).not.toHaveBeenCalled();
 });
 
+it("usa el objetivo compartido, simula y permite volver al producto sin recotizar ni emitir", async () => {
+  mocks.conPrecio = true;
+  await montar();
+  await click("Agregar producto ficticio");
+  await verTab("Costos");
+  const panel = container.querySelector('[aria-label="Rentabilidad de la orden"]')!;
+  expect(panel.textContent).toContain("Objetivo 30%");
+  expect(panel.textContent).not.toContain("Editar objetivo");
+  await click("Simular descuento");
+  const vista = document.querySelector('[aria-label="Impacto en la orden"]')!;
+  expect(vista.textContent).toContain("Descuento máximo estimado");
+  const usar = Array.from(vista.querySelectorAll("button")).find(b => b.textContent === "Usar límite")!;
+  await act(async () => usar.click());
+  expect(document.body.textContent).toContain("La orden alcanza el objetivo");
+  const porcentaje = document.querySelector<HTMLInputElement>('[role="dialog"] input[type="number"]')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(porcentaje, "60");
+    porcentaje.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(document.body.textContent).toContain("La orden daría pérdida");
+  const cancelar = [...document.querySelectorAll("button")].find(b => b.textContent === "Cancelar")!;
+  await act(async () => cancelar.click());
+  await click("Ir al producto");
+  expect(container.querySelector('[aria-label="Rentabilidad de la orden"]')).toBeNull();
+  expect(mocks.cotizar).not.toHaveBeenCalled();
+  expect(mocks.recotizar).not.toHaveBeenCalled();
+  expect(mocks.crearOrden).not.toHaveBeenCalled();
+});
+
+it("sólo cambia el objetivo con permisos y al confirmar el cambio de empresa", async () => {
+  mocks.conPrecio = true;
+  await montar(undefined, undefined, ["comercial.gestionar", "finanzas.ver_margenes", "reportes.resumen.ver"]);
+  await click("Agregar producto ficticio");
+  await verTab("Costos");
+  await click("Editar objetivo");
+  const input = container.querySelector<HTMLInputElement>('[aria-label="Margen objetivo"]')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "45");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(mocks.guardarObjetivo).not.toHaveBeenCalled();
+  await click("Guardar objetivo");
+  expect(mocks.guardarObjetivo).toHaveBeenCalledTimes(1);
+  expect(container.textContent).toContain("Objetivo 45%");
+  expect(container.textContent).toContain("Margen bajo");
+  expect(mocks.crearOrden).not.toHaveBeenCalled();
+});
+
 it("no expone el margen ni enlaces a Costos si el rol sólo vende", async () => {
   await montar(undefined, undefined, ["comercial.gestionar"]);
   await click("Canal de prueba");
@@ -1163,6 +1222,7 @@ it("no expone el margen ni enlaces a Costos si el rol sólo vende", async () => 
   const panel = container.querySelector('[aria-label="Revisión antes de emitir"]')!;
   expect(panel.textContent).toContain("1 producto · Presencial");
   expect(panel.textContent).not.toMatch(/margen|costos|20\.000/i);
+  expect(mocks.leerObjetivo).not.toHaveBeenCalled();
   expect(container.querySelector('[role="tab"][aria-label^="Costos"]')).toBeNull();
 });
 

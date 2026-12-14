@@ -3,6 +3,8 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
+import { PermisosProvider } from "@/components/navigation/permisos-provider";
+import { economiaAprovechamiento } from "@/lib/economia-aprovechamiento";
 import { MaterialesPrevistos } from "./materiales-previstos";
 import { PrevisionMaterialesPanel } from "./prevision-materiales-panel";
 import {
@@ -158,9 +160,20 @@ it("permite volver al producto de origen y abrir el gráfico de la variante", as
   const root = createRoot(div);
   try {
     const onProducto = vi.fn();
-    await act(async () =>
-      root.render(<MaterialesPrevistos {...ejemploMateriales()} onProducto={onProducto} />),
+    const props = ejemploMateriales();
+    for (const i of props.items) {
+      Object.assign(i.cotizacion.pasos[0].materiales![0], { costoTotal: 100, precioUnitario: 100 });
+    }
+    const economia = economiaAprovechamiento(
+      vistasMateriales(props.items, props.fuentes, props.materiales),
+      p => p.widthMm * p.heightMm, 2, new Set(),
     );
+    const montar = (permisos: string[]) => act(async () => root.render(
+      <PermisosProvider permisos={permisos}>
+        <MaterialesPrevistos {...props} economia={economia} onProducto={onProducto} />
+      </PermisosProvider>,
+    ));
+    await montar(["finanzas.ver_margenes"]);
     const click = (texto: string) =>
       act(async () =>
         [...div.querySelectorAll("button")].find((b) => b.textContent?.trim() === texto)!.click(),
@@ -171,6 +184,12 @@ it("permite volver al producto de origen y abrir el gráfico de la variante", as
     expect(div.querySelector("svg")).toBeTruthy();
     await click("Ocultar gráfico");
     expect(div.textContent).not.toContain("Ocultar gráfico");
+    await click("Simular juntos");
+    expect(div.textContent).toContain("Ahorro potencial de material");
+    await montar([]);
+    expect(div.textContent).toContain("Cerrar comparación");
+    expect(div.textContent).not.toContain("Ahorro potencial de material");
+    expect(div.textContent).not.toContain("$");
   } finally {
     await act(async () => root.unmount());
     div.remove();

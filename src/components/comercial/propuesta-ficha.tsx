@@ -290,6 +290,7 @@ import {
   estadoCentroCopiado,
   metaCentroCopiado,
 } from "@/lib/centro-copiado-api";
+import { useRentabilidadOrden } from "./use-rentabilidad-orden";
 import { CostosOrdenTab } from "@/components/comercial/costos-orden-tab";
 import { Button } from "@/components/ui/button";
 import {
@@ -355,7 +356,7 @@ import { NestingCompraPliegoModal } from "./nesting-compra-pliego-viewer";
 import costC from "./propuesta-ficha-costos.module.css";
 import {
   productosDescontables,
-  repartirDescuento,
+  planDescuento,
   avisoMargenDescuento,
   netoListaDeItem,
   type DescuentoInput,
@@ -3398,12 +3399,14 @@ function construirFilasCostoArbol(
 
 function CostosItemView({
   item,
+  objetivoMargen,
   costo,
   calculoPendiente,
   sinComprobante = false,
 }: {
   item: PropuestaItem;
   costo: number;
+  objetivoMargen?: number;
   calculoPendiente: boolean;
   /** Orden sin comprobante: el waterfall oculta el IVA y cierra en el neto. */
   sinComprobante?: boolean;
@@ -3412,7 +3415,7 @@ function CostosItemView({
   const fmt = (v: number) => formatCurrency(v, moneda);
   // La cuenta vive en @/lib/costos-orden: la comparte con la vista consolidada
   // del tab Costos de la orden, que suma exactamente estos mismos renglones.
-  const desglose = calcularCostoItem(item, costo);
+  const desglose = calcularCostoItem(item, costo, objetivoMargen);
   const {
     precioNeto,
     precioBruto,
@@ -3924,6 +3927,7 @@ type EntregaProductoHandle = { mostrarFecha: () => void };
 
 export function OrdenProductoDetalle({
   item,
+  objetivoMargen,
   expanded,
   entregaRef,
   fechaAlEmitir,
@@ -3947,6 +3951,7 @@ export function OrdenProductoDetalle({
 }: {
   item: PropuestaItem;
   expanded: boolean;
+  objetivoMargen?: number;
   entregaRef?: React.Ref<EntregaProductoHandle>;
   fechaAlEmitir?: string;
   /** ETA simulada del item contra las colas del taller (fase 3); null = sin dato. */
@@ -4324,6 +4329,7 @@ export function OrdenProductoDetalle({
             )}
             <CostosItemView
               item={item}
+              objetivoMargen={objetivoMargen}
               costo={costo}
               calculoPendiente={calculoPendiente}
               sinComprobante={sinComprobante}
@@ -6024,12 +6030,18 @@ function PropuestaFichaContenido({
     : descuentoAplicando ? "Aplicando el descuento…"
     : undefined;
   const trabajos = React.useMemo(() => revisarTrabajos(items), [items]);
+  const rentabilidad = useRentabilidadOrden({
+    empresa: currentUser?.tenantActual?.id, items, totales: cotizando ? costosConsolidados : null,
+    canje: Boolean(fidelizacionCanjeMonto || orden?.fidelizacion?.canjeMonto),
+    materiales: puedeVerMateriales ? materialesCotizados : undefined,
+    fuentes: fuentesDeMaterial, entregas: entregasRevision,
+  });
   // Sólo mostrar una cifra consolidada cuando se puede leer sin salvedades.
   // Los canjes de puntos tienen su propia simulación en Fidelización.
   const costosRevisados = costosConsolidados && !costosConsolidados.itemsSinCostear && items.length
     ? costosConsolidados
     : null;
-  const margenResumen = costosRevisados && !trabajos.parciales.length &&
+  const margenResumen = costosRevisados && !rentabilidad.datos?.parcial && !trabajos.parciales.length &&
     !trabajos.estimados.length && !fidelizacionCanjeMonto && !orden?.fidelizacion?.canjeMonto
     ? formatearMoneda(costosRevisados.margenMonto, moneda)
     : undefined;
@@ -6042,6 +6054,8 @@ function PropuestaFichaContenido({
     canal: canalVentaValido(canalVenta, orden?.canalVenta),
     despachoIncompleto: ordenTipo === "orden" && !!despacho && !despacho.localidad.trim(),
     bloqueoPagos, mostrarPagos, verMargenes,
+    rentabilidad: rentabilidad.datos,
+    hayAhorro: Boolean(rentabilidad.economia?.ahorro),
     produccion: produccionPrevista,
     mostrarMateriales: puedeVerMateriales && conPrevisionMateriales,
     stock: previsionMateriales.data, errorStock: previsionMateriales.error,
@@ -7584,29 +7598,14 @@ function PropuestaFichaContenido({
         return;
       }
 
-      let plan: Array<{
-        item: PropuestaItem;
-        descuento: DescuentoInput | null;
-      }>;
-      if (scope === "item") {
-        const target = recotizables.find((item) => item.id === targetItemId);
-        if (!target) {
-          toast.error("No se pudo identificar el producto a descontar.");
-          return;
-        }
-        plan = [{ item: target, descuento: descuentoInput }];
-      } else if (!descuentoInput || descuentoInput.tipo === "PORCENTAJE") {
-        plan = recotizables.map((item) => ({
-          item,
-          descuento: descuentoInput,
-        }));
-      } else {
-        const importes = repartirDescuento(recotizables, descuentoInput.valor, moneda.decimales);
-        plan = recotizables.map((item, index) => ({
-          item,
-          descuento: importes[index] > 0 ? { tipo: "MONTO", valor: importes[index] } : null,
-        }));
+      const seleccion = scope === "item"
+        ? recotizables.filter((item) => item.id === targetItemId)
+        : recotizables;
+      if (!seleccion.length) {
+        toast.error("No se pudo identificar el producto a descontar.");
+        return;
       }
+      const plan = planDescuento(seleccion, descuentoInput, moneda.decimales, scope === "item");
 
       setDescuentoAplicando(true);
       try {
@@ -7648,7 +7647,7 @@ function PropuestaFichaContenido({
         if (descuentoInput != null && actualizados.size > 0) {
           const avisoMargen = avisoMargenDescuento(
             [...actualizados.values()],
-            verMargenes,
+            verMargenes, rentabilidad.objetivo,
           );
           if (avisoMargen) toast.warning(avisoMargen);
           // F3: si el % supera el umbral del tenant, avisar YA que el
@@ -7675,7 +7674,7 @@ function PropuestaFichaContenido({
         setDescuentoAplicando(false);
       }
     },
-    [recotizarItemConDescuento, umbralDescuentoAprobacion, verMargenes, permisoTrabajoMedida, moneda.decimales],
+    [recotizarItemConDescuento, umbralDescuentoAprobacion, rentabilidad.objetivo, verMargenes, permisoTrabajoMedida, moneda.decimales],
   );
 
   /** Materializa exactamente el plan por línea calculado por el backend. */
@@ -8917,6 +8916,7 @@ function PropuestaFichaContenido({
                       : undefined}
                     sinComprobante={sinComprobante}
                     expanded={openIds.has(item.id)}
+                    objetivoMargen={rentabilidad.objetivo}
                     etaSistema={demoraPorItem?.get(item.id) ?? null}
                     ahoraEta={colasTaller?.ahora}
                     margenEtaDias={margenPorProducto(item.motorCodigo)}
@@ -9065,6 +9065,7 @@ function PropuestaFichaContenido({
                 )}
                 {materialesCotizados && (
                   <MaterialesPrevistos
+                    economia={rentabilidad.economia}
                     items={items} materiales={materialesCotizados} stock={previsionMateriales.data}
                     entregas={entregasRevision} fuentes={fuentesDeMaterial} conStock={conPrevisionMateriales}
                     onProducto={(id) => {
@@ -9186,7 +9187,17 @@ function PropuestaFichaContenido({
               <CostosOrdenTab
                 items={items}
                 cargosOrden={cargosOrden}
-                ordenId={orden?.id}
+                ordenId={cotizando ? undefined : orden?.id}
+                revision={cotizando ? rentabilidad : undefined}
+                onProducto={cotizando ? (id) => {
+                  setTab("productos");
+                  setOpenIds(new Set([id]));
+                  focusOrdenProductoDetalle(id);
+                } : undefined}
+                onMateriales={puedeVerMateriales ? () => setTab("materiales") : undefined}
+                onSimular={!modoOrden && productosDescontables(items, permisoTrabajoMedida).length
+                  ? () => setDescuentoTarget({ scope: "orden", itemId: null })
+                  : undefined}
                 sinComprobante={sinComprobante}
               />
             ) : null}
@@ -9515,6 +9526,8 @@ function PropuestaFichaContenido({
           }}
         />
         <DescuentoOrdenDialog
+          rentabilidad={rentabilidad.datos}
+          sinComprobante={sinComprobante}
           target={descuentoTarget}
           items={items}
           permisoTrabajoMedida={permisoTrabajoMedida}

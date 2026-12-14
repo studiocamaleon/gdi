@@ -6,6 +6,10 @@ import { ActionButton } from "@/components/design-system/action-button";
 import { cantidadDeMaterial } from "@/components/inventario/stock-conversion-fields";
 import { NestingViewer } from "@/components/nesting/nesting-viewer";
 import { placementAreaMm2 } from "@/components/nesting/nesting-canvas";
+import { usePuede } from "@/components/navigation/permisos-provider";
+import { useConfigRegional } from "@/components/navigation/config-regional-provider";
+import { formatearMoneda } from "@/lib/moneda";
+import type { EconomiaMateriales } from "@/lib/economia-aprovechamiento";
 import type { PropuestaItem } from "@/lib/propuestas";
 import type { NestingViewerInput } from "@/lib/productos-servicios-api";
 import {
@@ -38,15 +42,24 @@ type Props = {
   fuentes: (item: PropuestaItem) => FuenteMaterial[];
   onProducto: (id: string) => void;
   conStock: boolean;
+  economia?: EconomiaMateriales | null;
 };
 
-function SimularGrupo({ grupo }: { grupo: Grupo }) {
+function SimularGrupo({ grupo, oportunidad }: {
+  grupo: Grupo;
+  oportunidad?: EconomiaMateriales["oportunidades"][number];
+}) {
+  const { moneda } = useConfigRegional();
   const [estado, setEstado] = useState<{ grupo: Grupo; resultado?: NestingViewerInput | null }>();
   const actual = estado?.grupo === grupo ? estado : undefined;
   const resultado = actual?.resultado;
   const ocupado = !!actual && resultado === undefined;
   const rollo = grupo.soporte.altoMm === null;
   const comparar = async () => {
+    if (oportunidad) {
+      setEstado({ grupo, resultado: oportunidad.plano });
+      return;
+    }
     setEstado({ grupo });
     try {
       const { acomodarRectangulos } =
@@ -93,6 +106,13 @@ function SimularGrupo({ grupo }: { grupo: Grupo }) {
               <strong>{consumo(Math.abs(diferencia), rollo)}</strong>
             </span>
           </div>
+          {oportunidad && (
+            <p>
+              Ahorro potencial de material <strong>{formatearMoneda(oportunidad.ahorro, moneda)}</strong>
+              {" · "}Por separado {formatearMoneda(oportunidad.separado, moneda)}
+              {" · "}Juntos {formatearMoneda(oportunidad.combinado, moneda)}
+            </p>
+          )}
           <p>
             Simulación geométrica. Verificá orientación, terminaciones y fechas antes de agrupar. La
             cotización, el stock y las reservas se mantienen por separado.
@@ -178,7 +198,9 @@ export function MaterialesPrevistos({
   fuentes,
   onProducto,
   conStock,
+  economia,
 }: Props) {
+  const verMargenes = usePuede("finanzas.ver_margenes");
   const vistas = useMemo(
     () => vistasMateriales(items, fuentes, materiales),
     [items, fuentes, materiales],
@@ -237,7 +259,9 @@ export function MaterialesPrevistos({
         <section className={s.bloque}>
           <h3>Posible aprovechamiento conjunto</h3>
           {comparables.map((g) => (
-            <SimularGrupo key={g.vistas[0].id} grupo={g} />
+            <SimularGrupo key={g.vistas[0].id} grupo={g}
+              oportunidad={verMargenes ? economia?.oportunidades.find(o => o.id === g.vistas[0].id) : undefined}
+            />
           ))}
         </section>
       )}
