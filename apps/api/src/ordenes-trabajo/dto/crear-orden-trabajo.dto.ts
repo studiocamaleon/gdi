@@ -79,6 +79,12 @@ export class RevisarPersonalOrdenDto {
 
 export class CrearOrdenTrabajoItemDto {
   @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  @Matches(/^[^\r\n]*$/)
+  grupoComercial?: string | null;
+
+  @IsOptional()
   @IsBoolean()
   listoEnMostrador?: boolean;
 

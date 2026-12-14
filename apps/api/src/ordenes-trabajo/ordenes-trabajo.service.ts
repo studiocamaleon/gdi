@@ -2228,6 +2228,7 @@ export class OrdenesTrabajoService {
                 recetaHuella: (item as ItemAutorizado).recetaHuella ?? null,
                 recetaSnapshotJson:
                   (item as ItemAutorizado).recetaSnapshotJson ?? undefined,
+                grupoComercial: item.grupoComercial?.trim() || null,
                 trazabilidadSnapshotJson: congelarLote(lineasLote.get(item.cotizacionItemId)),
                 personalPrevistoJson: personalPorCotizacion.get(item.cotizacionItemId),
                 codigo: item.codigo,
@@ -2994,7 +2995,9 @@ export class OrdenesTrabajoService {
           const traza = lineasLote && congelarLote(lineasLote.get(item.cotizacionItemId));
           const trazabilidadSnapshotJson = traza ?? (lineasLote && item.id && agrupados.has(item.id) ? Prisma.DbNull : undefined);
           if (item.id && item.conservar) {
-            await tx.ordenTrabajoItem.update({ where: { id: item.id }, data: { ordenIndice, trazabilidadSnapshotJson } });
+            await tx.ordenTrabajoItem.update({ where: { id: item.id }, data: { ordenIndice, trazabilidadSnapshotJson,
+              grupoComercial: item.grupoComercial === undefined ? undefined : item.grupoComercial?.trim() || null,
+            } });
             continue;
           }
           let destinoId: string;
@@ -4356,6 +4359,7 @@ export class OrdenesTrabajoService {
       recetaVersion: autorizado.recetaVersion ?? null,
       recetaHuella: autorizado.recetaHuella ?? null,
       recetaSnapshotJson: autorizado.recetaSnapshotJson ?? undefined,
+      grupoComercial: item.grupoComercial === undefined ? undefined : item.grupoComercial?.trim() || null,
       codigo: item.codigo,
       nombre: item.nombre,
       familia: item.familia,
@@ -9594,6 +9598,7 @@ export class OrdenesTrabajoService {
             codigo: item.codigo,
             nombre: item.nombre,
             familia: item.familia,
+            grupoComercial: (item as { grupoComercial?: string | null }).grupoComercial ?? null,
             categoriaComercial: itemCategorias.categoriaComercial ?? '',
             subcategoriaComercial: itemCategorias.subcategoriaComercial ?? '',
             cantidad: Number(item.cantidad),

@@ -494,6 +494,25 @@ describe('Emisión OT → reservas y necesidades de compras', () => {
     },
   );
 
+  it('agrupa y desagrupa en borrador sin recotizar ni reservar stock', async () => {
+    payload.estado = 'borrador';
+    payload.items[0].grupoComercial = '  Local norte  ';
+    const { id } = await ordenes.create(auth, payload);
+    const leer = () => db.ordenTrabajoItem.findFirstOrThrow({ where: { ordenId: id } });
+    const original = await leer();
+    expect(original.grupoComercial).toBe('Local norte');
+    for (const grupoComercial of ['Sucursal sur', null]) {
+      const orden = await db.ordenTrabajo.findUniqueOrThrow({ where: { id } });
+      await ordenes.editarLote(auth, id, {
+        expectedVersion: orden.updatedAt.toISOString(),
+        items: [{ ...payload.items[0], conservar: true, id: original.id, grupoComercial }],
+      });
+      expect(await leer()).toMatchObject({ grupoComercial, id: original.id, total: original.total,
+        cotizacionItemId: original.cotizacionItemId });
+    }
+    expect(await db.reservaMaterialOt.count({ where: { tenantId: auth.tenantId, necesidad: { ordenId: id } } })).toBe(0);
+  });
+
   it('la OT mixta deja pendiente sólo la producción sin marcar', async () => {
     const snapshot = await prepararCopiadoListo();
     const { id: _id, createdAt: _created, ...copia } = snapshot;

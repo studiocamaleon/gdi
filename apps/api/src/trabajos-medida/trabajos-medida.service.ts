@@ -20,7 +20,10 @@ import type {
   ComisionSnapshot,
 } from '../productos-servicios/precio/aplicar-precio.types';
 import { calcularTrabajoMedida } from './trabajo-medida.calculo';
-import { TrabajoMedidaDto } from './trabajo-medida.dto';
+import {
+  TrabajoMedidaDto,
+  type GuardarPlantillaMedidaDto,
+} from './trabajo-medida.dto';
 import { exigirTrabajoMedida } from './trabajo-medida.permiso';
 import { calcularSoporte, validarMedidas } from './soporte-medida';
 
@@ -116,6 +119,100 @@ export class TrabajosMedidaService {
           })),
       })),
     };
+  }
+
+  async plantillas(auth: CurrentAuth) {
+    exigirTrabajoMedida(auth);
+    await this.capacidades.exigir(auth.tenantId, 'cotizacion');
+    const lista = await this.prisma.plantillaTrabajoMedida.findMany({
+      where: { tenantId: auth.tenantId },
+      orderBy: { nombre: 'asc' },
+      select: { id: true, nombre: true, version: true, trabajoJson: true },
+    });
+    return lista.map(({ trabajoJson, ...p }) => ({
+      ...p,
+      trabajo: trabajoJson,
+    }));
+  }
+
+  async guardarPlantilla(
+    auth: CurrentAuth,
+    dto: GuardarPlantillaMedidaDto,
+    reemplazar?: { id: string; version: number },
+  ) {
+    exigirTrabajoMedida(auth);
+    const nombre = dto.nombre.trim().replace(/\s+/g, ' ').normalize('NFC');
+    if (!nombre)
+      throw new BadRequestException('Ingresá un nombre para la plantilla.');
+    const clave = nombre.toLowerCase();
+    const { tenantId } = auth;
+    // Lista explícita de datos reutilizables. Los vínculos comerciales y
+    // la moneda pertenecen al pedido en el que se use la plantilla.
+    const t = dto.trabajo;
+    const trabajo: TrabajoMedidaDto = {
+      nombre: t.nombre.trim(),
+      descripcion: t.descripcion,
+      cantidad: t.cantidad,
+      unidad: t.unidad,
+      formato: t.formato,
+      precio: t.precio,
+      basePrecio: t.basePrecio,
+      tipoPrecio: t.tipoPrecio,
+      categoriaFiscal: t.categoriaFiscal,
+      costos: t.costos,
+      produccion: t.produccion,
+      operaciones: t.operaciones,
+      rutaOrigenId: t.rutaOrigenId,
+    };
+    // El motor verifica, entre otras cosas, que la ruta, los recursos y el
+    // material estén disponibles en la empresa de la sesión.
+    await this.calcular(auth, { ...trabajo, tipoCambioId: t.tipoCambioId });
+    const data = { nombre, clave, trabajoJson: json(trabajo) };
+    try {
+      if (reemplazar) {
+        const cambio = await this.prisma.plantillaTrabajoMedida.updateMany({
+          where: { tenantId, ...reemplazar },
+          data: { ...data, version: { increment: 1 } },
+        });
+        if (cambio.count !== 1)
+          throw new ConflictException(
+            'La plantilla cambió o se eliminó. Volvé a abrir la lista.',
+          );
+        return {
+          id: reemplazar.id,
+          nombre,
+          version: reemplazar.version + 1,
+          trabajo,
+        };
+      }
+      const creada = await this.prisma.plantillaTrabajoMedida.create({
+        data: { tenantId, ...data },
+        select: { id: true, nombre: true, version: true },
+      });
+      return { ...creada, trabajo };
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      )
+        throw new ConflictException(
+          'Ya hay una plantilla con ese nombre. Elegí otro o actualizá la existente.',
+        );
+      throw error;
+    }
+  }
+
+  async quitarPlantilla(auth: CurrentAuth, id: string, version: number) {
+    exigirTrabajoMedida(auth);
+    await this.capacidades.exigir(auth.tenantId, 'cotizacion');
+    const resultado = await this.prisma.plantillaTrabajoMedida.deleteMany({
+      where: { tenantId: auth.tenantId, id, version },
+    });
+    if (!resultado.count)
+      throw new ConflictException(
+        'La plantilla cambió o se eliminó. Volvé a abrir la lista.',
+      );
+    return { id };
   }
 
   async obtener(auth: CurrentAuth, id: string) {

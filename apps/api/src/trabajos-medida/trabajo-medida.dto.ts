@@ -117,3 +117,15 @@ export class TrabajoMedidaDto {
   /** Evita guardar tarifas/impuestos distintos a los que se revisaron. */
   @IsOptional() @IsString() @Matches(/^[a-f0-9]{64}$/) huellaCalculo?: string;
 }
+
+export class GuardarPlantillaMedidaDto {
+  @IsString() @MinLength(1) @MaxLength(100) nombre!: string;
+  @IsDefined()
+  @ValidateNested()
+  @Type(() => TrabajoMedidaDto)
+  trabajo!: TrabajoMedidaDto;
+}
+
+export class ActualizarPlantillaMedidaDto extends GuardarPlantillaMedidaDto {
+  @IsInt() @Min(1) version!: number;
+}
