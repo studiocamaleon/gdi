@@ -2,14 +2,14 @@
 import { AvisoInicioInventario } from "../inventario/aviso-inicio-inventario";
 import { PackageSearch, RefreshCw } from "lucide-react";
 import { ActionButton } from "@/components/design-system/action-button";
-import { stockUnitLabel } from "@/components/inventario/stock-conversion-fields";
+import { cantidadDeMaterial } from "@/components/inventario/stock-conversion-fields";
 import type { PrevisionMateriales } from "@/lib/prevision-materiales";
 import styles from "./materiales-orden.module.css";
 const fecha = (v: string) => v.split("-").reverse().join("/");
 const numero = (v: number | null) =>
   v === null
     ? "Por revisar"
-    : new Intl.NumberFormat("es-AR", { maximumFractionDigits: 3 }).format(v);
+    : new Intl.NumberFormat("es-AR", { maximumFractionDigits: 8 }).format(v);
 export function PrevisionMaterialesPanel({
   data,
   error,
@@ -73,7 +73,7 @@ export function PrevisionMaterialesPanel({
                         : data.modoReserva === "MANUAL"
                           ? "El stock libre alcanza para esta cotización. El control de esta empresa usa reservas manuales."
                           : "El stock libre alcanza para esta cotización. Esta consulta no reserva materiales."
-                      : data?.estado === "por_confirmar"
+                      : data?.estado === "por_confirmar" || !data?.disponibleDesde
                         ? "Podés cotizar. Antes de comprometer la entrega, confirmá la reposición de los faltantes."
                         : `Materiales previstos para el ${fecha(data?.disponibleDesde ?? "")}. ${entregasDistribuidas ? "Revisá las fechas de las entregas distribuidas teniendo en cuenta esta reposición." : "La entrega sugerida incluye esta espera y la producción."}`)}
           </p>
@@ -98,7 +98,7 @@ export function PrevisionMaterialesPanel({
         data.estado !== "inicio_sin_stock" && (
           <details className={styles.calculation} open={expandido}>
             <summary>
-              {data.materiales.length} materiales · Ver disponibilidad y
+              {data.materiales.length} {data.materiales.length === 1 ? "material" : "materiales"} · Ver disponibilidad y
               reposición
             </summary>
             <div className={styles.stockTableWrap}>
@@ -107,6 +107,7 @@ export function PrevisionMaterialesPanel({
                   <tr>
                     <th>Material</th>
                     <th>Necesario</th>
+                    <th>Reservado</th>
                     <th>Libre hoy</th>
                     <th>Faltante</th>
                     <th>Reposición prevista</th>
@@ -120,8 +121,9 @@ export function PrevisionMaterialesPanel({
                         {m.motivo && <small>{m.motivo}</small>}
                       </td>
                       <td>
-                        {numero(m.necesario)} {stockUnitLabel(m.unidad ?? "")}
+                        {cantidadDeMaterial(m.necesario, m.unidad)}
                       </td>
+                      <td>{m.reservado == null ? "—" : numero(m.reservado)}</td>
                       <td>{numero(m.libre)}</td>
                       <td>{numero(m.faltante)}</td>
                       <td>
@@ -156,6 +158,7 @@ export function PrevisionMaterialesPanel({
                 </tbody>
               </table>
             </div>
+            {data.materiales.length > 0 && <p className={styles.footer}>El stock libre ya descuenta lo reservado para otras órdenes en cada ubicación.</p>}
             {data.pendientes > 0 && (
               <p className={styles.footer}>
                 {data.pendientes} partes del cálculo requieren revisar sus

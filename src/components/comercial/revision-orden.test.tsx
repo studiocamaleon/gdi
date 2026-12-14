@@ -48,6 +48,19 @@ const contexto = {
   },
 };
 describe("revisión antes de emitir", () => {
+  it.each([
+    { id: "cartel", fecha: "2026-12-15" },
+    { id: "cartel", fecha: "2026-12-21", primeraParcial: "2026-12-15" },
+  ])("avisa por una entrega temprana aunque la última tenga margen ($fecha)", (producto) => {
+    const avisos = revisarOrden({
+      ...contexto,
+      entrega: { ...contexto.entrega, fecha: "2026-12-21", productos: [producto] },
+      stock: { ...stock, estado: "requiere_compra", disponibleDesde: "2026-12-15" },
+    });
+    expect(avisos).toContainEqual(expect.objectContaining({
+      tab: "materiales", texto: "La reposición puede demorar la entrega",
+    }));
+  });
   it("no bloquea horas incompletas, insumos manuales ni una fecha de catálogo diferible", () => {
     const tarjetas = productoDiseno("tarjetas", "Tarjetas", 100, 20000);
     const avisos = revisarOrden({

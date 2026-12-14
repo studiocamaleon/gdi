@@ -1,4 +1,4 @@
-import type { PrevisionMateriales } from "@/lib/prevision-materiales";
+import { reposicionTardia, type PrevisionMateriales } from "@/lib/prevision-materiales";
 import type { PropuestaItem } from "@/lib/propuestas";
 import type { ProduccionPrevista } from "@/lib/produccion-prevista";
 import { itemSinCostear } from "@/lib/costos-orden";
@@ -66,6 +66,7 @@ type ContextoRevision = {
     productos?: {
       id: string;
       fecha?: string;
+      primeraParcial?: string;
       plazo?: "ok" | "tarde" | "sin-margen";
     }[];
   };
@@ -191,10 +192,10 @@ export function revisarOrden(c: ContextoRevision) {
             : "Revisá el abastecimiento";
         avisos.push({ nivel: "advertencia", texto, tab: "materiales" });
         if (
-          entrega?.fecha &&
-          (stock.estado === "por_confirmar" ||
-            !stock.disponibleDesde ||
-            entrega.fecha <= stock.disponibleDesde)
+          [entrega?.fecha, ...(entrega?.productos ?? []).map((p) => p.primeraParcial ?? p.fecha)]
+            .some((fecha) =>
+              reposicionTardia(fecha, stock.estado === "por_confirmar" ? null : stock.disponibleDesde),
+            )
         ) {
           avisos.push({
             nivel: "advertencia",

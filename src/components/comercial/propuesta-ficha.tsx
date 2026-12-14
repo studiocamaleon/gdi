@@ -40,7 +40,8 @@ import {
 
 import { usePrevisionMateriales } from "@/hooks/use-prevision-materiales";
 import { useMaterialesOrden } from "@/hooks/use-materiales-orden";
-import { condicionarPorMateriales, solicitudPrevisionMateriales } from "@/lib/prevision-materiales";
+import { condicionarPorMateriales, proyectarMaterialesCotizados, solicitudPrevisionMateriales } from "@/lib/prevision-materiales";
+import { MaterialesPrevistos } from "./materiales-previstos";
 import { PrevisionMaterialesPanel } from "./prevision-materiales-panel";
 import { getContextoPrevision } from "@/lib/eta-api";
 import { entregarItems } from "@/lib/entrega-api";
@@ -1766,6 +1767,10 @@ function recolectarNestingsCotizacion(
     ...fuentes.filter((fuente) => !suprimidas.has(fuente.key)),
     ...consolidadas,
   ].sort((a, b) => a.orden - b.orden);
+}
+
+function fuentesDeMaterial(item: PropuestaItem) {
+  return itemSinCostear(item) ? [] : recolectarNestingsCotizacion(item.cotizacion, item.jobContext);
 }
 
 function formatMinutos(min: number) {
@@ -5422,9 +5427,14 @@ function PropuestaFichaContenido({
   const cotizando = !orden || orden.estado === "borrador";
   const conDemoraSistema = cotizando && conEta;
   const conPrevisionMateriales = cotizando && conPrevision;
-  const previsionMateriales = usePrevisionMateriales(items, conPrevisionMateriales);
+  const materialesCotizados = React.useMemo(() =>
+    cotizando && (conPrevisionMateriales || puedeVerMateriales) && items.length
+      ? proyectarMaterialesCotizados(items) : undefined,
+    [cotizando,conPrevisionMateriales,puedeVerMateriales,items],
+  );
+  const previsionMateriales = usePrevisionMateriales(items, conPrevisionMateriales, materialesCotizados);
   const materialesOrden = useMaterialesOrden(
-    orden && puedeVerMateriales ? orden.id : null,
+    orden && !cotizando && puedeVerMateriales ? orden.id : null,
     orden ?? undefined,
   );
   const materialesFaltantesCount = conPrevisionMateriales && previsionMateriales.data
@@ -8135,7 +8145,7 @@ function PropuestaFichaContenido({
                 historialCount={orden ? orden.eventosTotal : undefined}
                 comprobantesCount={orden && puedeVerComprobantes ? 0 : undefined}
                 mostrarPagos={mostrarPagos}
-                mostrarMateriales={puedeVerMateriales && (Boolean(orden) || conPrevisionMateriales)}
+                mostrarMateriales={puedeVerMateriales}
                 materialesFaltantesCount={materialesFaltantesCount}
                 archivosCount={archivosCount}
                 archivosPendientesCount={
@@ -9053,6 +9063,17 @@ function PropuestaFichaContenido({
                 {cotizando && (!conPrevisionMateriales || !items.length) && (
                   <ModoInicioInventario />
                 )}
+                {materialesCotizados && (
+                  <MaterialesPrevistos
+                    items={items} materiales={materialesCotizados} stock={previsionMateriales.data}
+                    entregas={entregasRevision} fuentes={fuentesDeMaterial} conStock={conPrevisionMateriales}
+                    onProducto={(id) => {
+                      setTab("productos");
+                      setOpenIds(new Set([id]));
+                      focusOrdenProductoDetalle(id);
+                    }}
+                  />
+                )}
                 {conPrevisionMateriales && items.length > 0 && (
                   <PrevisionMaterialesPanel
                     data={previsionMateriales.data}
@@ -9060,13 +9081,13 @@ function PropuestaFichaContenido({
                     loading={previsionMateriales.loading}
                     onRefresh={previsionMateriales.actualizar}
                     sinVincular={trabajos.sinVincular}
-                    expandido={!orden}
+                    expandido
                     entregasDistribuidas={items.some(
                       (item) => !!entregasPrevias.fechaPara(item) || !!fechaFinalDistribucion(item.distribucionEntregas),
                     )}
                   />
                 )}
-                {orden ? (
+                {orden && !cotizando ? (
                   <MaterialesOrdenTab ordenId={orden.id} versionOrden={orden} consulta={materialesOrden} />
                 ) : !items.length ? (
                   <EmptyTab

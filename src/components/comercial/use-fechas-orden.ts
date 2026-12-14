@@ -111,7 +111,18 @@ export function useFechasOrden({
           ? describirEta(demoraPorItem?.get(item.id), fecha, opciones(item))
               ?.nivel
           : undefined;
-      return { id: item.id, fecha: fecha || undefined, plazo };
+      // La fecha final sigue definiendo la OT. Para abastecimiento también
+      // importa el primer compromiso de una distribución ya calculada.
+      const distribucion = existente
+        ? item.distribucionEntregas
+        : entregasPrevias.propsPara(item).distribucion ?? item.distribucionEntregas;
+      const primeraParcial = distribucion?.elegida
+        ? distribucion.entregas
+            .map((e) => e.fechaSolicitada || e.fechaSugerida)
+            .filter((f): f is string => !!f)
+            .sort()[0]
+        : undefined;
+      return { id: item.id, fecha: fecha || undefined, plazo, primeraParcial };
     });
   }, [
     cotizando,
@@ -120,6 +131,7 @@ export function useFechasOrden({
     items,
     existente,
     fechaAlEmitir,
+    entregasPrevias,
     calculando,
     demoraPorItem,
     opciones,

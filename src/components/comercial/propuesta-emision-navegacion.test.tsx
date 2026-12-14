@@ -12,6 +12,7 @@ import type { Archivo } from "@/lib/archivos";
 import { CLIENTE_ESCANEADO_EVENT } from "@/lib/clientes-api";
 import type { PropuestaItem } from "@/lib/propuestas";
 import { productoDiseno } from "./__fixtures__/orden-diseno";
+import { ejemploMateriales } from "./__fixtures__/materiales-previstos";
 import { productoDePrueba, tallerDePrueba } from "./__fixtures__/produccion-prevista";
 import { proyectarDemoraNuevos } from "@/lib/flujo-produccion";
 import type { EntradaDemora, RespuestaDemora } from "@/hooks/use-demora-cotizacion";
@@ -29,6 +30,7 @@ const mocks = vi.hoisted(() => ({
   adjunto: null as File | null,
   eta: false,
   conRuta: false,
+  conMaterial: false,
   cotizar: vi.fn(),
   recotizar: vi.fn(),
   finalizado: false,
@@ -172,6 +174,7 @@ vi.mock("./agregar-producto-sheet", async (original) => {
             ),
             motorCodigo: "producto-qa",
             ...(mocks.conRuta ? { cotizacion: productoDePrueba().cotizacion } : {}),
+            ...(mocks.conMaterial ? { cotizacion: ejemploMateriales().items[0].cotizacion } : {}),
             archivosPendientes: mocks.adjunto ? [mocks.adjunto] : [],
             jobContext: {
               cantidad: 500,
@@ -261,6 +264,7 @@ beforeEach(() => {
   mocks.adjunto = null;
   mocks.eta = false;
   mocks.conRuta = false;
+  mocks.conMaterial = false;
   mocks.finalizado = false;
   mocks.puedeEntregar = true;
   mocks.cobrar.mockResolvedValue({ id: "cobro-ficticio" });
@@ -1113,6 +1117,19 @@ it("abre Producción desde el resumen para ventas y vuelve al producto sin guard
   expect(mocks.guardarBorrador).not.toHaveBeenCalled();
   expect(mocks.crearOrden).not.toHaveBeenCalled();
   expect(mocks.cobrar).not.toHaveBeenCalled();
+});
+
+it("permite revisar el acomodo cotizado en Materiales aunque el plan no tenga previsión de stock", async () => {
+  mocks.conMaterial = true;
+  await montar(undefined, undefined, ["comercial.gestionar", "comercial.ordenes.ver"]);
+  await click("Agregar producto ficticio");
+  await verTab("Materiales");
+  const vista = container.querySelector('[aria-label="Consumo y aprovechamiento"]')!;
+  expect(vista.textContent).toContain("PVC blanco · 3 mm");
+  expect(vista.textContent).toContain("40,5% aprovechado");
+  expect(vista.textContent).toContain("La previsión de stock no está habilitada");
+  expect(mocks.guardarBorrador).not.toHaveBeenCalled();
+  expect(mocks.crearOrden).not.toHaveBeenCalled();
 });
 
 it("muestra los horarios de la misma simulación aunque el plan no incluya previsión de materiales", async () => {
