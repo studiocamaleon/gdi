@@ -29,6 +29,16 @@ export class CotizacionesService {
 
   constructor(private readonly prisma: PrismaService) {}
 
+  /** La ficha comercial necesita únicamente la referencia de la empresa.
+   * El resto de los umbrales y su edición pertenecen al Panel. */
+  async objetivoMargen(tenantId: string) {
+    const config = await this.prisma.configuracionInsights.findUnique({
+      where: { tenantId },
+      select: { margenPctMin: true },
+    });
+    return { margenPctMin: config?.margenPctMin ?? 25 };
+  }
+
   async dolar(tenantId: string): Promise<DolarResponse> {
     const empresa = await this.prisma.datosEmpresa.findUnique({
       where: { tenantId },

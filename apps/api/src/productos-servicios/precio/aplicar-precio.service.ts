@@ -6,7 +6,6 @@ import {
   AplicarPrecioCompuestoInput,
   AplicarPrecioCompuestoOutput,
   AplicarPrecioOutput,
-  DescuentoPrecio,
   DetalleFijadoPorCantidad,
   DetalleFijoConMargenVariable,
   DetalleMargenVariable,
@@ -19,29 +18,13 @@ import {
   PrecioConfig,
 } from './aplicar-precio.types';
 
-/**
- * Cargas impositivas/comerciales normalizadas para el cálculo.
- * Ver docs de `ImpuestoBaseCalculo` / `ImpuestoTraslado`.
- */
-interface CargasNormalizadas {
-  /** % de impuestos POR_FUERA (IVA): se agregan al neto y se discriminan. */
-  porFueraPct: number;
-  /** % de costos POR_DENTRO con base NETO (IIBB). */
-  internosNetoPct: number;
-  /** % de costos POR_DENTRO con base BRUTO_COBRADO (imp. al cheque). */
-  internosBrutoPct: number;
-  /** % de comisiones con base NETO (vendedor). */
-  comisionesNetoPct: number;
-  /** % de comisiones con base BRUTO_COBRADO (pasarela de pago/tarjeta). */
-  comisionesBrutoPct: number;
-  /** 1 + porFueraPct/100 — factor neto→bruto. */
-  factorPorFuera: number;
-  /**
-   * Carga interna total expresada como % del NETO, para el gross-up:
-   * (internosNeto + comisionesNeto) + (internosBruto + comisionesBruto)×factorPorFuera.
-   */
-  cargaInternaNetoPct: number;
-}
+import {
+  type CargasNormalizadas,
+  calcularDescuentoUnitario,
+  normalizarCargas,
+  liquidarNetoUnitario,
+  redondear,
+} from './liquidacion-precio';
 
 /**
  * Servicio principal del Tab Precio: aplica método de cálculo + impuestos +
@@ -101,7 +84,7 @@ export class AplicarPrecioService {
     // de abajo (impuestos, comisiones, margen) es lineal en el neto, aplicarlo
     // acá hace que se recompute coherente solo. El costo es fijo → el descuento
     // lo absorbe el margen (puede quedar negativo; el gate vive aguas arriba).
-    const descuentoUnitario = this.calcularDescuentoUnitario(
+    const descuentoUnitario = calcularDescuentoUnitario(
       netoMargenableLista,
       input.descuento,
       input.cantidad,
@@ -111,24 +94,15 @@ export class AplicarPrecioService {
       netoMargenableLista - descuentoUnitario + trasladoSinMargen,
     );
 
-    const impuestosPorFuera = this.r((neto * cargas.porFueraPct) / 100);
-    const brutoUnitario = this.r(neto + impuestosPorFuera);
-    const netoUnitario = this.r(neto);
-
-    const costosInternos = this.r(
-      (neto * cargas.internosNetoPct) / 100 +
-        (brutoUnitario * cargas.internosBrutoPct) / 100,
-    );
-    const totalComisiones = this.r(
-      (neto * cargas.comisionesNetoPct) / 100 +
-        (brutoUnitario * cargas.comisionesBrutoPct) / 100,
-    );
-    const totalImpuestos = this.r(impuestosPorFuera + costosInternos);
-    const precioBase = this.r(neto - costosInternos - totalComisiones);
-
-    const precioNetoTotal = this.r(netoUnitario * input.cantidad);
-    const precioBrutoTotal = this.r(brutoUnitario * input.cantidad);
-
+    const {
+      netoUnitario,
+      brutoUnitario,
+      totalImpuestos,
+      totalComisiones,
+      precioBase,
+      precioNetoTotal,
+      precioBrutoTotal,
+    } = liquidarNetoUnitario(neto, input.cantidad, cargas, this.dec);
     const margenEfectivoPct =
       netoUnitario > 0
         ? redondear(
@@ -230,7 +204,7 @@ export class AplicarPrecioService {
     const trasladoSinMargenUnitario = trasladoSinMargenTotal / input.cantidad;
 
     this.dec = decimalesFinales;
-    const descuentoUnitario = this.calcularDescuentoUnitario(
+    const descuentoUnitario = calcularDescuentoUnitario(
       netoMargenableListaUnitario,
       input.descuento,
       input.cantidad,
@@ -244,20 +218,14 @@ export class AplicarPrecioService {
           trasladoSinMargenUnitario,
       ),
     );
-    const impuestosPorFuera = this.r((netoUnitario * cargas.porFueraPct) / 100);
-    const brutoUnitario = this.r(netoUnitario + impuestosPorFuera);
-    const costosInternos = this.r(
-      (netoUnitario * cargas.internosNetoPct) / 100 +
-        (brutoUnitario * cargas.internosBrutoPct) / 100,
-    );
-    const totalComisiones = this.r(
-      (netoUnitario * cargas.comisionesNetoPct) / 100 +
-        (brutoUnitario * cargas.comisionesBrutoPct) / 100,
-    );
-    const totalImpuestos = this.r(impuestosPorFuera + costosInternos);
-    const precioBase = this.r(netoUnitario - costosInternos - totalComisiones);
-    const precioNetoTotal = this.r(netoUnitario * input.cantidad);
-    const precioBrutoTotal = this.r(brutoUnitario * input.cantidad);
+    const {
+      brutoUnitario,
+      totalImpuestos,
+      totalComisiones,
+      precioBase,
+      precioNetoTotal,
+      precioBrutoTotal,
+    } = liquidarNetoUnitario(netoUnitario, input.cantidad, cargas, this.dec);
     const margenEfectivoPct =
       netoUnitario > 0
         ? redondear(
@@ -395,73 +363,12 @@ export class AplicarPrecioService {
   private normalizarCargas(
     impuestos: ImpuestoSnapshot[],
     comisiones: AplicarPrecioInput['comisiones'],
-  ): CargasNormalizadas {
-    let porFueraPct = 0;
-    let internosNetoPct = 0;
-    let internosBrutoPct = 0;
-
-    for (const imp of impuestos) {
-      const traslado = imp.traslado ?? 'POR_DENTRO';
-      const base = imp.baseCalculo ?? 'NETO';
-      if (traslado === 'POR_FUERA') {
-        if (base !== 'NETO') {
-          throw new BadRequestException(
-            `Impuesto "${imp.codigo}": un impuesto POR_FUERA (tipo IVA) solo puede calcularse sobre el NETO.`,
-          );
-        }
-        porFueraPct += imp.porcentaje;
-      } else if (base === 'BRUTO_COBRADO') {
-        internosBrutoPct += imp.porcentaje;
-      } else {
-        internosNetoPct += imp.porcentaje;
-      }
-    }
-
-    let comisionesNetoPct = 0;
-    let comisionesBrutoPct = 0;
-    for (const com of comisiones) {
-      if ((com.baseCalculo ?? 'NETO') === 'BRUTO_COBRADO') {
-        comisionesBrutoPct += com.porcentaje;
-      } else {
-        comisionesNetoPct += com.porcentaje;
-      }
-    }
-
-    const factorPorFuera = 1 + porFueraPct / 100;
-    const cargaInternaNetoPct =
-      internosNetoPct +
-      comisionesNetoPct +
-      (internosBrutoPct + comisionesBrutoPct) * factorPorFuera;
-
-    return {
-      porFueraPct,
-      internosNetoPct,
-      internosBrutoPct,
-      comisionesNetoPct,
-      comisionesBrutoPct,
-      factorPorFuera,
-      cargaInternaNetoPct,
-    };
-  }
-
-  /**
-   * Cuánto se descuenta del neto de lista, POR UNIDAD. El `MONTO` es sobre el
-   * neto total de la línea, así que se prorratea por cantidad. Clampeado para
-   * no dejar el neto negativo y para ignorar valores <= 0.
-   */
-  private calcularDescuentoUnitario(
-    netoLista: number,
-    descuento: DescuentoPrecio | null | undefined,
-    cantidad: number,
-  ): number {
-    if (!descuento || descuento.valor <= 0) return 0;
-    if (descuento.tipo === 'PORCENTAJE') {
-      const pct = Math.min(100, descuento.valor);
-      return (netoLista * pct) / 100;
-    }
-    // MONTO: $ sobre el neto TOTAL de la línea → por unidad.
-    if (cantidad <= 0) return 0;
-    return Math.min(netoLista, descuento.valor / cantidad);
+  ) {
+    return normalizarCargas(
+      impuestos,
+      comisiones,
+      (mensaje) => new BadRequestException(mensaje),
+    );
   }
 
   // ── Métodos de cálculo del precio NETO ───────────────────────────────
@@ -847,11 +754,4 @@ export class AplicarPrecioService {
       }
     }
   }
-}
-
-// ── Helpers ──────────────────────────────────────────────────────────
-
-function redondear(n: number, decimales = 2): number {
-  const factor = Math.pow(10, decimales);
-  return Math.round(n * factor) / factor;
 }

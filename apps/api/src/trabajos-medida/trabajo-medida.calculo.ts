@@ -1,3 +1,4 @@
+import { liquidarVentaMedida } from './liquidacion-medida';
 import { BadRequestException } from '@nestjs/common';
 import Decimal from 'decimal.js';
 import type { TrabajoMedidaDto } from './trabajo-medida.dto';
@@ -53,52 +54,14 @@ export function calcularTrabajoMedida(
     otros = r(new Decimal(dto.costos.totalEstimado).sub(minimo));
   }
   const costo = r(new Decimal(materiales).add(otros).add(horas));
-  const externosPct = impuestos
-    .filter((i) => i.traslado === 'POR_FUERA')
-    .reduce((s, i) => s + i.porcentaje, 0);
-  if (
-    impuestos.some(
-      (i) => i.traslado === 'POR_FUERA' && i.baseCalculo === 'BRUTO_COBRADO',
-    )
-  )
-    throw new BadRequestException(
-      'Los impuestos agregados al cliente deben calcularse sobre el neto. Revisá la configuración.',
+  const { total, neto, iva, internos, comision, descuento, netoLista } =
+    liquidarVentaMedida(
+      dto,
+      impuestos,
+      comisiones,
+      decimales,
+      (mensaje) => new BadRequestException(mensaje),
     );
-  const pactado = new Decimal(dto.precio).mul(
-    dto.basePrecio === 'UNITARIO' ? dto.cantidad : 1,
-  );
-  const factor = new Decimal(1).add(new Decimal(externosPct).div(100));
-  const netoLista = dto.tipoPrecio === 'FINAL' ? pactado.div(factor) : pactado;
-  let descuento = new Decimal(0);
-  if (dto.descuento) {
-    if (dto.descuento.tipo === 'PORCENTAJE' && dto.descuento.valor > 100)
-      throw new BadRequestException('El descuento no puede superar el 100%.');
-    descuento =
-      dto.descuento.tipo === 'PORCENTAJE'
-        ? netoLista.mul(dto.descuento.valor).div(100)
-        : new Decimal(dto.descuento.valor);
-    if (descuento.gt(netoLista))
-      throw new BadRequestException('El descuento supera el precio neto.');
-  }
-  const netoExacto = netoLista.sub(descuento);
-  const total = r(
-    dto.tipoPrecio === 'FINAL' && descuento.isZero()
-      ? pactado
-      : netoExacto.mul(factor),
-  );
-  const neto = r(netoExacto);
-  const iva = r(new Decimal(total).sub(neto));
-  const porcentaje = (p: { porcentaje: number; baseCalculo?: string }) =>
-    new Decimal(p.baseCalculo === 'BRUTO_COBRADO' ? total : neto)
-      .mul(p.porcentaje)
-      .div(100);
-  const internos = r(
-    Decimal.sum(
-      0,
-      ...impuestos.filter((i) => i.traslado !== 'POR_FUERA').map(porcentaje),
-    ),
-  );
-  const comision = r(Decimal.sum(0, ...comisiones.map(porcentaje)));
   const variables = r(
     new Decimal(materiales).add(otros).add(internos).add(comision),
   );
@@ -124,7 +87,7 @@ export function calcularTrabajoMedida(
     variables,
     margen,
     contribucion,
-    descuento: r(descuento),
-    netoLista: r(netoLista),
+    descuento,
+    netoLista,
   };
 }
