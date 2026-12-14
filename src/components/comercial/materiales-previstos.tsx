@@ -1,5 +1,8 @@
 "use client";
 
+import type { LotesOrden } from "./use-lotes-orden";
+import { marcaLoteOT, type PlanLoteOT } from "../../../apps/api/src/ordenes-trabajo/lote-orden";
+import { duracionTaller } from "@/lib/produccion-prevista";
 import { useMemo, useState } from "react";
 import { ArrowRight, Boxes, ChevronDown, Grid2X2, Layers, TriangleAlert } from "lucide-react";
 import { ActionButton } from "@/components/design-system/action-button";
@@ -35,6 +38,7 @@ const consumo = (n: number, rollo: boolean) =>
 const superficie = (n: number) => (n > 0 && n < 0.0001 ? "< 0,0001 m²" : `${numero(n)} m²`);
 type Grupo = ReturnType<typeof gruposCompatibles>[number];
 type Props = {
+  lotes?: LotesOrden;
   items: PropuestaItem[];
   materiales: MaterialesCotizados;
   stock: PrevisionMateriales | null;
@@ -45,26 +49,50 @@ type Props = {
   economia?: EconomiaMateriales | null;
 };
 
-function SimularGrupo({ grupo, oportunidad }: {
+function Reparto({ plan, items }: { plan: PlanLoteOT; items: PropuestaItem[] }) {
+  const { moneda } = useConfigRegional();
+  return (
+    <div>
+      {plan.lote.participantes.map((parte, i) => (
+        <small key={parte.componenteCodigo}>
+          <strong>{parte.componenteCodigo} · {items[plan.lineas[i].indice].productoNombre}</strong>
+          {" · "}{parte.piezas.length} {parte.piezas.length === 1 ? "pieza" : "piezas"}
+          {" · "}{numero(parte.porcentajeAsignacion)} % del soporte
+          {" · "}Costo del producto {formatearMoneda(plan.lineas[i].costos.total, moneda)}
+        </small>
+      ))}
+      <p>
+        Ahorro total <strong>{formatearMoneda(plan.ahorro, moneda)}</strong>
+        {" · "}Tiempo de taller {duracionTaller(plan.minutosAntes)} → {duracionTaller(plan.lote.duracionEstimadaMin)}
+        {" · "}El precio de venta se mantiene.
+      </p>
+    </div>
+  );
+}
+
+function SimularGrupo({ grupo, oportunidad, lotes }: {
+  lotes?: LotesOrden;
   grupo: Grupo;
   oportunidad?: EconomiaMateriales["oportunidades"][number];
 }) {
   const { moneda } = useConfigRegional();
-  const [estado, setEstado] = useState<{ grupo: Grupo; resultado?: NestingViewerInput | null }>();
+  const [estado, setEstado] = useState<{ grupo: Grupo; resultado?: NestingViewerInput | null; plan?: PlanLoteOT; error?: string }>();
   const actual = estado?.grupo === grupo ? estado : undefined;
   const resultado = actual?.resultado;
   const ocupado = !!actual && resultado === undefined;
   const rollo = grupo.soporte.altoMm === null;
   const comparar = async () => {
-    if (oportunidad) {
-      setEstado({ grupo, resultado: oportunidad.plano });
+    const calculo = lotes?.editable ? lotes.simular(grupo.vistas) : undefined;
+    const plano = calculo?.plan?.lote.nestingResult ?? oportunidad?.plano;
+    if (plano) {
+      setEstado({ grupo, ...calculo, resultado: plano as NestingViewerInput });
       return;
     }
     setEstado({ grupo });
     try {
       const { acomodarRectangulos } =
         await import("../../../apps/api/src/trabajos-medida/acomodo-rectangular");
-      setEstado({ grupo, resultado: acomodarRectangulos(grupo.piezas, grupo.soporte) });
+      setEstado({ grupo, ...calculo, resultado: acomodarRectangulos(grupo.piezas, grupo.soporte) });
     } catch {
       setEstado({ grupo, resultado: null });
     }
@@ -113,11 +141,23 @@ function SimularGrupo({ grupo, oportunidad }: {
               {" · "}Juntos {formatearMoneda(oportunidad.combinado, moneda)}
             </p>
           )}
-          <p>
-            Simulación geométrica. Verificá orientación, terminaciones y fechas antes de agrupar. La
-            cotización, el stock y las reservas se mantienen por separado.
-          </p>
+          {actual?.plan && lotes ? (
+            <Reparto plan={actual.plan} items={lotes.items} />
+          ) : (
+            <p role="status">
+              {actual?.error ?? "Simulación geométrica. Verificá orientación, terminaciones y fechas antes de agrupar."}{" "}
+              La cotización, el stock y las reservas se mantienen por separado.
+            </p>
+          )}
           <NestingViewer result={resultado} maxPx={350} />
+          {actual?.plan && lotes?.editable && (
+            <div className={s.linea}>
+              <small>Revisá la orientación y las terminaciones. Al emitir se usará una única operación de taller.</small>
+              <ActionButton size="sm" onPress={() => lotes.aplicar(actual.plan!)}>
+                <Layers /> Aplicar aprovechamiento
+              </ActionButton>
+            </div>
+          )}
         </>
       )}
     </div>
@@ -199,10 +239,12 @@ export function MaterialesPrevistos({
   onProducto,
   conStock,
   economia,
+  lotes,
 }: Props) {
   const verMargenes = usePuede("finanzas.ver_margenes");
   const vistas = useMemo(
-    () => vistasMateriales(items, fuentes, materiales),
+    () => vistasMateriales(items, fuentes, materiales).filter(v =>
+      !v.rutaPasoId || marcaLoteOT(v.item.cotizacion)?.rutaPasoId !== v.rutaPasoId),
     [items, fuentes, materiales],
   );
   const grupos = useMemo(() => gruposCompatibles(vistas), [vistas]);
@@ -224,8 +266,8 @@ export function MaterialesPrevistos({
           <Boxes /> Consumo y aprovechamiento
         </h2>
         <span>
-          {necesidades.length} {necesidades.length === 1 ? "variante" : "variantes"} · {vistas.length}{" "}
-          {vistas.length === 1 ? "acomodo" : "acomodos"}
+          {necesidades.length} {necesidades.length === 1 ? "variante" : "variantes"} · {vistas.length + (lotes?.planes.length ?? 0)}{" "}
+          {vistas.length + (lotes?.planes.length ?? 0) === 1 ? "acomodo" : "acomodos"}
         </span>
       </div>
       <p>
@@ -255,11 +297,34 @@ export function MaterialesPrevistos({
           ))}
         </div>
       )}
+      {lotes?.aviso && <p className={s.aviso} role="alert">{lotes.aviso}</p>}
+      {verMargenes && lotes?.planes.map(plan => (
+        <section key={plan.lote.id} className={`${s.bloque} ${s.simulacion}`} aria-label="Aprovechamiento aplicado">
+          <div className={s.linea}>
+            <div>
+              <strong>Aprovechamiento aplicado · {plan.lote.materialNombre}</strong>
+              <small>Una operación compartida. Cada producto conserva sus pasos posteriores.</small>
+              <small>
+                {consumo(plan.separado, plan.lote.nestingResult.unidad === "m_lineales")} →{" "}
+                {consumo(plan.lote.nestingResult.cantidadCalculada, plan.lote.nestingResult.unidad === "m_lineales")}
+                {" · "}{numero(plan.lote.nestingResult.aprovechamientoPct)} % aprovechado
+              </small>
+            </div>
+            {lotes.editable && (
+              <ActionButton variant="outline" size="sm" onPress={() => lotes.deshacer(plan)}>
+                Deshacer agrupación
+              </ActionButton>
+            )}
+          </div>
+          <Reparto plan={plan} items={items} />
+          <NestingViewer result={plan.lote.nestingResult as NestingViewerInput} maxPx={390} />
+        </section>
+      ))}
       {comparables.length > 0 && (
         <section className={s.bloque}>
           <h3>Posible aprovechamiento conjunto</h3>
           {comparables.map((g) => (
-            <SimularGrupo key={g.vistas[0].id} grupo={g}
+            <SimularGrupo key={g.vistas[0].id} grupo={g} lotes={verMargenes ? lotes : undefined}
               oportunidad={verMargenes ? economia?.oportunidades.find(o => o.id === g.vistas[0].id) : undefined}
             />
           ))}

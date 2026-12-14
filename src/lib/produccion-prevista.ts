@@ -1,3 +1,5 @@
+import { marcaLoteOT } from "../../apps/api/src/ordenes-trabajo/lote-orden";
+import { combinarDemandas, leerDemandaHumana } from "./demanda-humana";
 import type { getContextoPrevision } from "./eta-api";
 import { proyectarReceta } from "./eta-cotizacion";
 import type { HorariosPrevistos, SimulacionItem } from "./flujo-produccion";
@@ -9,12 +11,42 @@ import { trabajoMedidaDe } from "./trabajos-medida-api";
 export type TallerPrevisto = Awaited<ReturnType<typeof getContextoPrevision>>;
 
 export function recetasDeOrden(items: PropuestaItem[]) {
-  return items
+  const recetas = items
     .filter((i) => !i.listoEnMostrador)
     .map((item) => ({
       item,
       ...proyectarReceta(item.id, item.cotizacion, item.asignacionesPersonal, item.jobContext),
     }));
+  const ids = new Set(recetas.map(r => marcaLoteOT(r.item.cotizacion)?.id).filter(Boolean));
+  for (const id of ids) {
+    const miembros = recetas.filter(r => marcaLoteOT(r.item.cotizacion)?.id === id);
+    const origen = miembros.find(r => marcaLoteOT(r.item.cotizacion)?.operativo);
+    const lote = marcaLoteOT(origen?.item.cotizacion)?.lote;
+    const pasos = miembros.flatMap(r => r.receta.pasos.filter(p => p.loteOrdenId === id).map(p => ({ r, p })));
+    const principal = pasos.find(x => x.r === origen);
+    if (!lote || !principal || pasos.length !== lote.participantes.length) {
+      for (const r of miembros) r.receta = {id:r.item.id,pasos:[],motivoSinEstimar:"Faltan operaciones del lote compartido."};
+      continue;
+    }
+    const op = principal.p;
+    op.demandaHumana = combinarDemandas(pasos.map(({p}) => leerDemandaHumana(p.demandaHumana, p.duracionMin ?? 0)), lote.duracionEstimadaMin);
+    op.duracionMin = lote.duracionEstimadaMin;
+    op.predecesorasExternas = [];
+    for (const { r, p } of pasos) {
+      const detalle = r.detalles.get(p.clave!)!;
+      detalle.compartido = miembros.map(m => m.item.productoNombre);
+      detalle.tiempos = [];
+      if (p === op) continue;
+      // El nodo de enlace espera al operativo y libera las terminaciones de
+      // su propio producto, sin volver a ocupar una estación.
+      op.predecesorasExternas.push(...(p.predecesoras ?? []).map(k => r.item.id + ":" + k));
+      p.predecesoras = [];
+      p.predecesorasExternas = [principal.r.item.id + ":" + op.clave];
+      p.materialSinImpresion = true;
+      p.duracionMin = 0;
+    }
+  }
+  return recetas;
 }
 
 export function duracionTaller(minutos: number) {

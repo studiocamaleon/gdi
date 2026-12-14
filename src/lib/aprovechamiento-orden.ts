@@ -21,6 +21,7 @@ export type FuenteMaterial = {
   key: string;
   label: string;
   paso: {
+    rutaPasoId?: string;
     nombreVisible?: string | null;
     familiaCodigo: string;
     activado?: boolean;
@@ -64,6 +65,7 @@ export type VistaMaterial = {
   varianteId?: string;
   nombre: string;
   paso: string;
+  rutaPasoId?: string;
   familia: string;
   recurso: { estacion?: string | null; maquina?: string | null; centro?: string | null };
   material?: CostoSoporte;
@@ -102,6 +104,7 @@ export function vistasMateriales(
           recurso,
           nombre: (varianteId && nombres.get(varianteId)) || n.sustrato?.nombre || label,
           paso: paso.nombreVisible || label,
+          rutaPasoId: paso.rutaPasoId,
           familia: paso.familiaCodigo,
           n,
           copias: copias === 2 || copias === 3 ? copias : 1,
@@ -131,6 +134,7 @@ export function gruposCompatibles(vistas: VistaMaterial[]) {
       !base ||
       !varianteId ||
       item.listoEnMostrador ||
+      vista.material?.asignacionNestingCompuesto ||
       item.distribucionEntregas?.entregas.length ||
       vista.copias !== 1 ||
       n.composicionCompuesta ||

@@ -41,6 +41,8 @@ import {
 import { usePrevisionMateriales } from "@/hooks/use-prevision-materiales";
 import { useMaterialesOrden } from "@/hooks/use-materiales-orden";
 import { condicionarPorMateriales, proyectarMaterialesCotizados, solicitudPrevisionMateriales } from "@/lib/prevision-materiales";
+import { useLotesOrden } from "./use-lotes-orden";
+import { marcaLoteOT } from "../../../apps/api/src/ordenes-trabajo/lote-orden";
 import { MaterialesPrevistos } from "./materiales-previstos";
 import { PrevisionMaterialesPanel } from "./prevision-materiales-panel";
 import { getContextoPrevision } from "@/lib/eta-api";
@@ -2504,6 +2506,9 @@ function AprovechamientoItemSinLotesView({
     : (nestingTabs.find((tab) => tab.key === activeNestingKey) ??
       nestingTabs[0] ??
       null);
+  const marca = marcaLoteOT(item.cotizacion);
+  const compartido = marca && !activeNestingTab?.componenteCodigo &&
+    activeNestingTab?.paso.rutaPasoId === marca.rutaPasoId ? marca.lote : undefined;
   const seleccionRecorrido = React.useMemo(
     () => ({
       rutaComponentes: activeNestingTab?.rutaComponentes,
@@ -2614,10 +2619,11 @@ function AprovechamientoItemSinLotesView({
                         </Button>
                       </div>
                     ) : null}
-                    <PliegosCompraItem
-                      key={activeNestingTab.key}
-                      paso={activeNestingTab.paso}
-                    />
+                    {compartido && marca ? (
+                      <p>Plano compartido · Las piezas de este producto llevan la marca P{marca.indice + 1}.</p>
+                    ) : (
+                      <PliegosCompraItem key={activeNestingTab.key} paso={activeNestingTab.paso} />
+                    )}
                     <NestingViewer
                       archivos={
                         esFamiliaCorteNesting(
@@ -2650,9 +2656,9 @@ function AprovechamientoItemSinLotesView({
                           </div>
                         ) : undefined
                       }
-                      result={activeNestingTab.paso.nestingResult!}
+                      result={compartido ? compartido.nestingResult as NonNullable<PasoCosteo["nestingResult"]> : activeNestingTab.paso.nestingResult!}
                       copias={getCopiasItem(item)}
-                      costingDetails={activeNestingTab.paso.materiales ?? []}
+                      costingDetails={compartido ? [] : activeNestingTab.paso.materiales ?? []}
                       maxPx={
                         ampliada
                           ? 900
@@ -2661,7 +2667,7 @@ function AprovechamientoItemSinLotesView({
                             ? 420
                             : 560
                       }
-                      modificaciones={modificacionesOverlay}
+                      modificaciones={compartido ? undefined : modificacionesOverlay}
                     />
                     {prepararCorte &&
                     activeNestingTab.paso.familiaCodigo ===
@@ -4716,7 +4722,17 @@ function rehidratarOrdenItem(
   producto: OrdenTrabajoProducto,
   index: number,
 ): PropuestaItem {
-  const snap = producto.snapshot ?? null;
+  const guardado = producto.snapshot;
+  // Para volver a agrupar en un borrador siempre partimos del cálculo independiente.
+  const individual = guardado?.individual;
+  const snap = guardado && individual?.costos ? {
+    ...guardado,
+    trazabilidad: { ...(guardado.trazabilidad as object), pasos: individual.pasos, loteOrden: undefined },
+    resumen: { ...(guardado.resumen as object), ejecucion: {
+      ...(guardado.resumen as SnapshotResumenOrden)?.ejecucion, costos: individual.costos } },
+    costoTotal: (individual.costos as { total: number }).total,
+    costoUnitario: (individual.costos as { unitario: number }).unitario,
+  } : guardado;
   const resumen = (snap?.resumen ?? null) as SnapshotResumenOrden | null;
   const trazabilidad = (snap?.trazabilidad ??
     null) as SnapshotTrazabilidadOrden | null;
@@ -4793,6 +4809,7 @@ function rehidratarOrdenItem(
     Math.max(0, brutoUnit - netoUnit) + costosInternosUnit;
 
   const cotizacion = {
+    loteOrden: marcaLoteOT(trazabilidad),
     trabajoMedida: jobContext?.trabajoMedida,
     tipoCambio: resumen?.tipoCambio,
     costosMaterialesMoneda: resumen?.costosMaterialesMoneda,
@@ -5178,12 +5195,7 @@ function PropuestaFichaContenido({
   const [fidelizacionCanjePuntos, setFidelizacionCanjePuntos] =
     React.useState(presupuestoBase?.fidelizacionCanjePuntos ?? 0);
   const [fidelizacionCanjeMonto, setFidelizacionCanjeMonto] = React.useState(presupuestoBase?.fidelizacionCanjeMonto ?? 0);
-  const costosConsolidados = React.useMemo(
-    () => verMargenes && items.every((item) => item.cotizacion.costos)
-      ? consolidarCostosOrden(items, cargosOrden)
-      : null,
-    [items, cargosOrden, verMargenes],
-  );
+
   const totalPropuestaAntesCanje = React.useMemo(() => {
     const r = calcularResumenOrden(items, cargosOrden);
     // Sin comprobante: el saldo a cobrar es el neto, sin IVA (§6 cuaderno de
@@ -5433,12 +5445,31 @@ function PropuestaFichaContenido({
   const cotizando = !orden || orden.estado === "borrador";
   const conDemoraSistema = cotizando && conEta;
   const conPrevisionMateriales = cotizando && conPrevision;
+  const [fechasFijadas, setFechasFijadas] = React.useState(() =>
+    new Set<string>(
+      orden?.productos.flatMap((p) => (p.id && p.fechaEntrega ? [p.id] : [])) ??
+        [],
+    ),
+  );
+  const conTablero = useCapacidad("tablero");
+  const lotes = useLotesOrden({
+    items, orden, decimales: moneda.decimales, editando: editandoOrden, fechasFijadas,
+    habilitado: cotizando && ordenTipo === "orden" && conTablero && verMargenes && puedeVerMateriales,
+    distribuidos: new Set(items.filter(i => entregasPrevias.fechaPara(i)).map(i => i.id)),
+  });
+  const planificados = lotes.items;
+  const costosConsolidados = React.useMemo(
+    () => verMargenes && planificados.every((item) => item.cotizacion.costos)
+      ? consolidarCostosOrden(planificados, cargosOrden)
+      : null,
+    [planificados, cargosOrden, verMargenes],
+  );
   const materialesCotizados = React.useMemo(() =>
     cotizando && (conPrevisionMateriales || puedeVerMateriales) && items.length
-      ? proyectarMaterialesCotizados(items) : undefined,
-    [cotizando,conPrevisionMateriales,puedeVerMateriales,items],
+      ? proyectarMaterialesCotizados(planificados) : undefined,
+    [cotizando,conPrevisionMateriales,puedeVerMateriales,items.length,planificados],
   );
-  const previsionMateriales = usePrevisionMateriales(items, conPrevisionMateriales, materialesCotizados);
+  const previsionMateriales = usePrevisionMateriales(planificados, conPrevisionMateriales, materialesCotizados);
   const materialesOrden = useMaterialesOrden(
     orden && !cotizando && puedeVerMateriales ? orden.id : null,
     orden ?? undefined,
@@ -5482,7 +5513,7 @@ function PropuestaFichaContenido({
   }, [conDemoraSistema]);
 
   // Sólo proyecta la receta aquí. La simulación del taller corre en segundo plano.
-  const recetas = React.useMemo(() => cotizando ? recetasDeOrden(items) : [], [items, cotizando]);
+  const recetas = React.useMemo(() => cotizando ? recetasDeOrden(planificados) : [], [planificados, cotizando]);
   const nuevosParaDemora = React.useMemo(() => recetas.map(({ receta }) =>
     conPrevisionMateriales
       ? condicionarPorMateriales(receta, previsionMateriales.data,
@@ -5514,12 +5545,7 @@ function PropuestaFichaContenido({
   // Fechas que el usuario fijó a mano (o que ya venían en la OT persistida):
   // la ETA no las vuelve a pisar. El resto sigue a la estimación del sistema.
   const otFechaTocadaRef = React.useRef(Boolean(orden?.fechaEntrega));
-  const [fechasFijadas, setFechasFijadas] = React.useState(() =>
-    new Set<string>(
-      orden?.productos.flatMap((p) => (p.id && p.fechaEntrega ? [p.id] : [])) ??
-        [],
-    ),
-  );
+
 
   const { admiteFechaDiferida, entregaPendiente, fechaAlEmitir, entregasRevision, fechaNuevaOT } =
     useFechasOrden({
@@ -5760,7 +5786,7 @@ function PropuestaFichaContenido({
       Number(sinComprobante)
     : 0;
   const cambiosSinGuardar =
-    cambiosCreacion + cambiosItems.total + Object.keys(cambiosFields).length + Number(cambiosCargos);
+    Number(!!orden && lotes.modificado) + cambiosCreacion + cambiosItems.total + Object.keys(cambiosFields).length + Number(cambiosCargos);
   const ordenDisponible = !!orden && orden.estado !== "cancelada" &&
     !guardandoEdicion && !precioOrdenPendiente && !cambiandoTipoBorrador &&
     !cancelando && !emitiendoBorrador;
@@ -6031,7 +6057,7 @@ function PropuestaFichaContenido({
     : undefined;
   const trabajos = React.useMemo(() => revisarTrabajos(items), [items]);
   const rentabilidad = useRentabilidadOrden({
-    empresa: currentUser?.tenantActual?.id, items, totales: cotizando ? costosConsolidados : null,
+    empresa: currentUser?.tenantActual?.id, items: planificados, totales: cotizando ? costosConsolidados : null,
     canje: Boolean(fidelizacionCanjeMonto || orden?.fidelizacion?.canjeMonto),
     materiales: puedeVerMateriales ? materialesCotizados : undefined,
     fuentes: fuentesDeMaterial, entregas: entregasRevision,
@@ -6293,7 +6319,7 @@ function PropuestaFichaContenido({
           orden.productos.map((producto) => producto.id),
         );
         const itemsFinales =
-          cambiosItems.quitados.length > 0 || preparados.length > 0
+          lotes.modificado || cambiosItems.quitados.length > 0 || preparados.length > 0
             ? items.map((item) => {
                 const preparado = porItemId.get(item.id);
                 const cotizacionItemId =
@@ -6315,6 +6341,8 @@ function PropuestaFichaContenido({
           tipoCambioId: cambioAlGuardar?.id,
           ...cambiosFields,
           items: itemsFinales,
+          lotesProduccion: itemsFinales && lotes.editable && (lotes.modificado || lotes.pedidos.length)
+            ? lotes.pedidos : undefined,
           ...(cambiosCargos ? { cargos: cargosOrden.map(cargo => ({
             ...cargoToOrdenInput(cargo),
             ...(orden.cargos?.some(anterior => anterior.id === cargo.id) ? { id: cargo.id } : {}),
@@ -6381,6 +6409,7 @@ function PropuestaFichaContenido({
     [
       setEditadosIds, setDatosItemEditadosIds, setNavPendiente,
       validarEntregaCalculada, validarDespacho,
+      lotes.modificado, lotes.editable, lotes.pedidos,
       orden,
       cambioDocumento,
       validarCanalVenta,
@@ -7159,6 +7188,7 @@ function PropuestaFichaContenido({
         await persistirSnapshotsItems();
       setEtapaEmision("orden");
       const orden = await emitirOrdenTrabajo({
+        lotesProduccion: lotes.pedidos.length ? lotes.pedidos : undefined,
         idempotencyKey,
         clienteId: clienteId || undefined,
         cotizacionId,
@@ -7250,6 +7280,7 @@ function PropuestaFichaContenido({
     emitirYEntregar,
     ambitoCargas,
     completarCobrosYEntrega,
+    lotes.pedidos,
     persistirSnapshotsItems,
     fechaNuevaOT,
     zonaHoraria,
@@ -7315,6 +7346,7 @@ function PropuestaFichaContenido({
         borradorIdempotencyRef.current ?? crypto.randomUUID();
       borradorIdempotencyRef.current = idempotencyKey;
       const orden = await crearOrdenTrabajo({
+        lotesProduccion: lotes.pedidos.length ? lotes.pedidos : undefined,
         idempotencyKey,
         clienteId: clienteId || undefined,
         cotizacionId,
@@ -7380,6 +7412,7 @@ function PropuestaFichaContenido({
     fidelizacionCanjePuntos,
     canalVenta,
     validarCanalVenta,
+    lotes.pedidos,
     persistirSnapshotsItems,
     fechaEntregaOrden,
     fechaNuevaOT,
@@ -8849,6 +8882,9 @@ function PropuestaFichaContenido({
             }
           >
             {orden && <OrdenSectionHeading section={tab} />}
+            {lotes.aviso && tab !== "materiales" && (
+              <p role="alert">{lotes.aviso} <button type="button" onClick={() => setTab("materiales")}>Revisar materiales</button></p>
+            )}
             {orden?.estado === "produccion" && editandoOrden && tab === "productos" && (
               <p role="status">Podés agregar productos y editar los que todavía no empezaron. Los productos con trabajo iniciado, terminado o en tandas compartidas se conservan. Una OT facturada no admite cambios de productos.</p>
             )}
@@ -8906,7 +8942,7 @@ function PropuestaFichaContenido({
                 })}
                 renderDetail={(item, index) => (
                   <OrdenProductoDetalle
-                    item={item}
+                    item={lotes.detalle.get(item.id) ?? item}
                     entregaRef={(detalle) => {
                       if (detalle) entregasRefs.current.set(item.id, detalle);
                       else entregasRefs.current.delete(item.id);
@@ -9066,7 +9102,8 @@ function PropuestaFichaContenido({
                 {materialesCotizados && (
                   <MaterialesPrevistos
                     economia={rentabilidad.economia}
-                    items={items} materiales={materialesCotizados} stock={previsionMateriales.data}
+                    lotes={lotes}
+                    items={planificados} materiales={materialesCotizados} stock={previsionMateriales.data}
                     entregas={entregasRevision} fuentes={fuentesDeMaterial} conStock={conPrevisionMateriales}
                     onProducto={(id) => {
                       setTab("productos");
@@ -9185,7 +9222,7 @@ function PropuestaFichaContenido({
             ) : null}
             {tab === "costos" && verMargenes ? (
               <CostosOrdenTab
-                items={items}
+                items={planificados}
                 cargosOrden={cargosOrden}
                 ordenId={cotizando ? undefined : orden?.id}
                 revision={cotizando ? rentabilidad : undefined}

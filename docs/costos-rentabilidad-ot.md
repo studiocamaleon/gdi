@@ -43,7 +43,7 @@ El límite se busca sobre el margen de la orden completa, por centésima de punt
 
 La separación de superficie útil y vacía distribuye el costo geométrico ya cotizado. La merma adicional se separa antes de esa distribución. Con m² exactos no se imputa costo a los huecos. Un pliego patrón sin detalle de toda la tirada, un lote ya asignado o una línea ambigua quedan fuera de la estimación.
 
-El ahorro conjunto requiere materiales y recursos compatibles, precios y merma comparables y geometría verificable. Se excluyen entregas parciales y estrategias que necesitan información ausente, como escalones de placa. El margen potencial mantiene la venta y los tiempos originales. Agrupar físicamente, recalcular las horas, modificar el consumo o reservar stock queda fuera de esta etapa.
+El ahorro conjunto requiere materiales y recursos compatibles, precios y merma comparables y geometría verificable. Se excluyen entregas parciales y estrategias que necesitan información ausente, como escalones de placa. El margen potencial mantiene la venta y los tiempos originales. Al confirmar [Aplicar aprovechamiento](materiales-aprovechamiento-ot.md#aplicar-el-aprovechamiento-en-una-ot) la orden usa el reparto efectivo de material y preparación. Los reportes calculan el costo sobre la trazabilidad de la OT agrupada.
 
 ## Permisos y configuración
 

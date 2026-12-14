@@ -169,6 +169,7 @@ export type OrdenTrabajoProductoSpec = { etiqueta: string; valor: string };
  * ejecutados completos {pasos, cargosDirectosCotizacion}.
  */
 export type OrdenTrabajoItemSnapshot = {
+  individual?: { costos?: unknown; pasos?: unknown };
   productoId: string | null;
   rutaAlternativaId: string | null;
   jobContext: unknown;

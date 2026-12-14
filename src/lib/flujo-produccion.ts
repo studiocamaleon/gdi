@@ -1191,6 +1191,8 @@ function ocupar(est: EstacionSim, fin: Date) {
 // ── Fase 3: demora sugerida para trabajo NUEVO (cotizador) ───────────────
 
 export type PasoHipotetico = {
+  loteOrdenId?: string;
+  predecesorasExternas?: string[];
   estacionManualId?: string | null;
   personalFijo?: { empleadoIds: string[] };
   /** Piso de inicio de una simulación comercial; no persiste una reserva. */
@@ -1284,7 +1286,10 @@ export function proyectarDemoraNuevos({
           : `${nuevo.id}-paso-${indice}`,
         indice,
         nodoClave: paso.clave,
-        predecesorPasoIds: paso.predecesoras?.map((k) => `${nuevo.id}:${k}`),
+        predecesorPasoIds: [
+          ...(paso.predecesoras ?? []).map((k) => `${nuevo.id}:${k}`),
+          ...(paso.predecesorasExternas ?? []),
+        ],
         maquinaId: paso.maquinaId,
         estacionManualId: paso.estacionManualId,
         requiereMaquina: paso.requiereMaquina,

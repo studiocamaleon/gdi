@@ -37,9 +37,24 @@ Se admiten hasta 40 medidas por trabajo y hasta 500 piezas para calcular un acom
 
 Dos carteles de 450 × 900 mm sobre placas de 1 × 1 m, con 10 mm de margen y 5 mm de separación, ocupan el 40,5 % de cada placa por separado. Juntos entran en una placa al 81 %. La necesidad de la orden sigue siendo dos placas mientras los trabajos se produzcan por separado.
 
+## Aplicar el aprovechamiento en una OT
+
+En **Nueva orden → Materiales**, elegí **Simular juntos** y revisá el plano, las piezas de cada producto, el costo asignado y los minutos de taller. Con acceso a materiales y márgenes, y el tablero habilitado, **Aplicar aprovechamiento** actualiza la previsión de stock, Producción, Costos y Rentabilidad. La venta se conserva. En el ejemplo anterior se necesita una placa. La reserva depende de la política de Inventario y recién puede generarse al emitir.
+
+- Cada producto puede participar en una agrupación por vez. Se pueden aplicar otros grupos independientes en la misma orden. La numeración P1, P2 y siguientes identifica los productos del plano.
+- Las horas manuales se respetan. Con preparación automática de máquina se toma una preparación y una limpieza, conservando las corridas. Se reparte por superficie útil con el mismo criterio de redondeo de los productos compuestos.
+- La comparación permanece disponible si el costo individual no es reproducible. Para aplicar se necesitan una mejora de costo comprobable, el mismo recurso, variante, perfil, color, tintas, caras, formato, tarifa, margen y giro compatibles. Quedan fuera los trabajos a costo total libre, los cortes vinculados, los pliegos derivados y los pasos con operaciones internas, entregas distintas o personal ya asignado.
+- **Deshacer agrupación** recupera los valores individuales antes de emitir. Para un borrador guardado, entrá en edición. Una recotización, un cambio de cantidad, una entrega manual diferente o una asignación invalidan el grupo afectado. Al emitir se fija el plano de taller.
+- En el tablero, **Plano compartido** identifica las piezas. Una operación espera los requisitos de todos los participantes, registra una sola vez el tiempo y permite que cada producto siga con su terminación.
+
+### Cómo se comprueba
+
+La ficha envía las posiciones de los productos, los pasos seleccionados y una huella del cálculo. [La API](../apps/api/src/ordenes-trabajo/lote-orden.persistencia.ts) reconstruye el plan con las cotizaciones de la empresa y bloquea sus versiones al guardar. El [cálculo común](../apps/api/src/ordenes-trabajo/lote-orden.ts) fija el resultado en la trazabilidad de cada línea de la OT y conserva intacta la cotización original. Inventario distingue el lote de orden del lote interno de un compuesto. El taller comparte la lógica de precedencias y ejecución de los compuestos.
+
+Las [pruebas de la ficha](../src/components/comercial/lotes-orden.test.tsx) verifican el plano, costo, tiempos, reversión e invalidación. Las [pruebas de emisión](../apps/api/src/ordenes-trabajo/__tests__/emision-reservas.integration.spec.ts) comprueban la reserva, el informe de rentabilidad y la ejecución con una empresa ficticia en PostgreSQL.
+
 ## Próximas mejoras recomendadas
 
-1. **Aplicar un lote entre productos** con aceptación explícita. Recalcular en el servidor la asignación de costo por producto, tiempos de preparación, fechas y reservas en una sola operación. Si cambia un participante, invalidar el lote y volver a revisar. La simulación actual mantiene esos valores intactos.
-2. **Vincular más insumos por paso** para trabajos con impresión, laminado y montaje. Cada capa necesita sus propias dimensiones, consumos y equivalencias. Conviene conservar el ingreso de costos libres para servicios externos.
-3. **Comparar previsión y consumo real** al cerrar la OT. Separar devoluciones, sobrantes reutilizables y desperdicio confirmado. Un rectángulo libre en un dibujo todavía no acredita un recorte en inventario.
-4. **Abastecer por etapa** cuando el taller pueda comenzar antes de recibir todos los materiales. Requiere vincular cada entrada a la operación que la necesita, contemplar entregas parciales y respetar dependencias y capacidad.
+1. **Vincular más insumos por paso** para trabajos con impresión, laminado y montaje. Cada capa necesita sus propias dimensiones, consumos y equivalencias. Conviene conservar el ingreso de costos libres para servicios externos.
+2. **Comparar previsión y consumo real** al cerrar la OT. Separar devoluciones, sobrantes reutilizables y desperdicio confirmado. Un rectángulo libre en un dibujo todavía no acredita un recorte en inventario.
+3. **Abastecer por etapa** cuando el taller pueda comenzar antes de recibir todos los materiales. Requiere vincular cada entrada a la operación que la necesita, contemplar entregas parciales y respetar dependencias y capacidad.

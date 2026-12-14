@@ -1,3 +1,4 @@
+import { marcaLoteOT } from "../../apps/api/src/ordenes-trabajo/lote-orden";
 import { demandaDesdeTiempo, combinarDemandas, leerDemandaHumana } from "./demanda-humana";
 import type { ItemHipotetico, PasoHipotetico } from "./flujo-produccion";
 
@@ -235,7 +236,13 @@ export function proyectarReceta(
   }
   try {
     exigir(cotizacion, "Falta la cotización para estimar la fecha.");
-    visitar(registro(cotizacion), "producto", 0);
+    const raiz = visitar(registro(cotizacion), "producto", 0);
+    const marca = marcaLoteOT(cotizacion);
+    if (marca) {
+      const clave = raiz.porRuta.get(marca.rutaPasoId);
+      exigir(clave && activos.has(clave), "Falta el paso del aprovechamiento compartido.");
+      activos.get(clave)!.loteOrdenId = marca.id;
+    }
     // Primero deriva dependencias a través de opcionales omitidos. Un nodo
     // omitido puede habilitar componentes o recibirlos antes de otro nodo activo.
     const mem = new Map<string, Set<string>>(),

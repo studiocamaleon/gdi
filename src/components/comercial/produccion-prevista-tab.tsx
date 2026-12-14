@@ -54,7 +54,7 @@ function Duracion({ paso }: { paso: PasoPrevisto }) {
     return paso.plazo == null
       ? "Plazo por confirmar"
       : `${paso.plazo} ${paso.plazo === 1 ? "día hábil" : "días hábiles"}`;
-  if (paso.material) return "Sin tiempo de taller";
+  if (paso.material) return paso.detalle.compartido ? "Tiempo incluido en la operación compartida" : "Sin tiempo de taller";
   if (paso.minutos == null) return "Sin duración";
   return (
     duracionTaller(paso.minutos) +
@@ -116,7 +116,7 @@ function Nodo({ paso, fecha, depende }: { paso: PasoPrevisto; fecha: Formato; de
   const tipo = paso.externo
     ? "Tercerizado"
     : paso.material
-      ? "Material"
+      ? detalle.compartido ? "Trabajo compartido" : "Material"
       : detalle.compartido
         ? "Trabajo compartido"
         : (detalle.componente ?? (detalle.internas.length ? "Nodo compuesto" : "Operación"));

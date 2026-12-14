@@ -32,6 +32,7 @@ const mocks = vi.hoisted(() => ({
   eta: false,
   conRuta: false,
   conMaterial: false,
+  agrupable: false,
   conPrecio: false,
   leerObjetivo: vi.fn(async () => ({ margenPctMin: 30 })),
   guardarObjetivo: vi.fn(async () => ({ margenPctMin: 45 })),
@@ -168,6 +169,13 @@ vi.mock("./agregar-producto-sheet", async (original) => {
   const { AgregarProductoSheet } = await original<typeof import("./agregar-producto-sheet")>();
   function SheetDePrueba(props: ComponentProps<typeof AgregarProductoSheet>) {
     if (props.open) return <AgregarProductoSheet {...props} />;
+    const cotizacion = mocks.conMaterial || mocks.agrupable ? ejemploMateriales().items[0].cotizacion : undefined;
+    if (mocks.agrupable && cotizacion) {
+      Object.assign(cotizacion.pasos[0].materiales![0], { slotCodigo: "soporte", materialNombre: "PVC", costoTotal: 100, precioUnitario: 100 });
+      Object.assign(cotizacion.pasos[0], { costoTotal: 120,
+        tiempo: { totalMin: 20, setupMin: 0, cleanupMin: 0, runMin: 20, tarifaHora: 60, costo: 20, maquinaId: "mesa" } });
+      Object.assign(cotizacion.costos!, { materialesTotal: 100, tiempoTotal: 20, total: 120 });
+    }
     return (
       <button
         onClick={() =>
@@ -181,7 +189,7 @@ vi.mock("./agregar-producto-sheet", async (original) => {
             motorCodigo: "producto-qa",
             ...(mocks.conPrecio ? { cotizacion: productoRentabilidad("precio", 50000, 30000, 500).cotizacion } : {}),
             ...(mocks.conRuta ? { cotizacion: productoDePrueba().cotizacion } : {}),
-            ...(mocks.conMaterial ? { cotizacion: ejemploMateriales().items[0].cotizacion } : {}),
+            ...(cotizacion ? { cotizacion } : {}),
             archivosPendientes: mocks.adjunto ? [mocks.adjunto] : [],
             jobContext: {
               cantidad: 500,
@@ -272,6 +280,7 @@ beforeEach(() => {
   mocks.eta = false;
   mocks.conRuta = false;
   mocks.conMaterial = false;
+  mocks.agrupable = false;
   mocks.conPrecio = false;
   mocks.leerObjetivo.mockClear();
   mocks.guardarObjetivo.mockClear();
@@ -355,6 +364,7 @@ async function montar(
             ordenes: true,
             presupuestos: true,
             cobros: true,
+            tablero: mocks.agrupable,
             eta_capacidad: mocks.eta,
             reportes_produccion: mocks.conPrecio,
           },
@@ -1128,6 +1138,25 @@ it("abre Producción desde el resumen para ventas y vuelve al producto sin guard
   expect(mocks.guardarBorrador).not.toHaveBeenCalled();
   expect(mocks.crearOrden).not.toHaveBeenCalled();
   expect(mocks.cobrar).not.toHaveBeenCalled();
+});
+
+it("guarda en la ficha el pedido de agrupar con pasos y huella, sin delegar los importes al navegador", async () => {
+  mocks.agrupable = true;
+  mocks.guardarBorrador.mockResolvedValueOnce({ id: "borrador-lote", productos: [{ id: "a" }, { id: "b" }] });
+  await montar(undefined, undefined, ["comercial.gestionar","comercial.ordenes.ver","finanzas.ver_margenes"]);
+  await click("Canal de prueba");
+  await click("Agregar producto ficticio");
+  await click("Agregar producto ficticio");
+  await verTab("Materiales");
+  await click("Simular juntos");
+  await click("Aplicar aprovechamiento");
+  expect(container.textContent).toContain("Aprovechamiento aplicado");
+  await click("Guardar borrador");
+  expect(mocks.error.mock.calls).toEqual([]);
+  expect(mocks.guardarBorrador).toHaveBeenCalledWith(expect.objectContaining({
+    lotesProduccion: [{ huella: expect.stringMatching(/^[a-f0-9]{16}$/),
+      participantes: [{indice:0,rutaPasoId:"paso"},{indice:1,rutaPasoId:"paso"}] }],
+  }));
 });
 
 it("permite revisar el acomodo cotizado en Materiales aunque el plan no tenga previsión de stock", async () => {
