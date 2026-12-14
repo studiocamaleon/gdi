@@ -88,6 +88,14 @@ type EstimacionProps = {
 };
 
 export function MaterialInventarioEstimado(props: EstimacionProps) {
+  return <CatalogoMaterialMedida>{(catalogo) =>
+    <SelectorMaterialEstimado {...props} catalogo={catalogo} />
+  }</CatalogoMaterialMedida>;
+}
+
+export function CatalogoMaterialMedida({children}: {
+  children: (catalogo: MateriaPrimaStock[]) => React.ReactNode;
+}) {
   const puedeVerStock = usePuede("inventario.stock.ver");
   const puedeVerMovimientos = usePuede("inventario.movimientos.ver");
   const puedeVerMateriales = usePuede("inventario.materiales.ver");
@@ -134,7 +142,7 @@ export function MaterialInventarioEstimado(props: EstimacionProps) {
         )}
       </div>
     );
-  return <SelectorMaterialEstimado {...props} catalogo={catalogo} />;
+  return children(catalogo);
 }
 
 export function SelectorMaterialEstimado({

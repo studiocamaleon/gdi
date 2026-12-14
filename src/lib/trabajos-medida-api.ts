@@ -13,6 +13,7 @@ export type OperacionMedida = {
   horas?: number | null;
 };
 export type TrabajoMedidaInput = {
+  formato?: import("../../apps/api/src/trabajos-medida/piezas-medida").FormatoMedida;
   nombre: string;
   descripcion: string;
   cantidad: number;
@@ -102,6 +103,10 @@ export function itemDesdeTrabajoMedida(
   const cotizacion = calculo.result.cotizacion;
   const input = cotizacion.trabajoMedida!;
   const precio = cotizacion.desglosePrecio!;
+  const mm = (n: number) => n.toLocaleString("es-AR", { maximumFractionDigits: 6 });
+  const medidas = input.formato?.piezas
+    .map((p) => `${p.cantidad} × ${mm(p.anchoMm)} × ${mm(p.altoMm)} mm`)
+    .join(" · ");
   return {
     ...anterior,
     id: anterior?.id ?? crypto.randomUUID(),
@@ -123,7 +128,7 @@ export function itemDesdeTrabajoMedida(
       : 0,
     impuestoMonto: precio.precioBrutoTotal - precio.precioNetoTotal,
     total: precio.precioBrutoTotal,
-    especificaciones: { descripcion: input.descripcion },
+    especificaciones: { descripcion: input.descripcion, ...(medidas ? { medidas } : {}) },
     atributosSchema: [
       {
         key: "descripcion",
@@ -132,6 +137,13 @@ export function itemDesdeTrabajoMedida(
         visible: true,
         orden: 0,
       },
+      ...(medidas ? [{
+        key: "medidas",
+        label: "Piezas × ancho × alto",
+        tipo: "text" as const,
+        visible: true,
+        orden: 1,
+      }] : []),
     ],
     cotizacion,
     pasos: input.produccion

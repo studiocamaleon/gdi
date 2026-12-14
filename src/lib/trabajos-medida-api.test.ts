@@ -59,6 +59,17 @@ const calculo = () =>
     },
   }) as unknown as CalculoMedida;
 afterEach(() => vi.resetAllMocks());
+it("conserva las medidas de fabricación al preparar el ítem comercial", () => {
+  const c = calculo();
+  c.result.cotizacion.trabajoMedida!.formato = {
+    piezas: [{ anchoMm: 650, altoMm: 360, cantidad: 3 }],
+    margenMm: 0, separacionMm: 0, rotar: false,
+  };
+  const item = itemDesdeTrabajoMedida(c);
+  expect(item.especificaciones.medidas).toBe("3 × 650 × 360 mm");
+  expect(item.notaProduccion).toBe("Armar exhibidor");
+  expect(item.atributosSchema?.[1].key).toBe("medidas");
+});
 it("conserva importe del trabajo completo, instrucciones y horas ordenadas para ETA", () => {
   const c = calculo(),
     item = itemDesdeTrabajoMedida(c);
