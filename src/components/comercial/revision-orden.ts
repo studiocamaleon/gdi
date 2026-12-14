@@ -1,0 +1,207 @@
+import type { PrevisionMateriales } from "@/lib/prevision-materiales";
+import type { PropuestaItem } from "@/lib/propuestas";
+import { trabajoMedidaDe } from "@/lib/trabajos-medida-api";
+import type { OrdenTab } from "./orden-ficha-presentacion";
+
+export type AvisoOrden = {
+  nivel: "error" | "advertencia" | "info";
+  texto: string;
+  tab: OrdenTab;
+  campo?: "canal" | "horas" | "fecha" | "cliente";
+  productoId?: string;
+};
+
+/** Una estimación global cubre el importe, pero no completa la carga del taller. */
+export function revisarTrabajos(items: PropuestaItem[]) {
+  const parciales: string[] = [];
+  const estimados: string[] = [];
+  const sinVincular: string[] = [];
+  let pasosSinHoras = 0;
+  let primerProducto: string | undefined;
+  for (const item of items) {
+    const trabajo = trabajoMedidaDe(item);
+    if (!trabajo) continue;
+    const faltan = trabajo.produccion
+      ? (trabajo.operaciones?.filter((o) => o.horas == null).length ?? 0)
+      : 0;
+    if (faltan) {
+      pasosSinHoras += faltan;
+      primerProducto ??= item.id;
+    }
+    if (trabajo.costos?.modo === "TOTAL") estimados.push(item.productoNombre);
+    else if (faltan) parciales.push(item.productoNombre);
+    // Un importe manual de materiales no identifica variantes del inventario.
+    if (
+      !item.cotizacion.pasos?.some(
+        (p) => p.activado !== false && p.materiales?.length,
+      )
+    ) {
+      sinVincular.push(item.productoNombre);
+    }
+  }
+  return { parciales, estimados, sinVincular, pasosSinHoras, primerProducto };
+}
+
+type ContextoRevision = {
+  items: PropuestaItem[];
+  trabajos: ReturnType<typeof revisarTrabajos>;
+  cliente: boolean;
+  canal: boolean;
+  despachoIncompleto: boolean;
+  bloqueoPagos?: string;
+  mostrarPagos: boolean;
+  verMargenes: boolean;
+  mostrarMateriales: boolean;
+  stock: PrevisionMateriales | null;
+  errorStock: string | null;
+  faltantes: number;
+  entrega?: {
+    fecha: string | undefined;
+    hoy: string;
+    admiteDiferida: boolean;
+    calculando: boolean;
+  };
+};
+
+export function revisarOrden(c: ContextoRevision) {
+  const avisos: AvisoOrden[] = [];
+  const { trabajos, entrega, stock } = c;
+  if (!c.cliente)
+    avisos.push({
+      nivel: "error",
+      texto: "Asigná un cliente",
+      tab: "datos",
+      campo: "cliente",
+    });
+  if (!c.canal)
+    avisos.push({
+      nivel: "error",
+      texto: "Elegí el canal de venta",
+      tab: "datos",
+      campo: "canal",
+    });
+  if (c.despachoIncompleto)
+    avisos.push({
+      nivel: "error",
+      texto: "Completá el destino del despacho",
+      tab: "datos",
+    });
+  if (!c.items.length)
+    avisos.push({
+      nivel: "error",
+      texto: "Agregá un producto",
+      tab: "productos",
+    });
+  if (c.bloqueoPagos)
+    avisos.push({
+      nivel: "error",
+      texto: c.bloqueoPagos,
+      tab: c.mostrarPagos ? "pagos" : "datos",
+    });
+  if (c.items.length && entrega) {
+    if (entrega.fecha && entrega.fecha < entrega.hoy) {
+      avisos.push({
+        nivel: "error",
+        texto: "La fecha de entrega ya pasó",
+        tab: "datos",
+        campo: "fecha",
+      });
+    } else if (!entrega.fecha) {
+      avisos.push({
+        nivel: entrega.calculando
+          ? "info"
+          : entrega.admiteDiferida
+            ? "advertencia"
+            : "error",
+        texto: entrega.calculando
+          ? "Calculando la entrega…"
+          : entrega.admiteDiferida
+            ? "Se emitirá con entrega por confirmar"
+            : "Definí la fecha de entrega",
+        tab: "datos",
+        campo: "fecha",
+      });
+    }
+  }
+  if (c.items.length && c.mostrarMateriales) {
+    if (c.errorStock) {
+      avisos.push({
+        nivel: "advertencia",
+        texto: "No se pudo verificar el stock",
+        tab: "materiales",
+      });
+    } else if (stock && stock.estado !== "no_incluido") {
+      if (
+        c.faltantes ||
+        stock.estado === "por_confirmar" ||
+        stock.estado === "requiere_compra"
+      ) {
+        const texto =
+          c.faltantes > 0
+            ? `${c.faltantes} ${c.faltantes === 1 ? "material con faltante" : "materiales con faltantes"}`
+            : "Revisá el abastecimiento";
+        avisos.push({ nivel: "advertencia", texto, tab: "materiales" });
+        if (
+          entrega?.fecha &&
+          (stock.estado === "por_confirmar" ||
+            !stock.disponibleDesde ||
+            entrega.fecha <= stock.disponibleDesde)
+        ) {
+          avisos.push({
+            nivel: "advertencia",
+            texto: "La reposición puede demorar la entrega",
+            tab: "datos",
+            campo: "fecha",
+          });
+        }
+      }
+      if (trabajos.sinVincular.length) {
+        avisos.push({
+          nivel: "advertencia",
+          texto: "Stock sin verificar en trabajos a medida",
+          tab: "materiales",
+        });
+      } else if (
+        stock.estado === "inicio_sin_stock" ||
+        stock.estado === "sin_control"
+      ) {
+        avisos.push({
+          nivel: "info",
+          texto: "Stock sin control activo",
+          tab: "materiales",
+        });
+      }
+    }
+  }
+  const n = trabajos.pasosSinHoras;
+  if (n)
+    avisos.push({
+      nivel: "advertencia",
+      texto: `${n} ${n === 1 ? "paso" : "pasos"} sin horas estimadas`,
+      tab: "productos",
+      campo: "horas",
+      productoId: trabajos.primerProducto,
+    });
+  if (c.verMargenes) {
+    if (c.items.some((i) => !i.cotizacion.costos)) {
+      avisos.push({
+        nivel: "advertencia",
+        texto: "Falta el detalle de costos",
+        tab: "costos",
+      });
+    } else if (trabajos.parciales.length) {
+      avisos.push({
+        nivel: "advertencia",
+        texto: "Margen parcial por horas pendientes",
+        tab: "costos",
+      });
+    } else if (trabajos.estimados.length) {
+      avisos.push({
+        nivel: "info",
+        texto: "Margen con costos estimados",
+        tab: "costos",
+      });
+    }
+  }
+  return avisos;
+}

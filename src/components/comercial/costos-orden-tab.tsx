@@ -1,4 +1,5 @@
 "use client";
+import { revisarTrabajos } from "./revision-orden";
 
 /**
  * Tab "Costos" del detalle de una OT — la vista CONSOLIDADA.
@@ -174,9 +175,23 @@ function CostosOrdenContenido({
     );
   }
 
+  const { parciales, estimados } = revisarTrabajos(items);
   return (
     <div className="otc">
+      {parciales.length > 0 && (
+        <div role="status" className="otc-aviso">
+          <strong>Margen parcial.</strong> Faltan horas de producción en {parciales.join(", ")}.
+          Completá los pasos en Productos antes de evaluar la rentabilidad.
+        </div>
+      )}
+      {estimados.length > 0 && (
+        <div role="status" className="otc-aviso">
+          Costo total estimado sin desglose en {estimados.join(", ")}. El importe está incluido en cargos directos.
+        </div>
+      )}
       <TirasKpi
+        parcial={parciales.length > 0}
+        estimado={estimados.length > 0}
         consolidado={consolidado}
         fmt={fmt}
         sinComprobante={sinComprobante}
@@ -302,6 +317,7 @@ function ComisionPasarelaSeccion({
 }
 
 function TirasKpi({
+  parcial, estimado,
   consolidado,
   fmt,
   sinComprobante = false,
@@ -309,6 +325,8 @@ function TirasKpi({
   consolidado: CostosOrdenConsolidado;
   fmt: (v: number) => string;
   sinComprobante?: boolean;
+  parcial: boolean;
+  estimado: boolean;
 }) {
   const margenBajo = consolidado.margenPct < MARGEN_ALERTA_PCT;
   return (
@@ -331,8 +349,8 @@ function TirasKpi({
             : `${fmt(consolidado.precioBruto)} con impuestos`}
         </span>
       </div>
-      <div className={`otc-kpi ${margenBajo ? "mal" : "bien"}`}>
-        <span className="otc-kpi-lbl">Margen</span>
+      <div className={`otc-kpi ${parcial ? "" : margenBajo ? "mal" : "bien"}`}>
+        <span className="otc-kpi-lbl">{parcial ? "Margen parcial" : estimado ? "Margen estimado" : "Margen"}</span>
         <span className="otc-kpi-val">{fmt(consolidado.margenMonto)}</span>
         <span className="otc-kpi-hint">
           {pct1(consolidado.margenPct)}% del neto

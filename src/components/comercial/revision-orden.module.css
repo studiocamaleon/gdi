@@ -1,0 +1,71 @@
+.revision {
+  display: grid;
+  gap: 2px;
+  padding: 14px 0 0;
+  margin-bottom: 12px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.revision svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+.titulo,
+.titulo span,
+.fila,
+.pago {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.titulo {
+  justify-content: space-between;
+  margin-bottom: 5px;
+}
+.titulo h3 {
+  font-size: 13px;
+  font-weight: 600;
+}
+.titulo span {
+  font-size: 11px;
+  font-weight: 500;
+}
+.fila,
+.pago {
+  text-align: left;
+  padding: 6px;
+  margin-inline: -6px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.fila:hover,
+.pago:hover {
+  background: var(--surface-secondary, var(--muted));
+}
+.fila:focus-visible,
+.pago:focus-visible {
+  outline: 2px solid var(--focus);
+}
+.fila svg:last-child,
+.pago svg {
+  color: var(--muted-text);
+  margin-left: auto;
+}
+.pago {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.error {
+  color: var(--danger);
+}
+.advertencia {
+  color: var(--warning);
+}
+.info {
+  color: var(--accent);
+}
+.listo {
+  color: var(--success);
+}

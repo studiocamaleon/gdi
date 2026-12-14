@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import s from "./orden-workspace.module.css";
 import panels from "./orden-secondary-panels.module.css";
 
-export type OrdenWorkspaceHandle = { mostrarDatos: () => void };
+export type OrdenWorkspaceHandle = { mostrarDatos: () => void; mostrarSeccion: () => void };
 
 /** Composición visual. El controlador conserva selección, datos y permisos. */
 export function OrdenWorkspace({
@@ -28,6 +28,7 @@ export function OrdenWorkspace({
   children: React.ReactNode;
   ref?: React.Ref<OrdenWorkspaceHandle>;
 }) {
+  const panelRef = React.useRef<HTMLDivElement>(null);
   const headerRef = React.useRef<HTMLElement>(null);
   const [headerHeight, setHeaderHeight] = React.useState(0);
   React.useEffect(() => {
@@ -39,7 +40,13 @@ export function OrdenWorkspace({
     observer.observe(header);
     return () => observer.disconnect();
   }, []);
-  React.useImperativeHandle(ref, () => ({ mostrarDatos: onShowData }), [
+  React.useImperativeHandle(ref, () => ({
+    mostrarDatos: onShowData,
+    mostrarSeccion() {
+      panelRef.current?.scrollIntoView?.({ block: "start" });
+      panelRef.current?.focus({ preventScroll: true });
+    },
+  }), [
     onShowData,
   ]);
   return (
@@ -57,6 +64,7 @@ export function OrdenWorkspace({
         }
       >
         <Tabs.Panel
+          ref={panelRef}
           key={activeSection}
           id={activeSection}
           className={cn(s.content, panels.scope)}

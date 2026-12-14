@@ -1065,6 +1065,7 @@ it.each([false, true])("emite con el cálculo detenido y respeta la fecha manual
     .find((b) => b.textContent === "Emitir OT")!;
   expect(emitir().disabled).toBe(false);
   if (!pactada) {
+    expect(container.querySelector("aside")?.textContent).toContain("Por confirmar");
     await act(async () => emitir().click());
     expect(mocks.crearOrden).toHaveBeenCalledWith(expect.objectContaining({
       diferirFechaEntrega: true, fechaEntrega: undefined, items: [expect.objectContaining({ fechaEntrega: undefined })],
@@ -1080,6 +1081,7 @@ it.each([false, true])("emite con el cálculo detenido y respeta la fecha manual
     fecha.value = "2099-10-15";
     fecha.dispatchEvent(new Event("input", { bubbles: true }));
   });
+  expect(container.querySelector("aside")?.textContent).toContain("15/10/2099");
   expect(emitir().disabled, emitir().title + ", fecha " + fecha.value).toBe(false);
   await act(async () => emitir().click());
   expect(mocks.crearOrden).toHaveBeenCalledWith(expect.objectContaining({ fechaEntrega: "2099-10-15" }));

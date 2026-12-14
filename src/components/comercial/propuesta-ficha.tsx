@@ -1,6 +1,8 @@
 "use client";
 
 import { TrabajoMedidaDialog } from "./trabajo-medida-dialog";
+import { RevisionOrdenPanel } from "./revision-orden-panel";
+import { revisarOrden, revisarTrabajos, type AvisoOrden } from "./revision-orden";
 import { pagosPrevistos, recordarCobrosARevisar, cobrosARevisar } from "@/lib/pagos-previstos";
 import { trabajoMedidaDe, persistirTrabajoMedida, calcularTrabajoMedida, itemDesdeTrabajoMedida } from "@/lib/trabajos-medida-api";
 
@@ -256,6 +258,7 @@ import {
   sumCargosYTiempoExtraPaso,
   sumMaterialesPaso,
   consolidarCostosOrden,
+  itemSinCostear,
 } from "@/lib/costos-orden";
 import {
   construirWorkflowCotizacion,
@@ -266,7 +269,7 @@ import {
   calcularItemsMermaMaterial,
 } from "@/lib/desglose-merma-material";
 import { FidelizacionCotizador } from "@/components/comercial/fidelizacion-cotizador";
-import { type Moneda } from "@/lib/moneda";
+import { formatearMoneda, type Moneda } from "@/lib/moneda";
 import { useConfigRegional } from "@/components/navigation/config-regional-provider";
 import { AgregarProductoSheet } from "@/components/comercial/agregar-producto-sheet";
 import { ComponentesEspecificaciones } from "@/components/comercial/componentes-especificaciones";
@@ -3970,7 +3973,7 @@ export function OrdenProductoDetalle({
   const fechaInputRef = React.useRef<HTMLInputElement | null>(null);
   const verMargenes = usePuede("finanzas.ver_margenes");
   const costo = verMargenes ? calcularCostoTotal(item) : null;
-  const calculoPendiente = item.precioUnitario === 0 && item.total === 0;
+  const calculoPendiente = itemSinCostear(item);
   const optionalMaterialDetails = React.useMemo(
     () =>
       new Map(
@@ -4274,6 +4277,9 @@ export function OrdenProductoDetalle({
           </HeroTabs.Panel>
 
           {verMargenes && costo !== null ? <HeroTabs.Panel id="costos" className={itemStyles.panel}>
+            {revisarTrabajos([item]).parciales.length > 0 && (
+              <p role="status" className="arc-variant-note">Margen parcial. Faltan horas de producción en este producto.</p>
+            )}
             <CostosItemView
               item={item}
               costo={costo}
@@ -4530,7 +4536,7 @@ function itemToOrdenItemPayload(
     descuentoValor: item.descuentoInput?.valor ?? null,
     descuentoMonto:
       item.descuentoInput && descuento?.aplicado
-        ? Math.round(descuento.montoTotal)
+        ? descuento.montoTotal
         : null,
     descuentoCuponId: item.descuentoInput?.cuponId ?? null,
     codigo: item.productoCodigo,
@@ -5133,7 +5139,7 @@ function PropuestaFichaContenido({
     const r = calcularResumenOrden(items, cargosOrden);
     // Sin comprobante: el saldo a cobrar es el neto, sin IVA (§6 cuaderno de
     // margen) — así los Pagos no muestran una deuda inflada con impuestos.
-    return sinComprobante ? r.total - r.impuestos : r.total;
+    return sinComprobante ? r.subtotal : r.total;
   }, [items, cargosOrden, sinComprobante]);
   const totalPropuesta = Math.max(
     0,
@@ -5163,7 +5169,7 @@ function PropuestaFichaContenido({
   const totalParaPagos = orden && !editandoOrden ? orden.total : totalPropuesta;
   const pagos = pagosPrevistos(totalParaPagos, cobrosStaged, moneda.decimales);
   const bloqueoPagos = pagos.excedente > 0
-    ? `Los pagos superan el total por ${formatCurrency(pagos.excedente, moneda)}. Revisá Pagos.`
+    ? `Los pagos superan el total por ${formatearMoneda(pagos.excedente, moneda)}. Revisá Pagos.`
     : !emitirYEntregar
       ? undefined
       : !puedeEntregar
@@ -5316,6 +5322,7 @@ function PropuestaFichaContenido({
       : null;
   const [canalVenta, setCanalVenta] = React.useState(orden?.canalVenta ?? presupuestoBase?.canalVenta ?? "");
   const datosOrdenRef = React.useRef<OrdenWorkspaceHandle>(null);
+  const clienteRevisionRef = React.useRef<HTMLDivElement>(null);
   const canalSelectorId = React.useId();
   const [errorCanalVenta, setErrorCanalVenta] = React.useState(false);
   const validarCanalVenta = React.useCallback(() => {
@@ -5324,7 +5331,7 @@ function PropuestaFichaContenido({
     setNavPendiente(null);
     setConfirmBorradorConCobros(false);
     datosOrdenRef.current?.mostrarDatos();
-    toast.error("Elegí un canal de venta para guardar.");
+    toast.error("Elegí el canal de venta en Datos para continuar.");
     window.requestAnimationFrame(() => {
       const campo = document.getElementById(canalSelectorId);
       campo?.scrollIntoView({ block: "nearest" });
@@ -5470,6 +5477,16 @@ function PropuestaFichaContenido({
       zona: colasTaller?.zona ?? zonaHoraria,
     }) ?? undefined;
   }, [entregasPrevias, admiteFechaDiferida, calculandoEntrega, demoraPorItem, margenPorProducto, colasTaller, zonaHoraria]);
+  // El resumen muestra exactamente la fecha que enviará la OT. Una fecha
+  // sugerida por defecto no constituye una promesa de entrega.
+  const fechaNuevaOT = !orden && admiteFechaDiferida
+    ? fechaConfirmadaDeOrden(items.map(fechaAlEmitir))
+    : fechaFinalVisible;
+  const fechaRevision = orden && !editandoOrden && !emitirYEntregar
+    ? orden.fechaEntrega ?? undefined
+    : fechaNuevaOT || undefined;
+  const entregaDiferida = ordenTipo === "orden" && cotizando && items.length > 0 &&
+    !fechaRevision && admiteFechaDiferida;
   const validarEntregaCalculada = React.useCallback(() => {
     if (!entregaPendiente) return true;
     toast.info("Esperá a que termine el cálculo de entrega.");
@@ -5999,7 +6016,21 @@ function PropuestaFichaContenido({
     : cuponValidando ? "Validando el cupón…"
     : descuentoAplicando ? "Aplicando el descuento…"
     : undefined;
-  const bloqueoEmision = bloqueoPagos ?? motivoEsperaEmision;
+  const trabajos = React.useMemo(() => revisarTrabajos(items), [items]);
+  const avisos = cotizando ? revisarOrden({
+    items, trabajos, cliente: Boolean(clienteId),
+    canal: canalVentaValido(canalVenta, orden?.canalVenta),
+    despachoIncompleto: ordenTipo === "orden" && !!despacho && !despacho.localidad.trim(),
+    bloqueoPagos, mostrarPagos, verMargenes,
+    mostrarMateriales: puedeVerMateriales && conPrevisionMateriales,
+    stock: previsionMateriales.data, errorStock: previsionMateriales.error,
+    faltantes: materialesFaltantesCount,
+    entrega: ordenTipo === "orden" ? {
+      fecha: fechaRevision, hoy: offsetDate(0, zonaHoraria),
+      admiteDiferida: admiteFechaDiferida, calculando: entregaPendiente,
+    } : undefined,
+  }) : [];
+  const bloqueoEmision = bloqueoPagos ?? motivoEsperaEmision ?? avisos.find(a => a.nivel === "error")?.texto;
 
   const revisionCopiadoEnCurso = React.useRef(false);
   const [errorRevisionCopiado, setErrorRevisionCopiado] = React.useState<string | null>(
@@ -6570,9 +6601,10 @@ function PropuestaFichaContenido({
 
   const abrirCentroCopiado = React.useCallback(() => {
     if (!puedeModificarProductos || !ccActivo) return;
+    if (!validarCanalVenta()) return;
     setCopiadoEditItems(null);
     setCopiadoOpen(true);
-  }, [puedeModificarProductos, ccActivo]);
+  }, [puedeModificarProductos, ccActivo, validarCanalVenta]);
 
   /** Un renglón que salió del centro de copiado (para rutear su edición). */
   const esCentroCopiado = React.useCallback(
@@ -7044,7 +7076,7 @@ function PropuestaFichaContenido({
       );
       return;
     }
-    const fechaEntrega = admiteFechaDiferida ? fechaConfirmadaDeOrden(items.map(fechaAlEmitir)) : fechaEntregaOrden();
+    const fechaEntrega = fechaNuevaOT;
     const diferirFechaEntrega = admiteFechaDiferida && !fechaEntrega;
     if (!fechaEntrega && !diferirFechaEntrega) {
       toast.error("La entrega está por confirmar. Podés guardar un borrador o fijar la fecha del producto antes de emitir.");
@@ -7160,7 +7192,7 @@ function PropuestaFichaContenido({
     ambitoCargas,
     completarCobrosYEntrega,
     persistirSnapshotsItems,
-    fechaEntregaOrden,
+    fechaNuevaOT,
     zonaHoraria,
     publicarArtes,
     publicarAdjuntosDeItems,
@@ -7318,7 +7350,8 @@ function PropuestaFichaContenido({
       const recotizables = itemsRef.current.filter(
         (item) => item.jobContext && item.motorCodigo && !metaCentroCopiado(item.jobContext),
       );
-      const omitidos = itemsRef.current.length - recotizables.length;
+      const pactados = itemsRef.current.filter(i => trabajoMedidaDe(i)).length;
+      const omitidos = itemsRef.current.length - recotizables.length - pactados;
       if (recotizables.length === 0) return;
 
       setRecotizandoIds(new Set(recotizables.map((item) => item.id)));
@@ -7393,6 +7426,7 @@ function PropuestaFichaContenido({
           `${fallidos} no se pudieron recotizar y conservan su precio`,
         );
       }
+      if (pactados) partes.push(`${pactados} a medida con precio pactado`);
       if (omitidos > 0) {
         partes.push(`${omitidos} sin datos para recotizar`);
       }
@@ -7983,6 +8017,33 @@ function PropuestaFichaContenido({
     setEditadosIds(new Set(nuevos.map((item) => item.id)));
   }
 
+  function irARevision(aviso: AvisoOrden) {
+    if (orden && !editandoOrden && permisoOrdenes && aviso.nivel === "error" && aviso.tab === "datos") {
+      setEditandoOrden(true);
+    }
+    setTab(aviso.tab);
+    if (aviso.campo === "canal") setErrorCanalVenta(true);
+    if (aviso.campo === "horas") {
+      const item = items.find(i => i.id === aviso.productoId);
+      if (item && permisoTrabajoMedida && puedeModificarProductos && !motivoBloqueoProducto(item.id)) {
+        abrirEdicion(item);
+        return;
+      }
+      if (item) setOpenIds(prev => new Set([...prev, item.id]));
+    }
+    requestAnimationFrame(() => {
+      const destino = aviso.campo === "canal"
+        ? document.getElementById(canalSelectorId)?.querySelector("button")
+        : aviso.campo === "fecha" ? fechaEstimadaInputRef.current
+        : aviso.campo === "cliente" ? clienteRevisionRef.current?.querySelector<HTMLElement>("input, button")
+        : null;
+      if (destino) {
+        destino.scrollIntoView?.({ block: "center" });
+        destino.focus({ preventScroll: true });
+      } else datosOrdenRef.current?.mostrarSeccion();
+    });
+  }
+
   return (
     <DesignSystemProvider appearance="light" theme="brand">
       <section
@@ -8018,6 +8079,7 @@ function PropuestaFichaContenido({
             navigation={
               <OrdenTabs
                 clientePendiente={!clienteId}
+                avisos={avisos}
                 verMargenes={verMargenes}
                 count={items.length}
                 historialCount={orden ? orden.eventosTotal : undefined}
@@ -8043,8 +8105,8 @@ function PropuestaFichaContenido({
                     ? orden.proyectoCampana.nombre
                     : undefined)
                 }
-                fecha={formatFechaOrden(
-                  fechaFinalVisible || orden?.fechaEntrega || null,
+                fecha={entregaDiferida ? "Por confirmar" : formatFechaOrden(
+                  cotizando && ordenTipo === "orden" ? fechaRevision ?? null : fechaFinalVisible || orden?.fechaEntrega || null,
                 )}
                 vendedor={
                   orden
@@ -8055,7 +8117,16 @@ function PropuestaFichaContenido({
                 }
                 onShowData={puedeEditarOrden ? () => setTab("datos") : undefined}
               >
-                <DistintivoDespacho localidad={orden?.despachoLocalidad} />
+                {ordenTipo === "orden" && <DistintivoDespacho localidad={orden && !editandoOrden ? orden.despachoLocalidad : despacho?.localidad} />}
+                {cotizando && (
+                  <RevisionOrdenPanel
+                    avisos={avisos}
+                    onIr={irARevision}
+                    pago={mostrarPagos && pagos.cargado > 0 && !pagos.excedente
+                      ? `A registrar ${formatearMoneda(pagos.cargado, moneda)} · Saldo ${formatearMoneda(pagos.saldo, moneda)}`
+                      : undefined}
+                  />
+                )}
                 {orden && mostrarPagos && pagosARevisar > 0 && (
                   <div role="alert" className="arc-variant-note">
                     <div>
@@ -8224,6 +8295,7 @@ function PropuestaFichaContenido({
                       operacionPendiente={Boolean(motivoEsperaEmision)}
                       emitirYEntregar={emitirYEntregar}
                       bloqueoEmision={bloqueoEmision}
+                      mostrarMotivo={Boolean(motivoEsperaEmision)}
                       tipo={ordenTipo}
                       clienteSeleccionado={Boolean(clienteId)}
                       empty={items.length === 0}
@@ -8473,10 +8545,15 @@ function PropuestaFichaContenido({
                     <FieldCard label="Cliente" icon={<UserIcon />}>
                       <div className="flex items-center gap-2 text-sm text-foreground">
                         {campoEditable("clienteId") && !presupuestoBase?.clienteId ? (
-                          <div className="min-w-0 flex-1">
+                          <div className="min-w-0 flex-1" ref={clienteRevisionRef}>
                             <ClienteLista
                               value={clienteId}
-                              onChange={setClienteId}
+                              onChange={(id) => {
+                                if (id !== clienteId && despacho) {
+                                  toast.warning("Al cambiar el cliente se quitó el despacho anterior. Revisá la entrega en Datos.");
+                                }
+                                setClienteId(id);
+                              }}
                               {...selectorClientes}
                             />
                           </div>
@@ -8573,7 +8650,9 @@ function PropuestaFichaContenido({
                           <span>Hoy · {formatFechaOrden(offsetDate(0, zonaHoraria))}</span>
                         ) : campoEditable("fechaEntrega") ? (
                           <div className="text-sm text-foreground">
-                            <HeroInput
+                            {entregaDiferida ? (
+                              <span>Por confirmar · Revisá las fechas en Productos</span>
+                            ) : <HeroInput
                               className="w-full"
                               ref={fechaEstimadaInputRef}
                               type="date"
@@ -8590,7 +8669,7 @@ function PropuestaFichaContenido({
                                 setFechaEstimada(event.currentTarget.value);
                               }}
                               aria-label="Entrega prevista"
-                            />
+                            />}
                           </div>
                         ) : (
                           <div className="text-sm text-foreground">
@@ -8903,6 +8982,7 @@ function PropuestaFichaContenido({
                     error={previsionMateriales.error}
                     loading={previsionMateriales.loading}
                     onRefresh={previsionMateriales.actualizar}
+                    sinVincular={trabajos.sinVincular}
                     expandido={!orden}
                     entregasDistribuidas={items.some(
                       (item) => !!entregasPrevias.fechaPara(item) || !!fechaFinalDistribucion(item.distribucionEntregas),

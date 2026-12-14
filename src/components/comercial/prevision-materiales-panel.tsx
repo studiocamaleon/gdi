@@ -17,6 +17,7 @@ export function PrevisionMaterialesPanel({
   onRefresh,
   entregasDistribuidas = false,
   expandido = false,
+  sinVincular = [],
 }: {
   data: PrevisionMateriales | null;
   error: string | null;
@@ -24,10 +25,15 @@ export function PrevisionMaterialesPanel({
   onRefresh: () => void;
   entregasDistribuidas?: boolean;
   expandido?: boolean;
+  sinVincular?: string[];
 }) {
   if (data?.estado === "no_incluido" && !error) return null;
   if (data?.estado === "inicio_sin_stock" && !error && !loading)
     return <AvisoInicioInventario />;
+  const vacio = data?.estado === "disponible" && !data.materiales.length;
+  const estadoDisponible = sinVincular.length
+    ? vacio ? "Stock sin verificar" : "Stock verificado parcialmente"
+    : vacio ? "Sin materiales requeridos" : "Materiales disponibles";
   const titulo = loading
     ? "Consultando materiales…"
     : error
@@ -37,7 +43,7 @@ export function PrevisionMaterialesPanel({
         : data?.estado === "sin_control"
           ? "Stock sin control activo"
           : data?.estado === "disponible"
-            ? "Materiales disponibles"
+            ? estadoDisponible
             : data?.estado === "por_confirmar"
               ? "Entrega por confirmar"
               : "Requiere abastecimiento";
@@ -58,7 +64,11 @@ export function PrevisionMaterialesPanel({
                   : data?.estado === "sin_control"
                     ? "La fecha se calcula sólo con la producción. Activá el control en Stock para verificar materiales."
                     : data?.estado === "disponible"
-                      ? data.modoReserva === "AL_EMITIR"
+                      ? vacio
+                      ? "La cotización no informa insumos vinculados al inventario."
+                      : sinVincular.length
+                        ? "El stock alcanza para los insumos identificados en la tabla."
+                        : data.modoReserva === "AL_EMITIR"
                         ? "El stock libre alcanza para esta cotización. Se volverá a verificar y reservar al emitir."
                         : data.modoReserva === "MANUAL"
                           ? "El stock libre alcanza para esta cotización. El control de esta empresa usa reservas manuales."
@@ -67,6 +77,12 @@ export function PrevisionMaterialesPanel({
                         ? "Podés cotizar. Antes de comprometer la entrega, confirmá la reposición de los faltantes."
                         : `Materiales previstos para el ${fecha(data?.disponibleDesde ?? "")}. ${entregasDistribuidas ? "Revisá las fechas de las entregas distribuidas teniendo en cuenta esta reposición." : "La entrega sugerida incluye esta espera y la producción."}`)}
           </p>
+          {sinVincular.length > 0 && (
+            <p role="status">
+              <strong>Sin insumos vinculados · {sinVincular.join(", ")}.</strong>{" "}
+              El costo manual no reserva stock. Confirmá si estos trabajos requieren materiales.
+            </p>
+          )}
         </div>
         <ActionButton
           variant="outline"
@@ -77,7 +93,7 @@ export function PrevisionMaterialesPanel({
           Actualizar
         </ActionButton>
       </div>
-      {data &&
+      {data && !vacio &&
         data.estado !== "sin_control" &&
         data.estado !== "inicio_sin_stock" && (
           <details className={styles.calculation} open={expandido}>
