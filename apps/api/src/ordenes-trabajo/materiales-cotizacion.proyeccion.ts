@@ -46,7 +46,9 @@ export function materialesDeCotizaciones(
     const propios = list(obj(traza.analisisNestingCompuesto).grupos)
       .filter((g) => obj(g.aplicacion).aplicado === true)
       .map((g) => obj(g.lote));
-    const pasos = list(traza.pasos)
+    // La proyección común resuelve las operaciones compartidas entre raíces
+    // igual que en un borrador, antes de que existan pasos de taller.
+    const pasos = !padre && traza.loteOrden ? [] : list(traza.pasos)
       .filter((p) => p.activado !== false)
       .map((p, i) => {
         const compatibles = lotes.filter((l) =>
