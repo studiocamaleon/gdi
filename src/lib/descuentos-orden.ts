@@ -24,6 +24,7 @@ export function netoListaDeItem(item: PropuestaItem): number {
 export function avisoMargenDescuento(
   items: readonly PropuestaItem[],
   verMargenes: boolean,
+  objetivo = 15,
 ): string | null {
   if (!verMargenes) return null;
   const margenes = items
@@ -37,7 +38,7 @@ export function avisoMargenDescuento(
         typeof margen === "number" && Number.isFinite(margen),
     );
   const minimo = margenes.length ? Math.min(...margenes) : null;
-  return minimo != null && minimo < 15
+  return minimo != null && minimo < objetivo
     ? `El margen queda en ${minimo.toLocaleString("es-AR", { maximumFractionDigits: 1 })}% en el producto más ajustado. Revisá antes de emitir.`
     : null;
 }
@@ -74,4 +75,21 @@ export function repartirDescuento(
     repartido = hasta;
     return importe;
   });
+}
+
+/** El formulario y la recotización deben elegir los mismos productos y
+ * asignar el último centavo a la misma línea. */
+export function planDescuento(
+  seleccion: PropuestaItem[],
+  descuento: DescuentoInput | null,
+  decimales: number,
+  porProducto: boolean,
+) {
+  if (porProducto || descuento?.tipo !== "MONTO")
+    return seleccion.map((item) => ({ item, descuento }));
+  const partes = repartirDescuento(seleccion, descuento.valor, decimales);
+  return seleccion.map((item, i) => ({
+    item,
+    descuento: partes[i] > 0 ? { tipo: "MONTO" as const, valor: partes[i] } : null,
+  }));
 }

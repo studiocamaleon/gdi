@@ -4,6 +4,19 @@ import type { MaterialesCotizados } from "./prevision-materiales";
 import type { SoporteRectangular } from "../../apps/api/src/trabajos-medida/acomodo-rectangular";
 import { MAX_PIEZAS_ACOMODO, type PiezaMedida } from "../../apps/api/src/trabajos-medida/piezas-medida";
 
+export type CostoSoporte = {
+  materialVarianteId?: string | null;
+  tipoLineaCosto?: string;
+  estrategiaCosto?: string;
+  precioUnitario?: number;
+  costoTotal?: number;
+  unidad?: string;
+  cantidad?: number;
+  mermaAdicional?: { porcentaje: number };
+  detalleCosteoNesting?: { strategy: string; totalCost: number; unitPrice: number; pricePerM2: number } | null;
+  asignacionNestingCompuesto?: unknown;
+};
+
 export type FuenteMaterial = {
   key: string;
   label: string;
@@ -15,11 +28,7 @@ export type FuenteMaterial = {
     recursoManual?: { maquinaId?: string | null; centroCostoId?: string | null };
     tiempo?: { maquinaId?: string | null; centroCostoId?: string | null } | null;
     nestingResult: Acomodo;
-    materiales?: Array<{
-      materialVarianteId?: string | null;
-      detalleCosteoNesting?: unknown;
-      tipoLineaCosto?: string;
-    }>;
+    materiales?: CostoSoporte[];
   };
 };
 
@@ -57,6 +66,7 @@ export type VistaMaterial = {
   paso: string;
   familia: string;
   recurso: { estacion?: string | null; maquina?: string | null; centro?: string | null };
+  material?: CostoSoporte;
   copias: number;
   n: Acomodo;
 };
@@ -77,6 +87,7 @@ export function vistasMateriales(
         (candidatos.length === 1 ? candidatos[0].materialVarianteId : undefined) ||
         undefined;
       const copias = Number(item.jobContext?.tipoCopia);
+      const soportes = candidatos.filter(m=>varianteId && m.materialVarianteId===varianteId);
       const recurso = {
         estacion: paso.estacionManualId,
         maquina: paso.tiempo?.maquinaId ?? paso.recursoManual?.maquinaId,
@@ -87,6 +98,7 @@ export function vistasMateriales(
           id: item.id + "/" + key,
           item,
           varianteId,
+          material: soportes.length === 1 ? soportes[0] : undefined,
           recurso,
           nombre: (varianteId && nombres.get(varianteId)) || n.sustrato?.nombre || label,
           paso: paso.nombreVisible || label,

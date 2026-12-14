@@ -127,7 +127,7 @@ function getCotizacionTotalBruto(cotizacion: CotizacionItem) {
   );
 }
 
-function getCantidadPrecio(cotizacion: CotizacionItem, itemCantidad: number) {
+export function getCantidadPrecio(cotizacion: CotizacionItem, itemCantidad: number) {
   return (
     cotizacion.cantidadComercialPricing ??
     cotizacion.cantidadEfectiva ??
@@ -273,6 +273,7 @@ export type CostoItemDesglose = {
 export function calcularCostoItem(
   item: PropuestaItem,
   costo: number,
+  objetivo = MARGEN_ALERTA_PCT,
 ): CostoItemDesglose {
   const precioNeto = item.subtotal;
   const precioBruto = getCotizacionTotalBruto(item.cotizacion);
@@ -453,7 +454,7 @@ export function calcularCostoItem(
       label: "Margen",
       tipo: "Rentabilidad",
       monto: margenMonto,
-      warn: margenPct < MARGEN_ALERTA_PCT,
+      warn: margenMonto < 0 || margenPct < objetivo,
     },
   ];
 

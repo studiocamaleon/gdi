@@ -1,6 +1,7 @@
 import { reposicionTardia, type PrevisionMateriales } from "@/lib/prevision-materiales";
 import type { PropuestaItem } from "@/lib/propuestas";
 import type { ProduccionPrevista } from "@/lib/produccion-prevista";
+import type { RentabilidadOrden } from "@/lib/rentabilidad-orden";
 import { itemSinCostear } from "@/lib/costos-orden";
 import { trabajoMedidaDe } from "@/lib/trabajos-medida-api";
 import type { OrdenTab } from "./orden-ficha-presentacion";
@@ -53,6 +54,8 @@ type ContextoRevision = {
   bloqueoPagos?: string;
   mostrarPagos: boolean;
   verMargenes: boolean;
+  rentabilidad?: RentabilidadOrden | null;
+  hayAhorro?: boolean;
   mostrarMateriales: boolean;
   stock: PrevisionMateriales | null;
   errorStock: string | null;
@@ -262,6 +265,30 @@ export function revisarOrden(c: ContextoRevision) {
         texto: "Margen con costos estimados",
         tab: "costos",
       });
+    }
+    const r = c.rentabilidad;
+    if (r?.faltantes.length) {
+      avisos.push({
+        nivel: "advertencia", tab: "costos",
+        texto: r.faltantes.length === 1
+          ? "Revisá el precio de un material"
+          : `Revisá el precio de ${r.faltantes.length} materiales`,
+      });
+    }
+    if (r && !r.canje) {
+      if (r.estado === "perdida")
+        avisos.push({ nivel: "advertencia", texto: "La orden da pérdida", tab: "costos" });
+      else if (r.estado === "bajo")
+        avisos.push({ nivel: "advertencia", texto: `Margen de la orden inferior al ${r.objetivo}%`, tab: "costos" });
+      if (r.ajustados.length)
+        avisos.push({
+          nivel: "advertencia", tab: "costos",
+          texto: r.ajustados.length === 1
+            ? "1 producto por debajo del margen objetivo"
+            : `${r.ajustados.length} productos por debajo del margen objetivo`,
+        });
+      if (c.hayAhorro)
+        avisos.push({ nivel: "info", texto: "Posible ahorro al producir juntos", tab: "costos" });
     }
   }
   return avisos;
