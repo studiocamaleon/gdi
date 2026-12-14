@@ -189,6 +189,7 @@ export type OrdenTrabajoItemSnapshot = {
 
 /** Producto (item) de la OT — proyección del snapshot de CotizacionItem. */
 export type OrdenTrabajoProducto = {
+  grupoComercial?: string | null;
   motivoBloqueoEdicion?: string | null;
   listoEnMostrador?: boolean;
   listoEnMostradorEl?: string | null;

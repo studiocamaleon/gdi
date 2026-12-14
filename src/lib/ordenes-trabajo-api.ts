@@ -17,6 +17,7 @@ import type {
  */
 
 export type CrearOrdenTrabajoItemPayload = {
+  grupoComercial?: string | null;
   listoEnMostrador?: boolean;
   asignacionesPersonal?: import("../../apps/api/src/ordenes-trabajo/personal-previsto.contrato").EleccionPersonal[];
   fechaEntrega?: string;
