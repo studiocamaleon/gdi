@@ -1,5 +1,6 @@
 import type { PrevisionMateriales } from "@/lib/prevision-materiales";
 import type { PropuestaItem } from "@/lib/propuestas";
+import type { ProduccionPrevista } from "@/lib/produccion-prevista";
 import { itemSinCostear } from "@/lib/costos-orden";
 import { trabajoMedidaDe } from "@/lib/trabajos-medida-api";
 import type { OrdenTab } from "./orden-ficha-presentacion";
@@ -56,6 +57,7 @@ type ContextoRevision = {
   stock: PrevisionMateriales | null;
   errorStock: string | null;
   faltantes: number;
+  produccion?: ProduccionPrevista;
   entrega?: {
     fecha: string | undefined;
     hoy: string;
@@ -220,6 +222,12 @@ export function revisarOrden(c: ContextoRevision) {
     }
   }
   const n = trabajos.pasosSinHoras;
+  if (c.produccion) {
+    for (const texto of c.produccion.avisos)
+      avisos.push({ nivel: "advertencia", texto, tab: "produccion" });
+    if (c.produccion.historicos)
+      avisos.push({ nivel: "info", texto: "Se usaron tiempos históricos del taller", tab: "produccion" });
+  }
   if (n)
     avisos.push({
       nivel: "advertencia",

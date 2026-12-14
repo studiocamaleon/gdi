@@ -75,7 +75,17 @@ export function RevisionOrdenPanel({
           </button>
         );
       })}
-      {(margen || tiempo) && (
+      {tiempo && (
+        <button
+          type="button"
+          className={s.dato}
+          onClick={() => onIr({ nivel: "info", tab: "produccion", texto: "Ver producción" })}
+        >
+          Tiempo de taller {tiempo}
+          <ChevronRight aria-hidden />
+        </button>
+      )}
+      {margen && (
         <button
           type="button"
           className={s.dato}
@@ -83,10 +93,7 @@ export function RevisionOrdenPanel({
             onIr({ nivel: "info", tab: "costos", texto: "Ver costos" })
           }
         >
-          <span>
-            {margen && <span>Margen {margen}</span>}
-            {tiempo && <span>Tiempo cotizado {tiempo}</span>}
-          </span>
+          <span>Margen {margen}</span>
           <ChevronRight aria-hidden />
         </button>
       )}

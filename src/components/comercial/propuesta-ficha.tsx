@@ -44,7 +44,8 @@ import { condicionarPorMateriales, solicitudPrevisionMateriales } from "@/lib/pr
 import { PrevisionMaterialesPanel } from "./prevision-materiales-panel";
 import { getContextoPrevision } from "@/lib/eta-api";
 import { entregarItems } from "@/lib/entrega-api";
-import { itemHipoteticoDesdeCotizacion } from "@/lib/eta-cotizacion";
+import { duracionTaller, recetasDeOrden, resumirProduccion } from "@/lib/produccion-prevista";
+import { ProduccionPrevistaTab } from "./produccion-prevista-tab";
 import { margenEntregaProducto } from "@/lib/margen-entrega-producto";
 import { describirEta, describirEtaOrden } from "@/lib/eta-fechas";
 import { useFechasOrden } from "./use-fechas-orden";
@@ -5435,6 +5436,7 @@ function PropuestaFichaContenido({
     ReturnType<typeof getContextoPrevision>
   > | null>(null);
   const [margenEtaDias, setMargenEtaDias] = React.useState(0);
+  const [errorTaller, setErrorTaller] = React.useState(false);
   React.useEffect(() => {
     if (!conDemoraSistema) return;
     let vigente = true;
@@ -5444,9 +5446,13 @@ function PropuestaFichaContenido({
         const contexto = await getContextoPrevision();
         if (!vigente) return;
         setMargenEtaDias(contexto.margenEtaDias);
+        setErrorTaller(false);
         setColasTaller(contexto);
       } catch {
-        if (vigente) setColasTaller(null);
+        if (vigente) {
+          setErrorTaller(true);
+          setColasTaller(null);
+        }
       } finally {
         // Renueva carga y reloj también si la ficha queda abierta al cambiar el día.
         if (vigente) timer = setTimeout(actualizar, 60_000);
@@ -5460,16 +5466,20 @@ function PropuestaFichaContenido({
   }, [conDemoraSistema]);
 
   // Sólo proyecta la receta aquí. La simulación del taller corre en segundo plano.
-  const nuevosParaDemora = React.useMemo(() => items
-    .filter(item => !item.listoEnMostrador)
-    .map(item => condicionarPorMateriales(
-      itemHipoteticoDesdeCotizacion(item.id, item.cotizacion, item.asignacionesPersonal),
-      previsionMateriales.data,
-      previsionMateriales.error,
-    )), [items, previsionMateriales.data, previsionMateriales.error]);
-  const { porItem: demoraPorItem, calculando: calculandoEntrega } = useDemoraCotizacion(
+  const recetas = React.useMemo(() => cotizando ? recetasDeOrden(items) : [], [items, cotizando]);
+  const nuevosParaDemora = React.useMemo(() => recetas.map(({ receta }) =>
+    conPrevisionMateriales
+      ? condicionarPorMateriales(receta, previsionMateriales.data,
+          previsionMateriales.error ? "No se pudo verificar la disponibilidad de materiales." : null)
+      : receta
+  ), [recetas, conPrevisionMateriales, previsionMateriales.data, previsionMateriales.error]);
+  const { porItem: demoraPorItem, calculando: calculandoEntrega, horarios } = useDemoraCotizacion(
     nuevosParaDemora, colasTaller, conDemoraSistema,
   );
+  const produccionPrevista = React.useMemo(() => resumirProduccion(
+    recetas, conDemoraSistema ? colasTaller : null, horarios, demoraPorItem,
+    puedeAsignarPersonal && conAsignacionPersonal,
+  ), [recetas, conDemoraSistema, colasTaller, horarios, demoraPorItem, puedeAsignarPersonal, conAsignacionPersonal]);
   const margenPorProducto = React.useCallback(
     (productoId?: string) => margenEntregaProducto(
       margenEtaDias, productoId, colasTaller?.productosSinMargenEntrega,
@@ -6013,14 +6023,16 @@ function PropuestaFichaContenido({
     !trabajos.estimados.length && !fidelizacionCanjeMonto && !orden?.fidelizacion?.canjeMonto
     ? formatearMoneda(costosRevisados.margenMonto, moneda)
     : undefined;
-  const tiempoResumen = costosRevisados && !trabajos.pasosSinHoras && costosRevisados.minutosCotizados > 0
-    ? formatMinutos(costosRevisados.minutosCotizados)
+  const tiempoResumen = !produccionPrevista.sinTiempo && !produccionPrevista.sinReceta &&
+    !trabajos.pasosSinHoras && produccionPrevista.minutos > 0
+    ? duracionTaller(produccionPrevista.minutos)
     : undefined;
   const avisos = cotizando ? revisarOrden({
     items, trabajos, cliente: Boolean(clienteId),
     canal: canalVentaValido(canalVenta, orden?.canalVenta),
     despachoIncompleto: ordenTipo === "orden" && !!despacho && !despacho.localidad.trim(),
     bloqueoPagos, mostrarPagos, verMargenes,
+    produccion: produccionPrevista,
     mostrarMateriales: puedeVerMateriales && conPrevisionMateriales,
     stock: previsionMateriales.data, errorStock: previsionMateriales.error,
     faltantes: materialesFaltantesCount,
@@ -8985,26 +8997,47 @@ function PropuestaFichaContenido({
             )}
 
             {tab === "produccion" ? (
-              (!orden || orden.estado === "borrador") && ordenTipo === "orden" && puedeAsignarPersonal && conAsignacionPersonal ? (
-                <OrdenPersonalPrevisto
-                  productos={items.filter(item => !item.listoEnMostrador).map(item => ({ id: item.id, nombre: item.productoNombre, cotizacionItemId: item.cotizacionItemId, asignacionesPersonal: item.asignacionesPersonal }))}
-                  disabled={!puedeEditarOrden}
-                  preparar={async () => {
-                    const originales = itemsRef.current;
-                    const { itemsConSnapshot } = await persistirSnapshotsItems();
-                    if (originales.length !== itemsRef.current.length || originales.some(previo => !itemsRef.current.some(actual => actual.id === previo.id && actual.cotizacion === previo.cotizacion && actual.jobContext === previo.jobContext && actual.cotizacionItemId === previo.cotizacionItemId)))
-                      throw new Error("Los productos cambiaron mientras se preparaban los operadores. Volvé a intentar.");
-                    if (itemsConSnapshot.some(i => i.planEntrega || i.item.distribucionEntregas)) throw new Error("Los operadores de productos divididos en lotes se asignan desde Producción después de emitir.");
-                    const ids = new Map(itemsConSnapshot.map(i => [i.item.id, i.cotizacionItemId]));
-                    setItems(actual => actual.map(item => ({ ...item, cotizacionItemId: ids.get(item.id) ?? item.cotizacionItemId })));
-                    return itemsConSnapshot.filter(({ item }) => !item.listoEnMostrador).map(({ item, cotizacionItemId }) => ({ id: item.id, nombre: item.productoNombre, cotizacionItemId,
-                      ordenItemId: orden?.productos.some(p => p.id === item.id) ? item.id : undefined, asignacionesPersonal: item.asignacionesPersonal }));
+              cotizando ? (
+                <ProduccionPrevistaTab
+                  plan={produccionPrevista}
+                  taller={conDemoraSistema ? colasTaller : null}
+                  conEta={conDemoraSistema}
+                  calculando={calculandoEntrega}
+                  errorTaller={errorTaller}
+                  fin={demoraOrden?.fechaProduccion ? demoraOrden.etiqueta : undefined}
+                  entregas={entregasRevision}
+                  distribuidos={items.filter((i) => entregasPrevias.fechaPara(i) || i.distribucionEntregas?.entregas.length).map((i) => i.id)}
+                  listos={items.filter((i) => i.listoEnMostrador).map((i) => i.productoNombre)}
+                  onProducto={(id) => {
+                    setTab("productos");
+                    if (id) {
+                      setOpenIds(new Set([id]));
+                      focusOrdenProductoDetalle(id);
+                    }
                   }}
-                  onChange={elecciones => {
-                    setItems(actual => actual.map(item => elecciones.has(item.id) ? { ...item, asignacionesPersonal: elecciones.get(item.id) } : item));
-                    setEditadosIds(actual => new Set([...actual, ...elecciones.keys()]));
-                  }}
-                />
+                >
+                  {ordenTipo === "orden" && puedeAsignarPersonal && conAsignacionPersonal && (
+                    <OrdenPersonalPrevisto
+                      productos={items.filter(item => !item.listoEnMostrador).map(item => ({ id: item.id, nombre: item.productoNombre, cotizacionItemId: item.cotizacionItemId, asignacionesPersonal: item.asignacionesPersonal }))}
+                      disabled={!puedeEditarOrden}
+                      preparar={async () => {
+                        const originales = itemsRef.current;
+                        const { itemsConSnapshot } = await persistirSnapshotsItems();
+                        if (originales.length !== itemsRef.current.length || originales.some(previo => !itemsRef.current.some(actual => actual.id === previo.id && actual.cotizacion === previo.cotizacion && actual.jobContext === previo.jobContext && actual.cotizacionItemId === previo.cotizacionItemId)))
+                          throw new Error("Los productos cambiaron mientras se preparaban los operadores. Volvé a intentar.");
+                        if (itemsConSnapshot.some(i => i.planEntrega || i.item.distribucionEntregas)) throw new Error("Los operadores de productos divididos en lotes se asignan desde Producción después de emitir.");
+                        const ids = new Map(itemsConSnapshot.map(i => [i.item.id, i.cotizacionItemId]));
+                        setItems(actual => actual.map(item => ({ ...item, cotizacionItemId: ids.get(item.id) ?? item.cotizacionItemId })));
+                        return itemsConSnapshot.filter(({ item }) => !item.listoEnMostrador).map(({ item, cotizacionItemId }) => ({ id: item.id, nombre: item.productoNombre, cotizacionItemId,
+                          ordenItemId: orden?.productos.some(p => p.id === item.id) ? item.id : undefined, asignacionesPersonal: item.asignacionesPersonal }));
+                      }}
+                      onChange={elecciones => {
+                        setItems(actual => actual.map(item => elecciones.has(item.id) ? { ...item, asignacionesPersonal: elecciones.get(item.id) } : item));
+                        setEditadosIds(actual => new Set([...actual, ...elecciones.keys()]));
+                      }}
+                    />
+                  )}
+                </ProduccionPrevistaTab>
               ) : orden?.produccionControlada === false ? (
                 <EmptyTab title="Seguimiento manual" description="Esta orden se emitió sin tablero de tareas. Verificá el trabajo antes de confirmar su entrega desde el mostrador." />
               ) : orden ? (
@@ -9013,12 +9046,7 @@ function PropuestaFichaContenido({
                   onOrdenActualizada={recargarOrden}
                   soloLectura={!puedeEditarOrden}
                 />
-              ) : (
-                <EmptyTab
-                  title="Programación de producción"
-                  description="Una vez confirmada la OT vas a poder ver pasos, maquinas asignadas y tiempos estimados aca."
-                />
-              )
+              ) : null
             ) : null}
             {tab === "materiales" && puedeVerMateriales ? (
               <>

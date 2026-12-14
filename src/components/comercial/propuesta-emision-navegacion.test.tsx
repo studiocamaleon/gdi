@@ -12,6 +12,9 @@ import type { Archivo } from "@/lib/archivos";
 import { CLIENTE_ESCANEADO_EVENT } from "@/lib/clientes-api";
 import type { PropuestaItem } from "@/lib/propuestas";
 import { productoDiseno } from "./__fixtures__/orden-diseno";
+import { productoDePrueba, tallerDePrueba } from "./__fixtures__/produccion-prevista";
+import { proyectarDemoraNuevos } from "@/lib/flujo-produccion";
+import type { EntradaDemora, RespuestaDemora } from "@/hooks/use-demora-cotizacion";
 import type { CanalPresupuesto } from "./presupuesto-correo-dialog";
 import { PropuestaFicha } from "./propuesta-ficha";
 import { offsetDate } from "@/lib/propuestas";
@@ -25,6 +28,7 @@ const mocks = vi.hoisted(() => ({
   copiado: false,
   adjunto: null as File | null,
   eta: false,
+  conRuta: false,
   cotizar: vi.fn(),
   recotizar: vi.fn(),
   finalizado: false,
@@ -110,7 +114,7 @@ vi.mock("@/lib/productos-servicios-api", async (original) => ({
 }));
 vi.mock("@/lib/eta-api", async (original) => ({
   ...(await original<typeof import("@/lib/eta-api")>()),
-  getContextoPrevision: async () => ({
+  getContextoPrevision: async () => mocks.conRuta ? tallerDePrueba() : ({
     enCola: [],
     estaciones: [],
     medianas: new Map(),
@@ -167,9 +171,11 @@ vi.mock("./agregar-producto-sheet", async (original) => {
               50000,
             ),
             motorCodigo: "producto-qa",
+            ...(mocks.conRuta ? { cotizacion: productoDePrueba().cotizacion } : {}),
             archivosPendientes: mocks.adjunto ? [mocks.adjunto] : [],
             jobContext: {
               cantidad: 500,
+              ...(mocks.conRuta ? { opcionalesActivados: { corte: true } } : {}),
               ...(mocks.copiado
                 ? { _centroCopiado: { paginas: 500, copias: 1, faz: 1 } }
                 : {}),
@@ -254,6 +260,7 @@ beforeEach(() => {
   mocks.copiado = false;
   mocks.adjunto = null;
   mocks.eta = false;
+  mocks.conRuta = false;
   mocks.finalizado = false;
   mocks.puedeEntregar = true;
   mocks.cobrar.mockResolvedValue({ id: "cobro-ficticio" });
@@ -1083,6 +1090,52 @@ it("el resumen lleva al requisito pendiente y al completarlo permite emitir", as
   expect(emitir().disabled).toBe(false);
   await abrirAviso("Margen");
   expect(container.textContent).toContain("Costo de la orden");
+  expect(mocks.crearOrden).not.toHaveBeenCalled();
+});
+
+it("abre Producción desde el resumen para ventas y vuelve al producto sin guardar ni emitir", async () => {
+  await montar(undefined, undefined, ["comercial.gestionar"]);
+  await verTab("Producción");
+  expect(container.textContent).toContain("Todavía no hay productos");
+  await click("Ir a Productos");
+  mocks.conRuta = true;
+  await click("Agregar producto ficticio");
+  await abrirAviso("Tiempo de taller 1 h 50 min");
+  const vista = container.querySelector('[aria-label="Producción prevista"]')!;
+  expect(vista.textContent).toContain("Gráfica y montaje");
+  expect(vista.textContent).toContain("2 en paralelo");
+  expect(vista.textContent).toContain("Opcional activado");
+  expect(vista.textContent).not.toMatch(/Elegir operadores|Margen|\$/);
+  await click("Ver producto");
+  expect(container.querySelector('[aria-label="Producción prevista"]')).toBeNull();
+  expect(container.textContent).toContain("Tarjetas ficticias");
+  expect(mocks.guardar).not.toHaveBeenCalled();
+  expect(mocks.guardarBorrador).not.toHaveBeenCalled();
+  expect(mocks.crearOrden).not.toHaveBeenCalled();
+  expect(mocks.cobrar).not.toHaveBeenCalled();
+});
+
+it("muestra los horarios de la misma simulación aunque el plan no incluya previsión de materiales", async () => {
+  mocks.conRuta = true;
+  mocks.eta = true;
+  const calcular = vi.fn(proyectarDemoraNuevos);
+  vi.stubGlobal("Worker", class {
+    onmessage?: (evento: { data: RespuestaDemora }) => void;
+    postMessage(entrada: EntradaDemora) {
+      const data = calcular(entrada);
+      queueMicrotask(() => this.onmessage?.({ data }));
+    }
+    terminate() {}
+  });
+  await montar();
+  await click("Canal de prueba");
+  await click("Agregar producto ficticio");
+  await verTab("Producción");
+  const vista = container.querySelector('[aria-label="Producción prevista"]')!;
+  expect(vista.textContent).toContain("Prensa digital");
+  expect(vista.textContent).toContain("10:20");
+  expect(vista.textContent).not.toContain("Consultando disponibilidad");
+  expect(calcular).toHaveBeenCalledTimes(1);
   expect(mocks.crearOrden).not.toHaveBeenCalled();
 });
 
