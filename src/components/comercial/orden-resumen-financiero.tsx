@@ -12,6 +12,7 @@ import {
   type PropuestaCargoDirecto,
 } from "@/lib/propuestas";
 import {
+  ajusteNetoPorUnidad,
   calcularResumenOrden,
   descuentoMontoDeItem,
   getItemOrderVisibleAmounts,
@@ -49,7 +50,7 @@ export function ResumenBar({
   const resumen = calcularResumenOrden(items, cargosOrden);
   const productosVisibles = items.reduce(
     (acc, item) => {
-      const amounts = getItemOrderVisibleAmounts(item);
+      const amounts = getItemOrderVisibleAmounts(item, sinComprobante);
       return {
         subtotal: acc.subtotal + amounts.subtotal,
         impuestos: acc.impuestos + amounts.impuestos,
@@ -98,14 +99,19 @@ export function ResumenBar({
       : descuentoTotal;
   const subtotalMostrado =
     readOnly && resumenPersistido ? resumenPersistido.subtotal : subtotal;
+  const escala = 10 ** moneda.decimales;
+  const ajuste = readOnly ? 0 : Math.round(
+    items.reduce((suma, item) => suma + ajusteNetoPorUnidad(item), 0) * escala,
+  ) / escala;
   const brk = [
     {
       k: descuentoMostrado > 0 ? "Subtotal de lista" : "Subtotal",
-      v: subtotalMostrado + descuentoMostrado,
+      v: subtotalMostrado + descuentoMostrado - ajuste,
     },
     ...(descuentoMostrado > 0
       ? [{ k: "Descuento", v: -descuentoMostrado }]
       : []),
+    ...(ajuste ? [{ k: "Redondeo por unidad", v: ajuste }] : []),
     {
       k: "Impuestos",
       v:
@@ -161,6 +167,7 @@ export function OrdenSaveActions({
   operacionPendiente = false,
   emitirYEntregar = false,
   bloqueoEmision,
+  mostrarMotivo = true,
 }: {
   tipo: "orden" | "presupuesto";
   empty: boolean;
@@ -173,6 +180,7 @@ export function OrdenSaveActions({
   operacionPendiente?: boolean;
   emitirYEntregar?: boolean;
   bloqueoEmision?: string;
+  mostrarMotivo?: boolean;
 }) {
   const conCotizacion = useCapacidad("cotizacion");
   const conOrdenes = useCapacidad("ordenes");
@@ -220,7 +228,7 @@ export function OrdenSaveActions({
             ? emitirYEntregar ? "Emitir y entregar" : "Emitir OT"
             : "Emitir presupuesto"}
       </HeroButton>
-      {bloqueoEmision && tipo === "orden" ? (
+      {mostrarMotivo && bloqueoEmision && tipo === "orden" ? (
         <p role="status" className="text-sm text-muted-foreground">{bloqueoEmision}</p>
       ) : null}
     </div>

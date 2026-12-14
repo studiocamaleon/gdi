@@ -56,7 +56,11 @@ export function productosDescontables(
 }
 
 /** Redondear el acumulado evita descontar de más cuando hay muchas líneas pequeñas. */
-export function repartirDescuento(items: PropuestaItem[], monto: number, decimales: number) {
+export function repartirDescuento(
+  items: PropuestaItem[],
+  monto: number,
+  decimales: number,
+) {
   const escala = 10 ** decimales;
   const pesos = items.map((item) => Math.round(netoListaDeItem(item) * escala));
   const total = pesos.reduce((suma, peso) => suma + peso, 0);

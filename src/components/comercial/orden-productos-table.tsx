@@ -26,9 +26,11 @@ import {
   type PropuestaItem,
 } from "@/lib/propuestas";
 import {
+  ajusteNetoPorUnidad,
   formatCantidadItem,
   getItemOrderVisibleAmounts,
 } from "@/lib/orden-productos-presentacion";
+import { itemSinCostear } from "@/lib/costos-orden";
 import { useOrdenProductosTable } from "./use-orden-productos-table";
 import { OrdenProductosIllustration } from "./orden-productos-illustration";
 import { ProductoCatalogoGlyph } from "./producto-catalogo-glyph";
@@ -201,9 +203,9 @@ export function OrdenProductosTable({
               {rows.map((row) => {
                 const item = row.original;
                 const productoCatalogo = catalogoPorId.get(item.motorCodigo);
-                const amount = getItemOrderVisibleAmounts(item);
+                const amount = getItemOrderVisibleAmounts(item, sinComprobante);
                 const total = sinComprobante ? amount.subtotal : amount.total;
-                const pending = item.precioUnitario === 0 && item.total === 0;
+                const pending = itemSinCostear(item);
                 const special =
                   !!item.cotizacion.desglosePrecio?.precioEspecialCliente;
                 const discount = item.cotizacion.desglosePrecio?.descuento;
@@ -310,8 +312,7 @@ export function OrdenProductosTable({
                             {discount?.aplicado && (
                               <span className="text-xs text-muted-foreground line-through">
                                 {fmt(
-                                  amount.subtotal +
-                                    Math.round(discount.montoTotal),
+                                  amount.subtotal + discount.montoTotal - ajusteNetoPorUnidad(item),
                                 )}
                               </span>
                             )}

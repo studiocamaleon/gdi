@@ -13,8 +13,13 @@ import { ActionButton } from "@/components/design-system/action-button";
 import { SegmentedControl } from "@/components/design-system/choice-controls";
 import focus from "@/components/design-system/field-focus.module.css";
 import { useConfigRegional } from "@/components/navigation/config-regional-provider";
-import { formatCurrency, type PropuestaItem } from "@/lib/propuestas";
-import { productosDescontables, netoListaDeItem, type DescuentoInput } from "@/lib/descuentos-orden";
+import type { PropuestaItem } from "@/lib/propuestas";
+import { formatearMoneda } from "@/lib/moneda";
+import {
+  productosDescontables,
+  netoListaDeItem,
+  type DescuentoInput,
+} from "@/lib/descuentos-orden";
 import s from "./orden-financial-forms.module.css";
 
 export type DescuentoTarget = {
@@ -46,9 +51,10 @@ function DescuentoForm({
   const { moneda } = useConfigRegional();
   const [incluirMedida, setIncluirMedida] = useState(true);
   // Las OT ya emitidas tienen su propia política de descuentos en el servidor.
-  const items = permisoTrabajoMedida === undefined
-    ? productos
-    : productosDescontables(productos, permisoTrabajoMedida, incluirMedida);
+  const items =
+    permisoTrabajoMedida === undefined
+      ? productos
+      : productosDescontables(productos, permisoTrabajoMedida, incluirMedida);
   const manuales = productos.filter((item) => item.jobContext?.trabajoMedida);
   const excluidos = productos.filter((item) => !items.includes(item));
   const descuentoInicial = (
@@ -78,7 +84,8 @@ function DescuentoForm({
       ? Boolean(itemObjetivo?.descuentoInput)
       : items.some((item) => item.descuentoInput);
   const invalido =
-    valor <= 0 || netoLista <= 0 ||
+    valor <= 0 ||
+    netoLista <= 0 ||
     (tipo === "MONTO" && valor > netoLista) ||
     (tipo === "PORCENTAJE" && valor > 100) ||
     !Number.isFinite(valor);
@@ -89,7 +96,12 @@ function DescuentoForm({
       return;
     }
     if (invalido) return;
-    onApply(scope, scope === "item" ? itemId : null, { tipo, valor }, incluirMedida);
+    onApply(
+      scope,
+      scope === "item" ? itemId : null,
+      { tipo, valor },
+      incluirMedida,
+    );
   };
   return (
     <FormDialog
@@ -111,20 +123,29 @@ function DescuentoForm({
             <strong>
               {scope === "item"
                 ? (itemObjetivo?.productoNombre ?? "Producto")
-                : excluidos.length ? `${items.length} de ${productos.length} productos` : `Toda la orden · ${items.length} ${items.length === 1 ? "producto" : "productos"}`}
+                : excluidos.length
+                  ? `${items.length} de ${productos.length} productos`
+                  : `Toda la orden · ${items.length} ${items.length === 1 ? "producto" : "productos"}`}
             </strong>
           </div>
           {scope === "orden" && permisoTrabajoMedida && manuales.length > 0 && (
             <label className={s.incluirMedida}>
-              <input type="checkbox" checked={incluirMedida} disabled={aplicando}
-                onChange={(event) => setIncluirMedida(event.target.checked)} />
+              <input
+                type="checkbox"
+                checked={incluirMedida}
+                disabled={aplicando}
+                onChange={(event) => setIncluirMedida(event.target.checked)}
+              />
               Incluir trabajos a medida ({manuales.length})
             </label>
           )}
           {scope === "orden" && excluidos.length > 0 && (
             <p className={s.hint} role="status">
-              Conservan su precio · {excluidos.map((item) => item.productoNombre).join(", ")}
-              {!permisoTrabajoMedida && manuales.length > 0 && <small>Tu rol no permite modificar trabajos a medida.</small>}
+              Conservan su precio ·{" "}
+              {excluidos.map((item) => item.productoNombre).join(", ")}
+              {!permisoTrabajoMedida && manuales.length > 0 && (
+                <small>Tu rol no permite modificar trabajos a medida.</small>
+              )}
             </p>
           )}
           <div className={s.field}>
@@ -165,7 +186,9 @@ function DescuentoForm({
             />
           </label>
           {tipo === "MONTO" && valor > netoLista && (
-            <p role="alert" className={s.hint}>El descuento supera el neto de los productos seleccionados.</p>
+            <p role="alert" className={s.hint}>
+              El descuento supera el neto de los productos seleccionados.
+            </p>
           )}
           <dl
             className={s.calculation}
@@ -174,16 +197,16 @@ function DescuentoForm({
           >
             <div>
               <dt>Neto de lista</dt>
-              <dd>{formatCurrency(netoLista, moneda)}</dd>
+              <dd>{formatearMoneda(netoLista, moneda)}</dd>
             </div>
             <div className={s.discount}>
               <dt>Descuento</dt>
-              <dd>−{formatCurrency(montoPreview, moneda)}</dd>
+              <dd>−{formatearMoneda(montoPreview, moneda)}</dd>
             </div>
             <div>
               <dt>Neto con descuento</dt>
               <dd>
-                {formatCurrency(Math.max(0, netoLista - montoPreview), moneda)}
+                {formatearMoneda(Math.max(0, netoLista - montoPreview), moneda)}
               </dd>
             </div>
           </dl>
@@ -194,7 +217,8 @@ function DescuentoForm({
                 : "Se aplica el mismo porcentaje a cada producto."
               : "El margen resultante se recalcula al aplicar."}
             <small>
-              Impuestos y comisiones se recalculan sobre el neto descontado.
+              El motor recalcula impuestos y comisiones al aplicar. El redondeo
+              por unidad puede ajustar el neto final.
             </small>
           </p>
         </div>
@@ -205,7 +229,12 @@ function DescuentoForm({
               className={s.remove}
               isDisabled={aplicando}
               onPress={() =>
-                onApply(scope, scope === "item" ? itemId : null, null, incluirMedida)
+                onApply(
+                  scope,
+                  scope === "item" ? itemId : null,
+                  null,
+                  incluirMedida,
+                )
               }
             >
               <Trash2Icon />

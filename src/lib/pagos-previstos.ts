@@ -6,7 +6,10 @@ export function pagosPrevistos(
   decimales: number,
 ) {
   const escala = 10 ** decimales;
-  const suma = cobros.reduce((s, c) => s + Math.round(c.payload.montoBruto * escala), 0);
+  const suma = cobros.reduce(
+    (s, c) => s + Math.round(c.payload.montoBruto * escala),
+    0,
+  );
   const diferencia = Math.round(total * escala) - suma;
   return {
     cargado: suma / escala,
@@ -22,11 +25,17 @@ export function recordarCobrosARevisar(ordenId: string, cantidad: number) {
     const clave = "ot:cobros-a-revisar:" + ordenId;
     if (cantidad) sessionStorage.setItem(clave, String(cantidad));
     else sessionStorage.removeItem(clave);
-  } catch { /* El aviso de emisión sigue disponible si el navegador bloquea storage. */ }
+  } catch {
+    /* El aviso de emisión sigue disponible si el navegador bloquea storage. */
+  }
 }
 
 export function cobrosARevisar(ordenId: string) {
   try {
-    return Number(sessionStorage.getItem("ot:cobros-a-revisar:" + ordenId)) || 0;
-  } catch { return 0; }
+    return (
+      Number(sessionStorage.getItem("ot:cobros-a-revisar:" + ordenId)) || 0
+    );
+  } catch {
+    return 0;
+  }
 }

@@ -14,7 +14,7 @@ import {
 } from "@/components/administracion/cobro-formulario";
 import type { CuentaFondosResumen, MetodoPago } from "@/lib/administracion";
 import { getCuentasCobro, getMetodosPago } from "@/lib/administracion-api";
-import { formatMonedaOrden } from "@/lib/ordenes-trabajo";
+import { formatearMoneda } from "@/lib/moneda";
 import { useConfigRegional } from "@/components/navigation/config-regional-provider";
 
 /**
@@ -87,14 +87,14 @@ export function PagosStagingTab({
       <div className="pagos-kpis">
         <div className="pk">
           <span className="pk-l">Total propuesta</span>
-          <span className="pk-v">{formatMonedaOrden(total, moneda)}</span>
+          <span className="pk-v">{formatearMoneda(total, moneda)}</span>
           <span className="pk-s">
             {sinComprobante ? "sin comprobante" : "c/ impuestos"}
           </span>
         </div>
         <div className={`pk ${cobros.length > 0 && !excedente ? "pk-ok" : ""}`}>
           <span className="pk-l">A registrar al emitir</span>
-          <span className="pk-v">{formatMonedaOrden(cobrado, moneda)}</span>
+          <span className="pk-v">{formatearMoneda(cobrado, moneda)}</span>
           <span className="pk-s">
             {cobros.length === 0
               ? "Sin cobros cargados"
@@ -103,7 +103,7 @@ export function PagosStagingTab({
         </div>
         <div className={`pk ${!excedente && saldo <= 0 && total > 0 ? "pk-ok" : "pk-warn"}`}>
           <span className="pk-l">{excedente ? "Excedente" : "Saldo restante"}</span>
-          <span className="pk-v">{formatMonedaOrden(excedente || saldo, moneda)}</span>
+          <span className="pk-v">{formatearMoneda(excedente || saldo, moneda)}</span>
           <span className="pk-s">
             {excedente ? "Revisá los cobros antes de emitir" : saldo <= 0 && total > 0 ? "Cubierto al emitir" : "A cobrar"}
           </span>
@@ -112,7 +112,7 @@ export function PagosStagingTab({
 
       {excedente > 0 && (
         <p role="alert" className="arc-variant-note">
-          Los pagos superan el total por {formatMonedaOrden(excedente, moneda)}. Quitá el cobro y volvé a cargarlo por el saldo correcto.
+          Los pagos superan el total por {formatearMoneda(excedente, moneda)}. Quitá el cobro y volvé a cargarlo por el saldo correcto.
         </p>
       )}
       {errorCarga && (
@@ -217,13 +217,13 @@ export function PagosStagingTab({
                       </button>
                     </span>
                     <span className="mov-monto">
-                      {formatMonedaOrden(c.payload.montoBruto, moneda)}
+                      {formatearMoneda(c.payload.montoBruto, moneda)}
                     </span>
                   </div>
                 ))}
                 <div className="mov-foot">
                   <span>Total a registrar al emitir</span>
-                  <span>{formatMonedaOrden(cobrado, moneda)}</span>
+                  <span>{formatearMoneda(cobrado, moneda)}</span>
                 </div>
               </div>
             )}
@@ -234,14 +234,14 @@ export function PagosStagingTab({
               <InfoIcon />
               Neto acreditado{" "}
               <b style={{ color: "var(--ink-2)", margin: "0 4px" }}>
-                {formatMonedaOrden(
+                {formatearMoneda(
                   cobros.reduce((s, c) => s + c.netoAcreditado, 0),
                   moneda,
                 )}
               </b>{" "}
               · disponible real{" "}
               <b style={{ color: "var(--ink-2)", margin: "0 4px" }}>
-                {formatMonedaOrden(
+                {formatearMoneda(
                   cobros.reduce((s, c) => s + c.disponibleReal, 0),
                   moneda,
                 )}

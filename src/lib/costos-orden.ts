@@ -554,7 +554,9 @@ export type CostosOrdenConsolidado = {
 
 /** El item no se cotizó (mismo criterio que el detalle por producto). */
 export function itemSinCostear(item: PropuestaItem) {
-  return item.precioUnitario === 0 && item.total === 0;
+  // Un descuento del 100% no elimina el costo de fabricar el producto.
+  return item.precioUnitario === 0 && item.total === 0 &&
+    (item.cotizacion.desglosePrecio?.descuento?.montoTotal ?? 0) <= 0;
 }
 
 export function consolidarCostosOrden(
