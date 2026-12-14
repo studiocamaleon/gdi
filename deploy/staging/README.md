@@ -1,6 +1,8 @@
 # Preparación de staging de Grafoprint
 
-> **Estado vigente al 03/12/2026.** Web, API y workers ejecutan `4075525e7` del [PR #147](https://github.com/studiocamaleon/gdi/pull/147). Se comprobaron los tres desgloses de Comercial y las marcas de precio, con 327 migraciones aplicadas. [Pruebas, imágenes y reversión](VALIDACION.md).
+> **Estado vigente al 14/12/2026.** La web, la API y los dos workers ejecutan `2ade86eb0` del [PR #149](https://github.com/studiocamaleon/gdi/pull/149). Planificación permite descargar las prioridades de taller en A4 por fecha de entrega, con estados y avance por OT e ítem. [Pruebas, imágenes y reversión](VALIDACION.md).
+
+> **Publicación anterior del 03/12/2026.** Web, API y workers ejecutan `4075525e7` del [PR #147](https://github.com/studiocamaleon/gdi/pull/147). Se comprobaron los tres desgloses de Comercial y las marcas de precio, con 327 migraciones aplicadas. [Pruebas, imágenes y reversión](VALIDACION.md).
 
 > **Publicación anterior del 03/12/2026.** Web, API y los dos workers ejecutan `77629ac0c` del [PR #147](https://github.com/studiocamaleon/gdi/pull/147). Se verificaron el rendimiento de productos por día, semana o mes, la participación por canal y el equilibrio mensual. [Pruebas, imágenes y reversión](VALIDACION.md).
 
