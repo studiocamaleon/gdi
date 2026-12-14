@@ -1,3 +1,4 @@
+import { secuenciaElegida } from './secuencia-elegida';
 import { marcaLoteOT } from '../ordenes-trabajo/lote-orden';
 import { margenEntregaProducto } from '../produccion/margen-entrega-producto';
 import { textoErrorLog } from '../common/log-seguro';
@@ -612,6 +613,9 @@ export class PlanificacionEntregasService {
         margenDiasHabiles: resultado?.margenDiasHabiles ?? null,
         recomendadaId: resultado?.resultado.recomendadaId ?? null,
         economicaId: resultado?.resultado.economicaId ?? null,
+        secuenciaElegida: r.estado === 'LISTA' && !desactualizado
+          ? secuenciaElegida(resultado, plan.alternativaElegidaId)
+          : null,
         alternativas: resultado ? this.alternativasPublicas(resultado) : [],
         desactualizado,
         motivoDesactualizado: motivo,
