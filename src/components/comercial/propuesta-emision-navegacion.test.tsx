@@ -26,6 +26,11 @@ const mocks = vi.hoisted(() => ({
   guardar: vi.fn(),
   cambiarTipo: vi.fn(),
   editarOrden: vi.fn(),
+  ordenes: vi.fn(),
+  plantillas: vi.fn(),
+  guardarPlantilla: vi.fn(),
+  editorCopia: false,
+  orden: vi.fn(),
   revisarCopiado: vi.fn(),
   copiado: false,
   adjunto: null as File | null,
@@ -51,6 +56,9 @@ const mocks = vi.hoisted(() => ({
   push: vi.fn(),
   confirmar: null as null | ((canal: CanalPresupuesto) => void),
 }));
+vi.mock("@/lib/plantillas-trabajo-medida", () => ({
+  listarPlantillas: mocks.plantillas, guardarPlantilla: mocks.guardarPlantilla, eliminarPlantilla: vi.fn(),
+}));
 vi.mock("@/lib/centro-copiado-pedidos-api", async (original) => ({
   ...(await original<typeof import("@/lib/centro-copiado-pedidos-api")>()),
   revisarPedidoCopiado: mocks.revisarCopiado,
@@ -59,6 +67,8 @@ vi.mock("@/lib/centro-copiado-pedidos-api", async (original) => ({
 vi.mock("@/lib/ordenes-trabajo-api", async (original) => ({
   ...(await original<typeof import("@/lib/ordenes-trabajo-api")>()),
   editarOrdenTrabajoLote: mocks.editarOrden,
+  getOrdenesTrabajo: mocks.ordenes,
+  getOrdenTrabajo: mocks.orden,
   crearOrdenTrabajo: mocks.guardarBorrador,
   emitirOrdenTrabajo: mocks.crearOrden,
   cambiarEstadoOrdenTrabajo: mocks.cambiarEstado,
@@ -168,6 +178,13 @@ vi.mock("./tipo-cambio-documento", () => ({
 vi.mock("./agregar-producto-sheet", async (original) => {
   const { AgregarProductoSheet } = await original<typeof import("./agregar-producto-sheet")>();
   function SheetDePrueba(props: ComponentProps<typeof AgregarProductoSheet>) {
+    if (props.open && mocks.editorCopia && props.editingItem) {
+      const editado = { ...props.editingItem, productoNombre: "Tarjetas adaptadas" };
+      return <>
+        <button onClick={() => props.onSaveItem?.(editado)}>Guardar copia editada</button>
+        <button onClick={() => props.onOpenChange(false)}>Cancelar copia editada</button>
+      </>;
+    }
     if (props.open) return <AgregarProductoSheet {...props} />;
     const cotizacion = mocks.conMaterial || mocks.agrupable ? ejemploMateriales().items[0].cotizacion : undefined;
     if (mocks.agrupable && cotizacion) {
@@ -273,6 +290,7 @@ function avisoDeSalida() {
 beforeEach(() => {
   vi.stubGlobal("PointerEvent", MouseEvent);
   vi.clearAllMocks();
+  mocks.editorCopia = false;
   mocks.confirmar = null;
   mocks.cambiarTipo.mockReset();
   mocks.copiado = false;
@@ -1373,6 +1391,267 @@ async function verTab(nombre: string) {
   expect(tab).toBeDefined();
   await act(async () => tab.click());
 }
+async function opcionComercial(texto: string) {
+  const boton = [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+    (b) => b.getAttribute("aria-label") === texto || b.textContent?.trim().startsWith(texto),
+  );
+  expect(boton, texto).toBeDefined();
+  expect(boton!.disabled, texto).toBe(false);
+  await act(async () => boton!.click());
+}
+function simularMotor() {
+  mocks.cotizar.mockImplementation(async ({ jobContext: { cantidad } }) => ({
+    exitoso: true,
+    cotizacion: {
+      ...productoRentabilidad("producto-qa", cantidad * 85, cantidad * 60, cantidad).cotizacion,
+      productoNombre: "Tarjetas ficticias",
+    },
+  }));
+}
+it("duplica sin guardar y compara cantidades sin tocar el producto original", async () => {
+  simularMotor();
+  await montar();
+  await click("Canal de prueba");
+  await seleccionarCliente("comprador-qa");
+  await click("Agregar producto ficticio");
+  await verTab("Productos");
+  const contar = () =>
+    container.querySelectorAll('[aria-label="Opciones de Tarjetas ficticias"]').length;
+  await opcionComercial("Opciones de Tarjetas ficticias");
+  await opcionComercial("Duplicar producto");
+  await opcionComercial("Cotizar selección");
+  expect(contar()).toBe(1);
+  expect(mocks.cotizar.mock.calls[0][0]).toMatchObject({
+    clienteId: "comprador-qa",
+    productoId: "producto-qa",
+    jobContext: { cantidad: 500 },
+  });
+  await opcionComercial("Agregar copia");
+  expect(contar()).toBe(2);
+  await opcionComercial("Opciones de Tarjetas ficticias");
+  await opcionComercial("Comparar cantidades");
+  await opcionComercial("Comparar precios");
+  expect(mocks.cotizar.mock.calls.map(([r]) => r.jobContext.cantidad)).toEqual([500, 500, 1000, 2500]);
+  expect(document.body.textContent).not.toContain("Costo y margen");
+  const privado = [...document.querySelectorAll("label")].find((l) =>
+    l.textContent?.includes("Ver costos y margen"),
+  );
+  await act(async () => privado!.querySelector("input")!.click());
+  expect(document.body.textContent).toContain("Costo y margen");
+  await opcionComercial("Usar cantidad 1000");
+  expect(contar()).toBe(2);
+  const tabla = container.querySelector('[aria-label="Productos de la orden"]')!;
+  expect(tabla.textContent).toContain("1.000");
+  expect(tabla.textContent).toContain("500");
+  expect(mocks.guardar).not.toHaveBeenCalled();
+  expect(mocks.recotizar).not.toHaveBeenCalled();
+});
+
+it("guarda un grupo en una orden borrador sin regenerar el precio", async () => {
+  const base = getMockOrdenDetalle("mock-0184")!;
+  const producto = { ...base.productos[0], id: "articulo-qa", cotizacionItemId: "precio-qa" };
+  const orden = {
+    ...base,
+    estado: "borrador" as const,
+    canalVenta: "mostrador",
+    productos: [producto],
+  };
+  mocks.editarOrden.mockResolvedValue({
+    ...orden,
+    productos: [{ ...producto, grupoComercial: "Sucursal Norte" }],
+  });
+  await montar(orden);
+  await click("Editar orden");
+  await verTab("Productos");
+  await opcionComercial(`Opciones de ${producto.nombre}`);
+  await opcionComercial("Agrupar por proyecto");
+  const campo = document.querySelector<HTMLInputElement>('[placeholder="Ej. Sucursal centro"]')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+      campo,
+      "Sucursal Norte",
+    );
+    campo.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await opcionComercial("Asignar grupo");
+  expect(container.textContent).toContain("Sucursal Norte");
+  await opcionComercial("Guardar cambios");
+  expect(mocks.editarOrden).toHaveBeenCalledWith(
+    orden.id,
+    expect.objectContaining({
+      items: [
+        expect.objectContaining({
+          id: producto.id,
+          conservar: true,
+          grupoComercial: "Sucursal Norte",
+          cotizacionItemId: "precio-qa",
+        }),
+      ],
+    }),
+  );
+  expect(mocks.guardar).not.toHaveBeenCalled();
+});
+
+it.each([true, false])(
+  "importa con precios actuales y filtra por cliente sólo al repetir (%s)",
+  async (repetir) => {
+    simularMotor();
+    const base = getMockOrdenDetalle("mock-0184")!;
+    const origen = {
+      ...base,
+      id: "orden-qa",
+      clienteId: "comprador-qa",
+      numero: "OT-HISTORICA",
+      productos: [
+        {
+          ...base.productos[0],
+          id: "item-origen",
+          cotizacionItemId: "precio-viejo",
+          snapshot: {
+            productoId: "producto-qa",
+            jobContext: { cantidad: 500, notasProduccion: "Texto anterior", tipoCambioId: "viejo" },
+            precioSnapshots: {},
+            resumen: {},
+          },
+        },
+      ],
+    };
+    mocks.ordenes.mockResolvedValue({ data: [origen], pages: 1 });
+    mocks.orden.mockResolvedValue(origen);
+    await montar();
+    await click("Canal de prueba");
+    await seleccionarCliente("comprador-qa");
+    await verTab("Productos");
+    await opcionComercial("Reutilizar y agrupar");
+    await opcionComercial(repetir ? "Repetir pedido" : "Importar de otra OT");
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(mocks.ordenes.mock.calls.at(-1)?.[0].clienteId).toBe(repetir ? "comprador-qa" : undefined);
+    await opcionComercial("OT-HISTORICA");
+    if (!repetir)
+      await act(async () =>
+        document.querySelector<HTMLInputElement>('[role="dialog"] fieldset input')!.click(),
+      );
+    await opcionComercial("Cotizar selección");
+    expect(mocks.cotizar.mock.calls[0][0].jobContext).toEqual({ cantidad: 500 });
+    await opcionComercial("Agregar productos (1)");
+    expect(container.querySelector('[aria-label="Opciones de Tarjetas ficticias"]')).not.toBeNull();
+    expect(mocks.guardar).not.toHaveBeenCalled();
+    expect(mocks.recotizar).not.toHaveBeenCalled();
+  },
+);
+
+it.each([false, true])("editar la copia sólo cambia la lista al confirmar (%s)", async (confirmar) => {
+  simularMotor();
+  mocks.editorCopia = true;
+  await montar();
+  await click("Agregar producto ficticio");
+  await verTab("Productos");
+  await opcionComercial("Opciones de Tarjetas ficticias");
+  await opcionComercial("Duplicar producto");
+  await opcionComercial("Cotizar selección");
+  await opcionComercial("Editar copia");
+  await click(confirmar ? "Guardar copia editada" : "Cancelar copia editada");
+  expect(container.querySelectorAll('[aria-label="Opciones de Tarjetas ficticias"]')).toHaveLength(1);
+  expect(container.querySelectorAll('[aria-label="Opciones de Tarjetas adaptadas"]')).toHaveLength(
+    confirmar ? 1 : 0,
+  );
+  expect(mocks.guardar).not.toHaveBeenCalled();
+});
+it("impide agregar resultados parciales y permite reintentar la cotización fallida", async () => {
+  simularMotor();
+  mocks.cotizar.mockResolvedValueOnce({
+    exitoso: false,
+    errores: [{ mensaje: "Falta papel para esta medida" }],
+  });
+  await montar();
+  await click("Agregar producto ficticio");
+  await verTab("Productos");
+  await opcionComercial("Opciones de Tarjetas ficticias");
+  await opcionComercial("Duplicar producto");
+  await opcionComercial("Cotizar selección");
+  expect(document.body.textContent).toContain("Falta papel para esta medida");
+  expect(document.body.textContent).not.toContain("Agregar copia");
+  await opcionComercial("Cotizar selección");
+  await opcionComercial("Agregar copia");
+  expect(container.querySelectorAll('[aria-label="Opciones de Tarjetas ficticias"]')).toHaveLength(2);
+});
+it("ofrece plantillas para trabajos manuales sin guardar el acuerdo de la orden de origen", async () => {
+  const base = getMockOrdenDetalle("mock-0184")!;
+  const trabajo = {
+    nombre: "Manual de prueba",
+    descripcion: "Referencia",
+    cantidad: 1,
+    unidad: "unidad",
+    precio: 500,
+    clienteId: "viejo",
+    cotizacionId: "origen",
+    descuento: { tipo: "MONTO", valor: 50 },
+    operaciones: [],
+    costos: { materiales: 0, otros: [] },
+  };
+  const orden = {
+    ...base,
+    estado: "borrador" as const,
+    canalVenta: "mostrador",
+    productos: [
+      {
+        ...base.productos[0],
+        id: "manual",
+        cotizacionItemId: "precio-manual",
+        nombre: trabajo.nombre,
+        codigo: "A-MEDIDA",
+        snapshot: {
+          productoId: null,
+          jobContext: { trabajoMedida: trabajo },
+          precioSnapshots: {},
+          resumen: {},
+        },
+      },
+    ],
+  };
+  mocks.plantillas.mockResolvedValue([]);
+  mocks.guardarPlantilla.mockResolvedValue({ id: "plantilla" });
+  await montar(orden as unknown as NonNullable<ComponentProps<typeof PropuestaFicha>["orden"]>, {
+    id: "persona-ficticia",
+    email: "ficticio@example.test",
+    tenants: [],
+    tenantActual: {
+      id: "empresa-ficticia",
+      nombre: "Ficticia",
+      slug: "prueba",
+      rol: "operador",
+      permisos: ["comercial.trabajos_medida"],
+    },
+  });
+  await click("Editar orden");
+  await verTab("Productos");
+  await opcionComercial("Opciones de Manual de prueba");
+  await opcionComercial("Guardar como plantilla");
+  await opcionComercial("Guardar plantilla");
+  const modelo = mocks.guardarPlantilla.mock.calls[0][1];
+  expect(modelo.nombre).toBe(trabajo.nombre);
+  expect(modelo.clienteId).toBeUndefined();
+  expect(modelo.cotizacionId).toBeUndefined();
+  expect(modelo.descuento).toBeUndefined();
+  expect(mocks.editarOrden).not.toHaveBeenCalled();
+});
+it("oculta costos y plantillas sin los permisos correspondientes", async () => {
+  simularMotor();
+  await montar(undefined, undefined, ["comercial.ordenes.gestionar"]);
+  await click("Agregar producto ficticio");
+  await verTab("Productos");
+  await opcionComercial("Reutilizar y agrupar");
+  const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]')!;
+  expect(dialog().textContent).not.toContain("Plantillas a medida");
+  await act(async () => dialog().querySelector<HTMLButtonElement>('[aria-label="Cerrar"]')!.click());
+  await opcionComercial("Opciones de Tarjetas ficticias");
+  await opcionComercial("Comparar cantidades");
+  await opcionComercial("Comparar precios");
+  expect(dialog().textContent).not.toContain("Ver costos y margen");
+  expect(dialog().textContent).not.toContain("Costo y margen");
+});
 const verPagos = () => verTab("Pagos");
 
 it.each([

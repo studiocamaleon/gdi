@@ -140,6 +140,29 @@ function pendiente() {
   return (valor: unknown) => act(async () => resolver(valor));
 }
 
+it("abre una plantilla editable sin buscar otra cotización y calcula para el cliente y período actuales", async () => {
+  const plantilla = {
+    nombre: "Cartel de prueba", descripcion: "Modelo técnico", cantidad: 2, unidad: "unidad",
+    precio: 500, basePrecio: "TOTAL", tipoPrecio: "FINAL", categoriaFiscal: "general",
+    costos: { materiales: 0, otros: [] }, produccion: true, rutaOrigenId: "ruta-prueba",
+    operaciones: [{ clave: "paso-ruta", nombre: "Diseño de prueba", familiaCodigo: "trabajo_manual", horas: 1 }],
+  } as const;
+  await render({ clienteId: "cliente-destino", plantilla: {
+    ...plantilla, costos: { materiales: 0, otros: [] }, operaciones: [...plantilla.operaciones],
+  } });
+  expect(campo("nombre").value).toBe("Cartel de prueba");
+  expect(campo("entrega").value).toBe(fechaEntrega);
+  await editar("nombre", "Cartel adaptado");
+  api.mockResolvedValueOnce(resultado(500));
+  await revisar();
+  expect(api.mock.lastCall?.[0]).toBe("/trabajos-medida/calcular");
+  expect(JSON.parse(String(api.mock.lastCall?.[1]?.body))).toMatchObject({
+    nombre: "Cartel adaptado", clienteId: "cliente-destino", periodo: opciones.periodo, cantidad: 2,
+  });
+  expect(plantilla.nombre).toBe("Cartel de prueba");
+  expect(props.onGuardar).not.toHaveBeenCalled();
+});
+
 it("mantiene el campo, el foco y la entrega elegida al actualizarse la ficha del mismo ítem", async () => {
   const item = { id: "item-de-prueba" } as PropuestaItem;
   await render({ item });

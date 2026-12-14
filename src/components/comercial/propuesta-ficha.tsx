@@ -1,5 +1,8 @@
 "use client";
 
+import { AccionesComerciales } from "./acciones-comerciales";
+import { actualizarMedidas, contextoParaCantidad, copiarConfiguracion, pedidoParaCopias, repetirMedida, trabajoReutilizable } from "@/lib/reutilizar-productos";
+import type { TrabajoMedidaInput } from "@/lib/trabajos-medida-api";
 import { TrabajoMedidaDialog } from "./trabajo-medida-dialog";
 import { RevisionOrdenPanel } from "./revision-orden-panel";
 import { revisarOrden, revisarTrabajos, type AvisoOrden } from "./revision-orden";
@@ -291,6 +294,7 @@ import {
   dimsDeFormato,
   estadoCentroCopiado,
   metaCentroCopiado,
+  itemConstruidoAPropuestaItem,
 } from "@/lib/centro-copiado-api";
 import { useRentabilidadOrden } from "./use-rentabilidad-orden";
 import { CostosOrdenTab } from "@/components/comercial/costos-orden-tab";
@@ -4582,6 +4586,7 @@ function itemToOrdenItemPayload(
   const descuento = item.cotizacion.desglosePrecio?.descuento;
   return {
     cotizacionItemId,
+    grupoComercial: item.grupoComercial,
     ...(item.asignacionesPersonal !== undefined ? { asignacionesPersonal: item.asignacionesPersonal } : {}),
     fechaEntrega: item.fechaEntrega || undefined,
     listoEnMostrador: item.listoEnMostrador ?? false,
@@ -4887,6 +4892,7 @@ function rehidratarOrdenItem(
     // Id REAL del OrdenTrabajoItem (para editar/quitar); fallback sintético
     // sólo para órdenes previas al campo.
     id: producto.id ?? `ot-item-${index}`,
+    grupoComercial: producto.grupoComercial,
     cotizacionItemId: producto.cotizacionItemId ?? undefined,
     listoEnMostrador: producto.listoEnMostrador,
     listoEnMostradorEl: producto.listoEnMostradorEl,
@@ -5000,6 +5006,9 @@ function PropuestaFichaContenido({
   const conCotizacion = useCapacidad("cotizacion");
   const ambitoCargas = useAmbitoCargasOt();
   const permisoTrabajoMedida = currentUser?.tenantActual?.permisos?.includes("comercial.trabajos_medida") === true;
+  const [herramientas, setHerramientas] = React.useState<{ itemId?: string } | null>(null);
+  const [copiaPendiente, setCopiaPendiente] = React.useState<string | null>(null);
+  const [plantillaMedida, setPlantillaMedida] = React.useState<TrabajoMedidaInput>();
   const [medidaOpen, setMedidaOpen] = React.useState(false);
   const [medidaItem, setMedidaItem] = React.useState<PropuestaItem | null>(null);
   const permisoOrdenes = usePuede("comercial.ordenes.gestionar");
@@ -5089,7 +5098,7 @@ function PropuestaFichaContenido({
   // botón. Se ignora mientras se escribe (input/textarea/select/editable) y con
   // modificadoras (no pisar Ctrl/Cmd+X).
   React.useEffect(() => {
-    if (!puedeToggleFiscal || medidaOpen) return;
+    if (!puedeToggleFiscal || medidaOpen || herramientas) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "x" && e.key !== "X") return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -5108,7 +5117,7 @@ function PropuestaFichaContenido({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [puedeToggleFiscal, togglingFiscal, toggleTratamientoFiscal, medidaOpen]);
+  }, [puedeToggleFiscal, togglingFiscal, toggleTratamientoFiscal, medidaOpen, herramientas]);
   // null hasta que el tab de Archivos se abre y los cuenta: la pestaña no
   // muestra badge mientras no sepa el número real.
   const [archivosCount, setArchivosCount] = React.useState<number | null>(null);
@@ -5684,6 +5693,8 @@ function PropuestaFichaContenido({
     if (puedeModificarProductos) return;
     setAddOpen(false);
     setEditingItem(null);
+    setHerramientas(null);
+    setCopiaPendiente(null);
     setCopiadoOpen(false);
     setCopiadoEditItems(null);
   }, [puedeModificarProductos]);
@@ -5785,8 +5796,12 @@ function PropuestaFichaContenido({
       Number(fechaEstimada !== creacionDefaultsRef.current.fechaEstimada) +
       Number(sinComprobante)
     : 0;
+  const cambiosGrupos = !!orden && editandoOrden && items.some(item => {
+    const original = orden.productos.find(p => p.id === item.id);
+    return original && (original.grupoComercial ?? "") !== (item.grupoComercial ?? "");
+  });
   const cambiosSinGuardar =
-    Number(!!orden && lotes.modificado) + cambiosCreacion + cambiosItems.total + Object.keys(cambiosFields).length + Number(cambiosCargos);
+    Number(cambiosGrupos) + Number(!!orden && lotes.modificado) + cambiosCreacion + cambiosItems.total + Object.keys(cambiosFields).length + Number(cambiosCargos);
   const ordenDisponible = !!orden && orden.estado !== "cancelada" &&
     !guardandoEdicion && !precioOrdenPendiente && !cambiandoTipoBorrador &&
     !cancelando && !emitiendoBorrador;
@@ -6319,7 +6334,7 @@ function PropuestaFichaContenido({
           orden.productos.map((producto) => producto.id),
         );
         const itemsFinales =
-          lotes.modificado || cambiosItems.quitados.length > 0 || preparados.length > 0
+          cambiosGrupos || lotes.modificado || cambiosItems.quitados.length > 0 || preparados.length > 0
             ? items.map((item) => {
                 const preparado = porItemId.get(item.id);
                 const cotizacionItemId =
@@ -6409,7 +6424,7 @@ function PropuestaFichaContenido({
     [
       setEditadosIds, setDatosItemEditadosIds, setNavPendiente,
       validarEntregaCalculada, validarDespacho,
-      lotes.modificado, lotes.editable, lotes.pedidos,
+      cambiosGrupos, lotes.modificado, lotes.editable, lotes.pedidos,
       orden,
       cambioDocumento,
       validarCanalVenta,
@@ -6671,6 +6686,7 @@ function PropuestaFichaContenido({
         setAddOpen(false);
         setEditingItem(null);
         setMedidaItem(null);
+        setPlantillaMedida(undefined);
         setMedidaOpen(true);
       }
     : undefined;
@@ -6719,7 +6735,7 @@ function PropuestaFichaContenido({
       if (!puedeModificarProductos || motivoBloqueoProducto(item.id)) return;
       if (trabajoMedidaDe(item)) {
         if (!permisoTrabajoMedida) return;
-        setMedidaItem(item); setMedidaOpen(true);
+        setPlantillaMedida(undefined); setMedidaItem(item); setMedidaOpen(true);
       } else if (esCentroCopiado(item)) {
         const carga = cargaDeItem(item);
         const deLaCarga = carga
@@ -6980,6 +6996,7 @@ function PropuestaFichaContenido({
           fechaEntrega: actual.fechaEntrega,
           listoEnMostrador: actual.listoEnMostrador,
           asignacionesPersonal: actual.asignacionesPersonal,
+          grupoComercial: actual.grupoComercial,
           notaProduccion: actual.notaProduccion,
         } : actual;
       }));
@@ -7441,6 +7458,71 @@ function PropuestaFichaContenido({
   // re-disparos del efecto por cada actualización progresiva).
   const itemsRef = React.useRef(items);
   itemsRef.current = items;
+  const habilitarComercial = puedeModificarProductos && permisoOrdenes && ordenTipo === "orden" &&
+    (!orden || orden.estado === "borrador");
+  const objetivo = herramientas?.itemId ? items.find(i => i.id === herramientas.itemId) : undefined;
+  const bloqueoCantidad = objetivo && (
+    motivoBloqueoProducto(objetivo.id) ||
+    (esCentroCopiado(objetivo) && (!ccActivo || !canalVenta) ? "Activá Impresiones rápidas y elegí un canal de venta." : null) ||
+    (objetivo.descuentoInput?.cuponId ? "Quitá el cupón antes de cambiar la cantidad." : null) ||
+    (entregasPrevias.fechaPara(objetivo) || objetivo.distribucionEntregas?.entregas.length
+      ? "Revisá primero la distribución de entregas." : null) ||
+    (trabajoMedidaDe(objetivo) && !permisoTrabajoMedida ? "Necesitás permiso de trabajos a medida." : null)
+  );
+
+  // Previsualizar sin escribir cotizaciones ni alterar el pedido de origen.
+  const cotizarComercial: React.ComponentProps<typeof AccionesComerciales>["cotizar"] =
+    async (origen, cantidad, conservarGrupo, previos, signal) => {
+      const comparar = cantidad !== undefined;
+      const base = comparar
+        ? { ...origen, cotizacionItemId: undefined }
+        : copiarConfiguracion(origen, fechaEstimada, conservarGrupo);
+      const descuento = descuentoParaMotor(base.descuentoInput);
+      if (comparar && esCentroCopiado(origen)) {
+        const respuesta = await construirItemsCentroCopiado({
+          ...pedidoParaCopias(origen, items, cantidad), clienteId: clienteId || undefined,
+          canalVenta, tratamientoFiscal: sinComprobante ? "SIN_COMPROBANTE" : "FISCAL",
+        });
+        const fila = respuesta.items[0];
+        if (respuesta.items.length !== 1 || fila?.error || !fila?.cotizacion)
+          throw new Error(fila?.error || "Revisá la carga en Impresiones rápidas.");
+        return { ...base, ...itemConstruidoAPropuestaItem(fila), id: base.id };
+      }
+      const trabajo = trabajoMedidaDe(origen);
+      if (trabajo) {
+        if (!permisoTrabajoMedida) throw new Error("Necesitás permiso de trabajos a medida.");
+        const calculo = await calcularTrabajoMedida({
+          ...(comparar ? repetirMedida(trabajo, cantidad) : trabajoReutilizable(trabajo)),
+          clienteId: clienteId || null, periodo: getCurrentPeriodo(), descuento,
+          tipoCambioId: (await cambioDocumento?.resolver())?.id,
+        });
+        return {
+          ...itemDesdeTrabajoMedida(calculo, comparar ? base : undefined),
+          fechaEntrega: base.fechaEntrega, grupoComercial: base.grupoComercial,
+        };
+      }
+      if (!base.motorCodigo || !origen.jobContext || !Object.keys(origen.jobContext).length)
+        throw new Error("Falta la configuración original. Volvé a elegir este producto en el catálogo.");
+      const jobContext = comparar ? contextoParaCantidad(origen, cantidad) : base.jobContext!;
+      delete jobContext.tipoCambioId;
+      const actual = comparar ? items.filter(i => i.id !== origen.id) : items;
+      const respuesta = await cotizar({
+        productoId: base.motorCodigo, rutaAlternativaId: base.rutaAlternativaId ?? null,
+        jobContext: jobContext as never, clienteId: clienteId || null, periodo: getCurrentPeriodo(),
+        ordenTrabajoId: orden?.id, descuento,
+        contextoMateriales: solicitudPrevisionMateriales([...actual, ...previos]).materiales,
+      }, signal);
+      const c = respuesta.cotizacion;
+      if (!respuesta.exitoso || !c)
+        throw new Error(respuesta.errores?.[0]?.mensaje ?? "No se pudo cotizar. Revisá el producto y la ruta.");
+      const actualizado = applyCotizacionToItem(base, c, jobContext);
+      return {
+        ...actualizado, productoNombre: c.productoNombre || base.productoNombre,
+        especificaciones: comparar ? actualizarMedidas(base, jobContext) : base.especificaciones,
+        cantidad: c.cantidadComercialReal ?? c.cantidadPedida ?? actualizado.cantidad,
+      };
+    };
+
   const contextoCuponRef = React.useRef({ clienteId, items });
   contextoCuponRef.current = { clienteId, items };
 
@@ -7890,6 +7972,7 @@ function PropuestaFichaContenido({
       !descuentoAplicando &&
       !addOpen &&
       !medidaOpen &&
+      !herramientas &&
       !copiadoOpen &&
       !cargoOpen &&
       !panelEditor,
@@ -7914,7 +7997,7 @@ function PropuestaFichaContenido({
 
   React.useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
-      if (!puedeModificarProductos || medidaOpen || !permiteAtajoDePagina(event))
+      if (!puedeModificarProductos || medidaOpen || herramientas || !permiteAtajoDePagina(event))
         return;
       const key = event.key.toLowerCase();
       // P = agregar producto · C = centro de copiado (si el módulo está activo).
@@ -7933,6 +8016,7 @@ function PropuestaFichaContenido({
     abrirAgregarProducto,
     abrirCentroCopiado,
     addOpen,
+    herramientas,
     medidaOpen,
     cargoOpen,
     panelEditor,
@@ -8890,6 +8974,7 @@ function PropuestaFichaContenido({
             )}
             {tab === "productos" ? (
               <OrdenProductosTable
+                onHerramientas={habilitarComercial ? item => setHerramientas({ itemId: item?.id }) : undefined}
                 catalogo={catalogosEdicion?.productos ?? initialProductos}
                 items={items}
                 sinComprobante={sinComprobante}
@@ -9406,12 +9491,68 @@ function PropuestaFichaContenido({
           onConfirmar={(motivo) => cancelarOrden(motivo)}
         />
 
+        {habilitarComercial && herramientas && !recotizandoIds.size && (
+          <AccionesComerciales
+            key={JSON.stringify([clienteId, canalVenta, sinComprobante, objetivo?.id])}
+            item={objetivo} items={items} clienteId={clienteId || ""} ordenId={orden?.id}
+            fecha={fechaEstimada} sinComprobante={sinComprobante}
+            puedeImportar={puedeVerOrdenes} puedeMedida={permisoTrabajoMedida}
+            puedeCopiado={ccActivo} bloqueoCantidad={bloqueoCantidad}
+            objetivoMargen={rentabilidad.objetivo}
+            rehidratar={rehidratarOrdenItem} cotizar={cotizarComercial}
+            cerrar={() => setHerramientas(null)}
+            agrupar={(ids, grupoComercial) => {
+              setItems(actual => actual.map(i => ids.has(i.id) ? { ...i, grupoComercial } : i));
+              setHerramientas(null);
+            }}
+            agregar={(nuevos, copiado) => {
+              setHerramientas(null);
+              if (copiado.length && !validarCanalVenta()) return;
+              if (nuevos.length) {
+                setItems(actual => [...actual, ...nuevos]);
+                setOpenIds(new Set([nuevos[0].id]));
+                toast.success(nuevos.length === 1 ? "Producto agregado. Podés editarlo en Productos." : `Se agregaron ${nuevos.length} productos.`);
+              }
+              if (copiado.length) {
+                setCopiadoEditItems(copiado);
+                setCopiadoOpen(true);
+              }
+              setTab("productos");
+            }}
+            editarCopia={copia => {
+              setHerramientas(null);
+              setCopiaPendiente(copia.id);
+              abrirEdicion(copia);
+            }}
+            aplicar={nuevo => {
+              if (!objetivo || bloqueoCantidad || objetivo.id !== nuevo.id) return;
+              setItems(actual => actual.map(i => i.id === nuevo.id ? nuevo : i));
+              if (persistedItemIds.has(nuevo.id)) setEditadosIds(prev => new Set(prev).add(nuevo.id));
+              setHerramientas(null);
+              setOpenIds(new Set([nuevo.id]));
+              toast.success("Cantidad y precio actualizados.");
+            }}
+            usar={trabajo => {
+              setHerramientas(null);
+              setMedidaItem(null);
+              setPlantillaMedida(trabajo);
+              setMedidaOpen(true);
+            }}
+          />
+        )}
         <TrabajoMedidaDialog
+          plantilla={plantillaMedida}
           open={medidaOpen && puedeModificarProductos && permisoTrabajoMedida}
-          onOpenChange={setMedidaOpen} item={medidaItem} clienteId={clienteId || null} fechaEntrega={fechaEstimada}
+          onOpenChange={open => {
+            setMedidaOpen(open);
+            if (!open) setCopiaPendiente(null);
+          }} item={medidaItem} clienteId={clienteId || null} fechaEntrega={fechaEstimada}
           onGuardar={(item) => {
             if (!permisoProductosRef.current || !permisoTrabajoMedida) return;
-            setItems(current => medidaItem ? current.map(i => i.id === item.id ? item : i) : [...current, item]);
+            setItems(current => medidaItem && copiaPendiente !== item.id
+              ? current.map(i => i.id === item.id ? item : i)
+              : [...current, item]);
+            setCopiaPendiente(null);
             if (item.fechaEntrega) setFechasFijadas((prev) => new Set(prev).add(item.id));
             if (modoOrden && persistedItemIds.has(item.id)) setEditadosIds(prev => new Set(prev).add(item.id));
             setMedidaOpen(false); setMedidaItem(null); setOpenIds(new Set([item.id]));
@@ -9425,7 +9566,10 @@ function PropuestaFichaContenido({
           onOpenChange={(open) => {
             if (open && !permisoProductosRef.current) return;
             setAddOpen(open);
-            if (!open) setEditingItem(null);
+            if (!open) {
+              setEditingItem(null);
+              setCopiaPendiente(null);
+            }
           }}
           productos={catalogosEdicion?.productos ?? initialProductos}
           clienteId={clienteId || null}
@@ -9445,13 +9589,20 @@ function PropuestaFichaContenido({
           }}
           onSaveItem={(item) => {
             if (!permisoProductosRef.current) return false;
+            if (item.id === copiaPendiente) {
+              setItems(current => [...current, { ...item, grupoComercial: editingItem?.grupoComercial }]);
+              setCopiaPendiente(null);
+              setEditingItem(null);
+              setAddOpen(false);
+              focusOrdenProductoDetalle(item.id);
+              return;
+            }
             // Recalcular dimensiones o precios conserva la decisión de personal.
-            item = { ...item, asignacionesPersonal: items.find(candidate => candidate.id === item.id)?.asignacionesPersonal };
+            const anterior = items.find(candidate => candidate.id === item.id);
+            item = { ...item, grupoComercial: anterior?.grupoComercial, asignacionesPersonal: anterior?.asignacionesPersonal };
             // El sheet recotiza SIN descuento: si la línea tenía uno, se reaplica
             // sobre la nueva config (recotización) para no perderlo.
-            const descuentoPrevio =
-              items.find((candidate) => candidate.id === item.id)
-                ?.descuentoInput ?? null;
+            const descuentoPrevio = anterior?.descuentoInput ?? null;
             if (descuentoPrevio) {
               void recotizarItemConDescuento(item, descuentoPrevio)
                 .then((actualizado) => {

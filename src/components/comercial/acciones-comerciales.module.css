@@ -1,0 +1,156 @@
+.cuerpo {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 24px 22px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.cuerpo > * {
+  flex-shrink: 0;
+}
+.cuerpo p,
+.cuerpo small {
+  display: block;
+  color: var(--muted-text);
+  font-size: 13px;
+}
+.cuerpo strong {
+  font-weight: 600;
+}
+.cuerpo [role="alert"],
+.aviso {
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: var(--surface-secondary, var(--background));
+  border-left: 3px solid var(--warning);
+}
+.cuerpo [role="alert"] {
+  display: block;
+  color: var(--danger);
+  border-color: currentColor;
+}
+.opcion,
+.fila {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  padding: 12px;
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+.opcion,
+.lista:not(:empty) {
+  border-radius: 10px;
+  border: 1px solid var(--border);
+}
+.opcion,
+label.fila,
+.cuerpo input[type="checkbox"] {
+  cursor: pointer;
+}
+.opcion:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+.opcion > span,
+.fila > span:first-of-type {
+  flex: 1;
+  min-width: 0;
+}
+.opcion svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  color: var(--muted-text);
+}
+.opcion svg:first-child {
+  color: var(--accent);
+}
+.lista > .opcion {
+  border: none;
+  border-radius: 0;
+}
+.lista > * + * {
+  border-top: 1px solid var(--border);
+}
+.opcion:hover:not(:disabled),
+label.fila:has(:checked) {
+  background: var(--accent-soft);
+}
+.campo {
+  display: block;
+  margin-top: 5px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.campo:focus-visible,
+.opcion:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.cuerpo input[type="checkbox"] {
+  accent-color: var(--accent);
+  vertical-align: middle;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+.barra,
+.pie {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.pie {
+  justify-content: flex-end;
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+}
+.pie > strong {
+  margin-right: auto;
+}
+.cantidad {
+  flex: 1 1 96px;
+  font-size: 12px;
+}
+.tabla {
+  overflow: auto;
+}
+.tabla table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.tabla td,
+.tabla th {
+  text-align: right;
+  border-bottom: 1px solid var(--border);
+  padding: 10px 6px;
+  font-size: 13px;
+}
+.tabla th:first-child {
+  text-align: left;
+}
+.precio,
+.tabla {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+@media (max-width: 639px) {
+  .cuerpo {
+    padding: 14px;
+  }
+  .fila {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .precio {
+    flex-basis: 100%;
+  }
+}

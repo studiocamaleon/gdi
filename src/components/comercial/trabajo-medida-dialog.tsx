@@ -143,6 +143,7 @@ export function TrabajoMedidaDialog({
   open,
   onOpenChange,
   item,
+  plantilla,
   clienteId,
   fechaEntrega,
   onGuardar,
@@ -150,6 +151,7 @@ export function TrabajoMedidaDialog({
   open: boolean;
   onOpenChange: (v: boolean) => void;
   item: PropuestaItem | null;
+  plantilla?: TrabajoMedidaInput;
   clienteId: string | null;
   fechaEntrega: string;
   onGuardar: (item: PropuestaItem) => void;
@@ -169,10 +171,10 @@ export function TrabajoMedidaDialog({
   const cambio = useTipoCambioDocumento();
   const revision = React.useRef(0);
   const itemId = item?.id;
-  const datosDeApertura = React.useEffectEvent(() => ({ item, fechaEntrega }));
+  const datosDeApertura = React.useEffectEvent(() => ({ item, fechaEntrega, plantilla }));
   React.useLayoutEffect(() => {
     if (!open) return;
-    const { item: original, fechaEntrega: fechaInicial } = datosDeApertura();
+    const { item: original, fechaEntrega: fechaInicial, plantilla: modelo } = datosDeApertura();
     let vigente = true;
     setMaterialPendiente(false);
     setCargando(true);
@@ -186,7 +188,7 @@ export function TrabajoMedidaDialog({
       opcionesTrabajoMedida(),
       original?.cotizacionItemId
         ? obtenerTrabajoMedida(original.cotizacionItemId)
-        : Promise.resolve(original ? trabajoMedidaDe(original) : null),
+        : Promise.resolve(original ? trabajoMedidaDe(original) : modelo ?? null),
     ])
       .then(([o, previo]) => {
         if (!vigente) return;

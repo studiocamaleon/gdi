@@ -121,6 +121,7 @@ type DocRow = TamanoFila & {
   /** Archivo original subido (para persistir en R2 al guardar la orden). */
   file: File | null;
   origenItemIds?: string[];
+  grupoComercial?: string | null;
   fechaEntrega?: string;
   listoEnMostrador?: boolean;
   grupoId: string | null;
@@ -626,6 +627,7 @@ function CentroCopiadoContenido({
                 (f) => f.name === (seg.archivoNombre ?? seg.nombre),
               ) ?? null,
             origenItemIds,
+            grupoComercial: it.grupoComercial,
             fechaEntrega: it.fechaEntrega,
             listoEnMostrador: it.listoEnMostrador,
             grupoId: gid,
@@ -685,6 +687,7 @@ function CentroCopiadoContenido({
           tipoAnillo: meta.tipoAnillo ?? "",
           file: it.archivosPendientes?.[0] ?? null,
           origenItemIds,
+          grupoComercial: it.grupoComercial,
           fechaEntrega: it.fechaEntrega,
           listoEnMostrador: it.listoEnMostrador,
           grupoId: null,
@@ -1256,6 +1259,8 @@ function CentroCopiadoContenido({
         for (const id of transferibles) origenesAsignados.add(id);
         items.push({
           ...pi,
+          grupoComercial: miembros.every(d => d.grupoComercial === miembros[0]?.grupoComercial)
+            ? miembros[0]?.grupoComercial : null,
           // Al reconstruir una carga no se pierde su compromiso de entrega.
           // Si se reúnen documentos en un tomo, rige la última de sus fechas.
           fechaEntrega: miembros.map(d => d.fechaEntrega).filter((f): f is string => Boolean(f)).sort().at(-1),
