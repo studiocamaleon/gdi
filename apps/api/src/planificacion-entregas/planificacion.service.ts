@@ -1,3 +1,4 @@
+import { marcaLoteOT } from '../ordenes-trabajo/lote-orden';
 import { margenEntregaProducto } from '../produccion/margen-entrega-producto';
 import { textoErrorLog } from '../common/log-seguro';
 import { CapacidadesEmpresaService } from '../suscripciones/capacidades-empresa.service';
@@ -99,6 +100,7 @@ export class PlanificacionEntregasService {
       select: {
         id: true,
         parentItemId: true,
+        trazabilidadSnapshotJson: true,
         cantidad: true,
         nombre: true,
         cotizacionItemId: true,
@@ -136,6 +138,8 @@ export class PlanificacionEntregasService {
     });
     if (!item)
       throw new NotFoundException('No se encontró el ítem de la orden.');
+    if (marcaLoteOT(item.trazabilidadSnapshotJson))
+      throw new ConflictException('Este producto comparte una operación de taller. Solo podés dividirlo si deshacés la agrupación antes de emitir.');
     if (item.parentItemId)
       throw new BadRequestException(
         'La distribución se define sobre el producto completo.',

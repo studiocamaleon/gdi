@@ -221,7 +221,38 @@ export class DespachoOrdenDto {
   transporte?: string;
 }
 
+class ParticipanteLoteDto {
+  @IsInt()
+  @Min(0)
+  indice: number;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(200)
+  rutaPasoId: string;
+}
+
+class PedidoLoteProduccionDto {
+  @IsString()
+  @Matches(/^[a-f0-9]{16}$/)
+  huella: string;
+
+  @IsArray()
+  @ArrayMinSize(2)
+  @ArrayMaxSize(200)
+  @ValidateNested({ each: true })
+  @Type(() => ParticipanteLoteDto)
+  participantes: ParticipanteLoteDto[];
+}
+
 export class CrearOrdenTrabajoDto {
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ValidateNested({ each: true })
+  @Type(() => PedidoLoteProduccionDto)
+  lotesProduccion?: PedidoLoteProduccionDto[];
+
   @IsOptional()
   @IsBoolean()
   diferirFechaEntrega?: boolean;
@@ -383,6 +414,13 @@ export class EditarOrdenTrabajoCargoDto extends CrearOrdenTrabajoCargoDto {
 }
 
 export class EditarOrdenTrabajoLoteDto extends EditarOrdenTrabajoDto {
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ValidateNested({ each: true })
+  @Type(() => PedidoLoteProduccionDto)
+  lotesProduccion?: PedidoLoteProduccionDto[];
+
   @ValidateIf((_, valor) => valor !== undefined)
   @IsArray()
   @ValidateNested({ each: true })

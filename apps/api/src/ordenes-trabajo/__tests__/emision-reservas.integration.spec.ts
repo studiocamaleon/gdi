@@ -1,3 +1,6 @@
+import { RentabilidadService } from '../../reportes/rentabilidad.service';
+import { planificarLoteOT } from '../lote-orden';
+import { acomodarRectangulos } from '../../trabajos-medida/acomodo-rectangular';
 import { ArchivosService } from '../../archivos/archivos.service';
 import { EventosSistemaService } from '../../eventos-sistema/eventos-sistema.service';
 import { EmisionWorker } from '../emision.worker';
@@ -293,6 +296,88 @@ describe('Emisión OT → reservas y necesidades de compras', () => {
     await db.productoCategoriaComercial.delete({ where: { id: categoriaId } });
   });
   afterAll(() => db.$disconnect());
+
+  it.each(['directa', 'borrador'])('aprovechamiento entre productos en emisión %s, una reserva y una ejecución', async (via) => {
+    const tenantId = auth.tenantId;
+    auth.permisos = new Set(['finanzas.ver_margenes', 'comercial.ordenes.ver', 'produccion.ejecutar', 'produccion.supervisar']);
+    const planta = await db.planta.create({ data: { tenantId, codigo: 'QA', nombre: 'Planta ficticia' } });
+    const centro = await db.centroCosto.create({ data: { tenantId, plantaId: planta.id, codigo: 'QA', nombre: 'Taller ficticio', tipoCentro: 'PRODUCTIVO' } });
+    const plano = acomodarRectangulos([{ anchoMm: 450, altoMm: 900, cantidad: 1 }], {
+      anchoMm: 1000, altoMm: 1000, allowRotation: false,
+      margins: { leftMm: 10, rightMm: 10, topMm: 10, bottomMm: 10 },
+      spacing: { horizontalMm: 5, verticalMm: 5 },
+    })!;
+    const costos = { materialesTotal: 20, tiempoTotal: 15, total: 35, unitario: 35 };
+    const traza = { pasos: [{
+      activado: true, rutaPasoId: 'imprimir', nombreVisible: 'Imprimir', familiaCodigo: 'trabajo_manual',
+      tiempo: { centroCostoId: centro.id, centroCostoNombre: centro.nombre, tarifaHora: 60, totalMin: 15,
+        setupMin: 0, cleanupMin: 0, runMin: 15, costo: 15, origenTiempo: 'manual_comercial' },
+      materiales: [{ tipoLineaCosto: 'MATERIAL', materialVarianteId: varianteId, materialDisplayName: 'Papel A4',
+        materialNombre: 'Papel A4', unidad: 'hoja', cantidad: 1, costoTotal: 20, precioUnitario: 20,
+        contextoUnidadesSnapshot: { unidadStock: 'HOJA', unidadCompra: 'HOJA' } }],
+      costoTotal: 35, nestingResult: { ...plano, sustrato: { materialVarianteId: varianteId, nombre: 'Papel A4' } },
+    }, { activado: true, rutaPasoId: 'terminar', nombreVisible: 'Terminar', familiaCodigo: 'trabajo_manual',
+      tiempo: { totalMin: 3, centroCostoId: centro.id } }] };
+    const primero = await db.cotizacionItem.update({
+      where: { id: payload.items[0].cotizacionItemId },
+      data: { costoTotal: 35, snapshotJson: { ejecucion: { costos } }, trazabilidadJson: JSON.parse(JSON.stringify(traza)) },
+    });
+    const { id: _id, createdAt: _creado, ...copia } = primero;
+    void _id;
+    void _creado;
+    const otro = await db.cotizacionItem.create({ data: copia as never });
+    payload.items.push({ ...payload.items[0], nombre: 'Otro cartel', cotizacionItemId: otro.id });
+    const fuentes = payload.items.map(i => ({ nombre: i.nombre, cantidad: 1, contexto: {}, costos, trazabilidad: traza }));
+    const plan = planificarLoteOT(fuentes, fuentes.map((_, indice) => ({ indice, rutaPasoId: 'imprimir' })), 2);
+    payload.lotesProduccion = [plan.pedido];
+    if (via === 'borrador') payload.estado = 'borrador';
+    const ot = await ordenes.create(auth, payload);
+    if (via === 'borrador') {
+      expect(await db.reservaMaterialOt.count({ where: { tenantId } })).toBe(0);
+      for (const lotesProduccion of [[], [plan.pedido]]) {
+        const borrador = await db.ordenTrabajo.findUniqueOrThrow({ where: {id: ot.id}, include: {items: true} });
+        await ordenes.editarLote(auth, ot.id, {
+          expectedVersion: borrador.updatedAt.toISOString(), lotesProduccion,
+          items: payload.items.map(i => ({ ...i, conservar: true,
+            id: borrador.items.find(p => p.cotizacionItemId === i.cotizacionItemId)!.id })),
+        });
+        const lineas = await db.ordenTrabajoItem.findMany({ where: { ordenId: ot.id } });
+        expect(lineas.filter(i => i.trazabilidadSnapshotJson)).toHaveLength(lotesProduccion.length ? 2 : 0);
+      }
+      await ordenes.cambiarEstado(auth, ot.id, { estado: 'pendiente' });
+    }
+    const guardada = await db.ordenTrabajo.findUniqueOrThrow({
+      where: { id: ot.id }, include: { pasos: true, items: true },
+    });
+    expect(Number(guardada.total)).toBe(200);
+    const operaciones = guardada.pasos.filter(p => p.nestingLoteRol === 'OPERATIVO');
+    const participantes = guardada.pasos.filter(p => p.nestingLoteRol === 'PARTICIPANTE');
+    expect(operaciones).toHaveLength(1);
+    expect(participantes).toHaveLength(1);
+    expect(Number(operaciones[0].duracionEstimadaMin)).toBe(30);
+    expect(Number(participantes[0].duracionEstimadaMin)).toBe(0);
+    const filas = await db.reservaMaterialOt.findMany({ where: { tenantId } });
+    expect(filas.map(f => Number(f.cantidad))).toEqual([1]);
+    expect(guardada.items.map(i => (i.trazabilidadSnapshotJson as { costos: { total: number } }).costos.total)).toEqual([25, 25]);
+    const hoy = new Date();
+    const inicio = new Date(Date.UTC(hoy.getUTCFullYear(), hoy.getUTCMonth(), hoy.getUTCDate()));
+    const informe = await new RentabilidadService(db).periodo(tenantId, { desde: inicio, hasta: inicio, zona: 'UTC' });
+    expect(informe).toMatchObject({ ventas: 200, costoTotal: 50, costosVariables: 20, margenBruto: 150 });
+    const ejecutar = (paso: typeof operaciones[number]) => db.$transaction(tx =>
+      ordenes['aplicarAccionPaso'](tx, auth, ot.id, paso.itemId, paso.id, { accion: 'iniciar' }));
+    await expect(ejecutar(participantes[0])).rejects.toThrow(/compartid|lote|participante/);
+    await ejecutar(operaciones[0]);
+    const estados = await db.ordenTrabajoItemPaso.findMany({ where: { ordenId: ot.id } });
+    expect(estados.filter(p => p.estado === 'en_curso')).toHaveLength(2);
+    expect(estados.filter(p => p.rutaPasoId === 'terminar' && p.estado === 'pendiente')).toHaveLength(2);
+    const principal = operaciones[0];
+    await db.$transaction(tx => ordenes['aplicarAccionPaso'](tx, auth, ot.id, principal.itemId, principal.id,
+      { accion: 'completar', tiempoDeclaradoMin: 28 }));
+    const hechos = await db.ordenTrabajoItemPaso.findMany({ where: { ordenId: ot.id, estado: 'hecho' } });
+    expect(hechos).toHaveLength(2);
+    expect(hechos.reduce((s, p) => s + Number(p.tiempoRealMin), 0)).toBe(28);
+    expect(await db.reservaMaterialOt.count({ where: { tenantId } })).toBe(1);
+  });
 
   async function prepararCopiadoListo() {
     const snapshot = await db.cotizacionItem.findUniqueOrThrow({

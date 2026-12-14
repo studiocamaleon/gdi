@@ -190,6 +190,8 @@ export class EtaService {
                 id: true,
                 indice: true,
                 nodoClave: true,
+                nestingLoteId: true,
+                nestingLoteRol: true,
                 esTerminal: true,
                 nombre: true,
                 familiaCodigo: true,
@@ -227,6 +229,21 @@ export class EtaService {
     });
     // false conserva el camino liviano del reparto; 'lectura' recupera las
     // fases históricas sin escribir; true exige una transacción ya autorizada.
+    // Los participantes de una operación entre productos sólo esperan su
+    // finalización. No ocupar otra máquina ni recurrir a la mediana histórica.
+    for (const orden of ordenes) {
+      const pasos = orden.items.flatMap(i => i.pasos);
+      const operativos = new Map(pasos.filter(p => p.nestingLoteRol === 'OPERATIVO' &&
+        p.nestingLoteId?.startsWith('ot-')).map(p => [p.nestingLoteId, p.id]));
+      for (const paso of pasos) {
+        const id = operativos.get(paso.nestingLoteId);
+        if (!id || paso.nestingLoteRol !== 'PARTICIPANTE') continue;
+        paso.tipoEjecucion = 'material';
+        paso.dependenciasEntrantes = [{ predecesorPasoId: id }];
+        paso.maquinaId = null;
+        paso.demandaHumanaJson = null;
+      }
+    }
     const recuperadas =
       recuperarHistoricos === false
         ? new Map<string, DemandaHumana>()

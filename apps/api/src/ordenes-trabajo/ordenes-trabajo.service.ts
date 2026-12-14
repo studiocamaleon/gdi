@@ -1,3 +1,5 @@
+import { marcaLoteOT, type MarcaLoteOT } from './lote-orden';
+import { prepararLotesOrden, congelarLote, detalleLote, comprobarLotesTx } from './lote-orden.persistencia';
 import { encolarEmision } from './trabajos-emision';
 import { leerDespacho } from './despacho';
 import { autorizarSnapshotsMedida, exigirTrabajoMedida, esSnapshotTrabajoMedida } from '../trabajos-medida/trabajo-medida.permiso';
@@ -1822,6 +1824,7 @@ export class OrdenesTrabajoService {
         select: {
           id: true,
           cotizacionId: true,
+          ...(payload.lotesProduccion?.length ? { productoId: true, trazabilidadJson: true, updatedAt: true } : {}),
           origen: true,
           cantidad: true,
           snapshotJson: true,
@@ -1933,6 +1936,13 @@ export class OrdenesTrabajoService {
       );
     }
 
+    if (conversion && payload.lotesProduccion?.length)
+      throw new BadRequestException('La conversión debe respetar el presupuesto original.');
+    const lineasLote = prepararLotesOrden(
+      items, encontrados, payload.lotesProduccion, regional.moneda.decimales,
+      !!auth.permisos?.has('finanzas.ver_margenes') &&
+        (auth.permisos.has('comercial.ordenes.ver') || auth.permisos.has('produccion.tablero.ver')),
+    );
     let subtotal = items.reduce((s, i) => s + i.subtotal, 0);
     const impuestosItems = items.reduce((s, i) => s + i.impuestos, 0);
     const tratamientoFiscal = payload.tratamientoFiscal ?? 'FISCAL';
@@ -2002,7 +2012,7 @@ export class OrdenesTrabajoService {
           })
         : null;
     const margenBase = margenFidelizacion(
-      encontrados,
+      encontrados.map(ci => ({ ...ci, costoTotal: lineasLote.get(ci.id)?.costos.total ?? ci.costoTotal })),
       cargos.reduce((s, cargo) => s + Number(cargo.montoNeto ?? 0), 0),
     );
     const fidelizacion = await this.fidelizacion.simular(
@@ -2113,6 +2123,12 @@ export class OrdenesTrabajoService {
     let creada: ReturnType<typeof recibo>;
     try {
       creada = await this.prisma.$transaction(async (tx) => {
+        const condiciones = await this.condicionesEmision(auth.tenantId, tx);
+        await comprobarLotesTx(tx, auth.tenantId, new Map(
+          encontrados.filter(ci => lineasLote.has(ci.id)).map(ci => [ci.id, ci.updatedAt]),
+        ));
+        if (lineasLote.size && !condiciones.produccionControlada)
+          throw new ConflictException('Para agrupar productos necesitás el tablero de producción.');
         if (emitida && !conversion) await this.exigirCopiadoEmitibleTx(tx, auth, {
           canalVenta: payload.canalVenta, clienteId: payload.clienteId, tratamientoFiscal,
           items,
@@ -2181,7 +2197,7 @@ export class OrdenesTrabajoService {
             proyectoCampanaId,
             estado: estadoInicial,
             fechaEmision: emitida ? ahora : null,
-            ...(await this.condicionesEmision(auth.tenantId, tx)),
+            ...condiciones,
             publicToken: tokenSeguimiento,
             fechaEntrega: !recalcularEntrega && payload.fechaEntrega
               ? new Date(payload.fechaEntrega)
@@ -2212,6 +2228,7 @@ export class OrdenesTrabajoService {
                 recetaHuella: (item as ItemAutorizado).recetaHuella ?? null,
                 recetaSnapshotJson:
                   (item as ItemAutorizado).recetaSnapshotJson ?? undefined,
+                trazabilidadSnapshotJson: congelarLote(lineasLote.get(item.cotizacionItemId)),
                 personalPrevistoJson: personalPorCotizacion.get(item.cotizacionItemId),
                 codigo: item.codigo,
                 nombre: item.nombre,
@@ -2582,6 +2599,16 @@ export class OrdenesTrabajoService {
 
     const estado = orden.estado as OrdenTrabajoEstado;
     if (payload.items) exigirMarcaAntesDeEmision(estado, payload.items, orden.items);
+    const agrupados = new Set(orden.items.filter(i => marcaLoteOT(i.trazabilidadSnapshotJson)).map(i => i.id));
+    const reagrupar = payload.lotesProduccion != null;
+    if (reagrupar && (estado !== 'borrador' || !payload.items))
+      throw new ConflictException('Revisá la agrupación con todos los productos antes de emitir.');
+    if (reagrupar && agrupados.size && !auth.permisos?.has('finanzas.ver_margenes'))
+      throw new ForbiddenException('Necesitás acceso a márgenes para modificar la agrupación.');
+    if (!reagrupar && payload.items && [...agrupados].some(id => !payload.items!.some(i => i.id === id && i.conservar)))
+      throw new ConflictException('Deshacé la agrupación antes de cambiar sus productos.');
+    let lineasLote: ReturnType<typeof prepararLotesOrden> | undefined;
+    const versionesLote = new Map<string, Date>();
     if (payload.cargos !== undefined && estado === 'cancelada')
       throw new ConflictException('No se pueden modificar cargos de una orden cancelada.');
 
@@ -2711,6 +2738,7 @@ export class OrdenesTrabajoService {
         select: {
           id: true,
           cotizacionId: true,
+          ...(reagrupar ? { productoId: true, trazabilidadJson: true, updatedAt: true } : {}),
           cantidad: true,
           snapshotJson: true,
           jobContextJson: true,
@@ -2790,6 +2818,18 @@ export class OrdenesTrabajoService {
         archivosOrigenItemIds: item.archivosOrigenItemIds,
       }));
       this.validarMontosItems(itemsAutorizados);
+      if (reagrupar) {
+        lineasLote = prepararLotesOrden(itemsAutorizados, snapshots, payload.lotesProduccion, regional.moneda.decimales,
+          !!auth.permisos?.has('finanzas.ver_margenes') &&
+        (auth.permisos.has('comercial.ordenes.ver') || auth.permisos.has('produccion.tablero.ver')));
+        for (const ci of snapshots) {
+          if (lineasLote.has(ci.id)) versionesLote.set(ci.id, ci.updatedAt);
+        }
+        for (const i of itemsAutorizados) {
+          if (lineasLote.has(i.cotizacionItemId) && i.id && orden.items.some(o => o.id === i.id && o.contieneLotesEntrega))
+            throw new ConflictException('Quitá la distribución de entregas antes de agrupar.');
+        }
+      }
 
       const redenciones = await this.prisma.cuponRedencion.findMany({
         where: { tenantId: auth.tenantId, ordenId: orden.id },
@@ -2822,6 +2862,9 @@ export class OrdenesTrabajoService {
         ...(payload.cargos !== undefined ? ['ordenes', 'cotizacion'] as const : []),
       ]);
       await this.exigirCuponesEnEscritura(tx, auth, itemsAutorizados ?? []);
+      await comprobarLotesTx(tx, auth.tenantId, versionesLote);
+      if (lineasLote?.size && !(await this.condicionesEmision(auth.tenantId, tx)).produccionControlada)
+        throw new ConflictException('Para agrupar necesitás el tablero de producción.');
       const reclamo = await tx.ordenTrabajo.updateMany({
         where: {
           id: orden.id,
@@ -2948,8 +2991,10 @@ export class OrdenesTrabajoService {
           origenIds: string[];
         }> = [];
         for (const [ordenIndice, item] of itemsAutorizados.entries()) {
+          const traza = lineasLote && congelarLote(lineasLote.get(item.cotizacionItemId));
+          const trazabilidadSnapshotJson = traza ?? (lineasLote && item.id && agrupados.has(item.id) ? Prisma.DbNull : undefined);
           if (item.id && item.conservar) {
-            await tx.ordenTrabajoItem.update({ where: { id: item.id }, data: { ordenIndice } });
+            await tx.ordenTrabajoItem.update({ where: { id: item.id }, data: { ordenIndice, trazabilidadSnapshotJson } });
             continue;
           }
           let destinoId: string;
@@ -2984,7 +3029,7 @@ export class OrdenesTrabajoService {
               await retirarComponentesPendientesTx(tx, auth.tenantId, orden.id, item.id);
             const actualizado = await tx.ordenTrabajoItem.update({
               where: { id: item.id },
-              data: { ...this.buildItemData(item), personalPrevistoJson: await this.prepararPersonalPrevisto(tx, auth, item, previo, estado === 'borrador'), ordenIndice },
+              data: { ...this.buildItemData(item), trazabilidadSnapshotJson, personalPrevistoJson: await this.prepararPersonalPrevisto(tx, auth, item, previo, estado === 'borrador'), ordenIndice },
             });
             materializables.push({
               id: actualizado.id,
@@ -2998,6 +3043,7 @@ export class OrdenesTrabajoService {
                 tenantId: auth.tenantId,
                 ordenId: orden.id,
                 ...this.buildItemData(item),
+                trazabilidadSnapshotJson,
                 personalPrevistoJson: await this.prepararPersonalPrevisto(tx, auth, item),
                 ordenIndice,
               },
@@ -3082,6 +3128,7 @@ export class OrdenesTrabajoService {
           datosJson: {
             campos,
             ...(cargosActualizados !== undefined ? { cargosAntes: orden.cargosDirectosJson, cargosDespues: cargosActualizados as unknown as Prisma.InputJsonValue } : {}),
+            ...(reagrupar ? { agrupacionesProduccion: payload.lotesProduccion?.length } : {}),
             itemsAntes: orden.items.length,
             itemsDespues: itemsAutorizados?.length ?? orden.items.length,
           },
@@ -4530,6 +4577,8 @@ export class OrdenesTrabajoService {
     if (!existente) {
       throw new NotFoundException('No se encontró el producto en la orden.');
     }
+    if (marcaLoteOT(existente.trazabilidadSnapshotJson))
+      throw new ConflictException('Deshacé la agrupación antes de cambiar este producto.');
     exigirMarcaAntesDeEmision(orden.estado, [{ ...payload, id: itemId }], [existente]);
     const [snapshot, regional] = await Promise.all([
       this.validarSnapshotDisponible(
@@ -4719,6 +4768,8 @@ export class OrdenesTrabajoService {
     if (!existente) {
       throw new NotFoundException('No se encontró el producto en la orden.');
     }
+    if (marcaLoteOT(existente.trazabilidadSnapshotJson))
+      throw new ConflictException('Deshacé la agrupación antes de cambiar este producto.');
     exigirMarcaAntesDeEmision(orden.estado, [], [existente]);
     if (orden._count.items <= 1) {
       throw new BadRequestException(
@@ -4887,6 +4938,12 @@ export class OrdenesTrabajoService {
           auth.tenantId,
           orden.id,
         );
+      const condiciones = desde === 'borrador' && hacia !== 'cancelada'
+        ? await this.condicionesEmision(auth.tenantId, tx) : undefined;
+      if (condiciones && !condiciones.produccionControlada && await tx.ordenTrabajoItem.count({
+        where: { tenantId: auth.tenantId, ordenId: orden.id,
+          trazabilidadSnapshotJson: { path: ['loteOrden'], not: Prisma.AnyNull } },
+      })) throw new ConflictException('Para emitir productos agrupados necesitás el tablero de producción.');
       const actualizado = await tx.ordenTrabajo.updateMany({
         where: {
           id: orden.id,
@@ -4895,9 +4952,7 @@ export class OrdenesTrabajoService {
           updatedAt: orden.updatedAt,
         },
         data: {
-          ...(desde === 'borrador' && hacia !== 'cancelada'
-            ? await this.condicionesEmision(auth.tenantId, tx)
-            : {}),
+          ...condiciones,
           estado: hacia,
           progresoPct,
           // Cualquier salida de borrador marca la emisión si faltaba.
@@ -6228,6 +6283,7 @@ export class OrdenesTrabajoService {
           conSnapshot.map((item) => [item.id, trazabilidadPorId.get(item.id)]),
         ),
       );
+      await this.materializarLotesOrden(tx, tenantId, conSnapshot, trazabilidadPorId);
       if (data.some(f => f.asignacionManualJson)) {
         const entrada = await this.eta.contextoSimulacion(tenantId, tx, false, 'asignacion_automatica');
         const plan = simularPersonal(entrada);
@@ -6817,138 +6873,193 @@ export class OrdenesTrabajoService {
       );
 
       for (const lote of lotes) {
-        const participantes = lote.participantes.map((participante) => ({
-          snapshot: participante,
-          paso: pasosPorParticipante.get(
-            `${participante.componenteCodigo}:${participante.rutaPasoId}`,
-          ),
-        }));
-        if (participantes.some((participante) => !participante.paso)) {
-          throw new ConflictException(
-            `No se pudo materializar el lote de nesting compartido ${lote.id}: falta un paso participante en la OT.`,
-          );
-        }
-        const resueltos = participantes as Array<{
-          snapshot: LoteNestingCompuestoSnapshot['participantes'][number];
-          paso: {
-            id: string;
-            rutaPasoId: string | null;
-            nombre: string;
-            demandaHumanaJson: Prisma.JsonValue;
-            duracionEstimadaMin: Prisma.Decimal | null;
-          };
-        }>;
-        const operativo =
-          resueltos.find(
-            (participante) => participante.snapshot.esPasoOperativo,
-          ) ?? resueltos[0];
-        const aliases = resueltos.filter(
-          (participante) => participante.paso.id !== operativo.paso.id,
-        );
-        const idsParticipantes = resueltos.map(
-          (participante) => participante.paso.id,
-        );
-
-        const [dependencias, gates] = await Promise.all([
-          tx.ordenTrabajoPasoDependencia.findMany({
-            where: {
-              tenantId,
-              ordenId: padre.ordenId,
-            },
-            select: {
-              predecesorPasoId: true,
-              sucesorPasoId: true,
-              tipo: true,
-              obligatoria: true,
-            },
-          }),
-          tx.ordenTrabajoPasoGate.findMany({
-            where: { tenantId, pasoId: { in: idsParticipantes } },
-            select: { tipo: true },
-          }),
-        ]);
-        const controlPrecedencias = new ControlConsolidacionProduccion(
-          dependencias.map((d) => ({
-            desdeClave: d.predecesorPasoId,
-            haciaClave: d.sucesorPasoId,
-          })),
-        );
-        if (controlPrecedencias.motivoIncompatible(idsParticipantes)) {
-          throw new ConflictException(
-            `No se pudo materializar el lote ${lote.id}: sus precedencias forman un ciclo. Volvé a cotizar para conservar operaciones ejecutables.`,
-          );
-        }
-        const idsSet = new Set(idsParticipantes);
-        const dependenciasOperativas = dependencias.flatMap((dependencia) => {
-          if (
-            idsSet.has(dependencia.sucesorPasoId) &&
-            !idsSet.has(dependencia.predecesorPasoId)
-          ) {
-            return [{ ...dependencia, sucesorPasoId: operativo.paso.id }];
-          }
-          if (
-            idsSet.has(dependencia.predecesorPasoId) &&
-            !idsSet.has(dependencia.sucesorPasoId)
-          ) {
-            return [{ ...dependencia, predecesorPasoId: operativo.paso.id }];
-          }
-          return [];
-        });
-        if (dependenciasOperativas.length > 0) {
-          await tx.ordenTrabajoPasoDependencia.createMany({
-            data: dependenciasOperativas.map((dependencia) => ({
-              tenantId,
-              ordenId: padre.ordenId,
-              ...dependencia,
-            })),
-            skipDuplicates: true,
-          });
-        }
-        if (gates.length > 0) {
-          await tx.ordenTrabajoPasoGate.createMany({
-            data: [...new Set(gates.map((gate) => gate.tipo))].map((tipo) => ({
-              tenantId,
-              ordenId: padre.ordenId,
-              pasoId: operativo.paso.id,
-              tipo,
-            })),
-            skipDuplicates: true,
-          });
-        }
-
-        await tx.ordenTrabajoItemPaso.update({
-          where: { id: operativo.paso.id },
-          data: {
-            nestingLoteId: lote.id,
-            nestingLoteRol: 'OPERATIVO',
-            nestingLoteSnapshotJson: lote as unknown as Prisma.InputJsonValue,
-            nombre: operativo.paso.nombre.startsWith('Nesting compartido · ')
-              ? operativo.paso.nombre
-              : `Nesting compartido · ${operativo.paso.nombre}`,
-            duracionEstimadaMin: lote.duracionEstimadaMin,
-            demandaHumanaJson: combinarDemandas(
-              resueltos.map((r) =>
-                leerDemandaHumana(
-                  r.paso.demandaHumanaJson,
-                  Number(r.paso.duracionEstimadaMin ?? 0),
-                ),
-              ),
-              lote.duracionEstimadaMin,
-            ) as Prisma.InputJsonValue,
-          },
-        });
-        if (aliases.length > 0) {
-          await tx.ordenTrabajoItemPaso.updateMany({
-            where: { id: { in: aliases.map((alias) => alias.paso.id) } },
-            data: {
-              nestingLoteId: lote.id,
-              nestingLoteRol: 'PARTICIPANTE',
-              nestingLoteSnapshotJson: Prisma.JsonNull,
-              duracionEstimadaMin: 0,
-            },
-          });
-        }
+        await this.consolidarPasosLote(tx, tenantId, padre.ordenId, lote, pasosPorParticipante);
       }
+    }
+  }
+
+  private async materializarLotesOrden(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    items: { id: string; ordenId: string }[],
+    trazas: Map<string, unknown>,
+  ) {
+    const grupos = new Map<string, { ordenId: string; miembros: Map<string, MarcaLoteOT> }>();
+    for (const item of items) {
+      const marca = marcaLoteOT(trazas.get(item.id));
+      if (!marca) continue;
+      const key = item.ordenId + ':' + marca.id;
+      const grupo = grupos.get(key) ?? { ordenId: item.ordenId, miembros: new Map<string, MarcaLoteOT>() };
+      grupo.miembros.set(item.id, marca);
+      grupos.set(key, grupo);
+    }
+    for (const { ordenId, miembros } of grupos.values()) {
+      const operativos = [...miembros.values()].filter(m => m.operativo);
+      const lote = operativos[0]?.lote;
+      if (operativos.length !== 1 || !lote || lote.id !== operativos[0].id ||
+          miembros.size !== lote.participantes.length)
+        throw new ConflictException('El lote de la orden está incompleto. Revisá los productos agrupados.');
+      const pasos = await tx.ordenTrabajoItemPaso.findMany({
+        where: { tenantId, ordenId, itemId: { in: [...miembros.keys()] } },
+        select: { itemId: true, id: true, rutaPasoId: true, nombre: true,
+          demandaHumanaJson: true, duracionEstimadaMin: true, nestingLoteId: true },
+      });
+      const resueltos = new Map<string, (typeof pasos)[number]>();
+      for (const paso of pasos) {
+        const marca = miembros.get(paso.itemId);
+        if (!marca || marca.rutaPasoId !== paso.rutaPasoId) continue;
+        const clave = 'P' + (marca.indice + 1) + ':' + marca.rutaPasoId;
+        if (resueltos.has(clave) || (paso.nestingLoteId && paso.nestingLoteId !== lote.id))
+          throw new ConflictException('Un paso figura en más de un lote de producción.');
+        resueltos.set(clave, paso);
+      }
+      if (resueltos.size !== miembros.size)
+        throw new ConflictException('Falta un paso de taller de los productos agrupados.');
+      if ([...resueltos.values()].every(p => p.nestingLoteId === lote.id)) continue;
+      await this.consolidarPasosLote(tx, tenantId, ordenId, lote, resueltos);
+    }
+  }
+
+  private async consolidarPasosLote(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    ordenId: string,
+    lote: LoteNestingCompuestoSnapshot,
+    pasosPorParticipante: Map<string, {
+      id: string; rutaPasoId: string | null; nombre: string;
+      demandaHumanaJson: Prisma.JsonValue; duracionEstimadaMin: Prisma.Decimal | null;
+    }>,
+  ) {
+    const participantes = lote.participantes.map((participante) => ({
+      snapshot: participante,
+      paso: pasosPorParticipante.get(
+        `${participante.componenteCodigo}:${participante.rutaPasoId}`,
+      ),
+    }));
+    if (participantes.some((participante) => !participante.paso)) {
+      throw new ConflictException(
+        `No se pudo materializar el lote de nesting compartido ${lote.id}: falta un paso participante en la OT.`,
+      );
+    }
+    const resueltos = participantes as Array<{
+      snapshot: LoteNestingCompuestoSnapshot['participantes'][number];
+      paso: {
+        id: string;
+        rutaPasoId: string | null;
+        nombre: string;
+        demandaHumanaJson: Prisma.JsonValue;
+        duracionEstimadaMin: Prisma.Decimal | null;
+      };
+    }>;
+    const operativo =
+      resueltos.find(
+        (participante) => participante.snapshot.esPasoOperativo,
+      ) ?? resueltos[0];
+    const aliases = resueltos.filter(
+      (participante) => participante.paso.id !== operativo.paso.id,
+    );
+    const idsParticipantes = resueltos.map(
+      (participante) => participante.paso.id,
+    );
+
+    const [dependencias, gates] = await Promise.all([
+      tx.ordenTrabajoPasoDependencia.findMany({
+        where: {
+          tenantId,
+          ordenId,
+        },
+        select: {
+          predecesorPasoId: true,
+          sucesorPasoId: true,
+          tipo: true,
+          obligatoria: true,
+        },
+      }),
+      tx.ordenTrabajoPasoGate.findMany({
+        where: { tenantId, pasoId: { in: idsParticipantes } },
+        select: { tipo: true },
+      }),
+    ]);
+    const controlPrecedencias = new ControlConsolidacionProduccion(
+      dependencias.map((d) => ({
+        desdeClave: d.predecesorPasoId,
+        haciaClave: d.sucesorPasoId,
+      })),
+    );
+    if (controlPrecedencias.motivoIncompatible(idsParticipantes)) {
+      throw new ConflictException(
+        `No se pudo materializar el lote ${lote.id}: sus precedencias forman un ciclo. Volvé a cotizar para conservar operaciones ejecutables.`,
+      );
+    }
+    const idsSet = new Set(idsParticipantes);
+    const dependenciasOperativas = dependencias.flatMap((dependencia) => {
+      if (
+        idsSet.has(dependencia.sucesorPasoId) &&
+        !idsSet.has(dependencia.predecesorPasoId)
+      ) {
+        return [{ ...dependencia, sucesorPasoId: operativo.paso.id }];
+      }
+      if (
+        idsSet.has(dependencia.predecesorPasoId) &&
+        !idsSet.has(dependencia.sucesorPasoId)
+      ) {
+        return [{ ...dependencia, predecesorPasoId: operativo.paso.id }];
+      }
+      return [];
+    });
+    if (dependenciasOperativas.length > 0) {
+      await tx.ordenTrabajoPasoDependencia.createMany({
+        data: dependenciasOperativas.map((dependencia) => ({
+          tenantId,
+          ordenId,
+          ...dependencia,
+        })),
+        skipDuplicates: true,
+      });
+    }
+    if (gates.length > 0) {
+      await tx.ordenTrabajoPasoGate.createMany({
+        data: [...new Set(gates.map((gate) => gate.tipo))].map((tipo) => ({
+          tenantId,
+          ordenId,
+          pasoId: operativo.paso.id,
+          tipo,
+        })),
+        skipDuplicates: true,
+      });
+    }
+
+    await tx.ordenTrabajoItemPaso.update({
+      where: { id: operativo.paso.id },
+      data: {
+        nestingLoteId: lote.id,
+        nestingLoteRol: 'OPERATIVO',
+        nestingLoteSnapshotJson: lote as unknown as Prisma.InputJsonValue,
+        nombre: operativo.paso.nombre.startsWith('Nesting compartido · ')
+          ? operativo.paso.nombre
+          : `Nesting compartido · ${operativo.paso.nombre}`,
+        duracionEstimadaMin: lote.duracionEstimadaMin,
+        demandaHumanaJson: combinarDemandas(
+          resueltos.map((r) =>
+            leerDemandaHumana(
+              r.paso.demandaHumanaJson,
+              Number(r.paso.duracionEstimadaMin ?? 0),
+            ),
+          ),
+          lote.duracionEstimadaMin,
+        ) as Prisma.InputJsonValue,
+      },
+    });
+    if (aliases.length > 0) {
+      await tx.ordenTrabajoItemPaso.updateMany({
+        where: { id: { in: aliases.map((alias) => alias.paso.id) } },
+        data: {
+          nestingLoteId: lote.id,
+          nestingLoteRol: 'PARTICIPANTE',
+          nestingLoteSnapshotJson: Prisma.JsonNull,
+          duracionEstimadaMin: 0,
+        },
+      });
     }
   }
 
@@ -9511,6 +9622,8 @@ export class OrdenesTrabajoService {
                     cotItem.costoTotal != null
                       ? Number(cotItem.costoTotal)
                       : null,
+                  ...detalleLote((item as { trazabilidadSnapshotJson?: unknown }).trazabilidadSnapshotJson,
+                    cotItem.snapshotJson, cotItem.trazabilidadJson, orden.estado === 'borrador'),
                   precioUnitario:
                     cotItem.precioUnitario != null
                       ? Number(cotItem.precioUnitario)
