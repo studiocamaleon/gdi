@@ -1250,17 +1250,9 @@ type EntradaPrevision = {
   tiempoEntrePasosMin?: number;
 };
 
-export function proyectarDemoraNuevos({
-  nuevos,
-  enCola,
-  estaciones,
-  medianas,
-  ahora = new Date(),
-  noLaborables = new Set<string>(),
-  zona = ZONA_DEFAULT,
-  tiempoEntrePasosMin = 0,
-}: EntradaPrevision, conHorarios = true) {
-  const hipoteticos: TableroItemData[] = nuevos
+/** La demora comercial y las simulaciones deben usar las mismas rutas y recursos. */
+export function itemsDePrevision(nuevos: ItemHipotetico[]): TableroItemData[] {
+  return nuevos
     .filter((nuevo) => nuevo.pasos.length > 0)
     .map((nuevo) => ({
       id: nuevo.id,
@@ -1325,6 +1317,19 @@ export function proyectarDemoraNuevos({
         estadoCompra: null,
       })),
     }));
+}
+
+export function proyectarDemoraNuevos({
+  nuevos,
+  enCola,
+  estaciones,
+  medianas,
+  ahora = new Date(),
+  noLaborables = new Set<string>(),
+  zona = ZONA_DEFAULT,
+  tiempoEntrePasosMin = 0,
+}: EntradaPrevision, conHorarios = true) {
+  const hipoteticos = itemsDePrevision(nuevos);
 
   // Mientras se consulta el material puede no haber ninguna receta estimable.
   // En ese caso sólo devolvemos sus motivos; simular el taller entero no aporta ETA.
