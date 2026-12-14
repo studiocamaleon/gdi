@@ -1,5 +1,6 @@
 import type { PrevisionMateriales } from "@/lib/prevision-materiales";
 import type { PropuestaItem } from "@/lib/propuestas";
+import { itemSinCostear } from "@/lib/costos-orden";
 import { trabajoMedidaDe } from "@/lib/trabajos-medida-api";
 import type { OrdenTab } from "./orden-ficha-presentacion";
 
@@ -60,6 +61,11 @@ type ContextoRevision = {
     hoy: string;
     admiteDiferida: boolean;
     calculando: boolean;
+    productos?: {
+      id: string;
+      fecha?: string;
+      plazo?: "ok" | "tarde" | "sin-margen";
+    }[];
   };
 };
 
@@ -99,14 +105,38 @@ export function revisarOrden(c: ContextoRevision) {
       tab: c.mostrarPagos ? "pagos" : "datos",
     });
   if (c.items.length && entrega) {
+    const productos = entrega.productos ?? [];
+    const vencido = productos.find((p) => p.fecha && p.fecha < entrega.hoy);
+    const pendiente = productos.find((p) => !p.fecha);
+    const obligatorio = productos.find((p) => {
+      if (p.fecha) return false;
+      const item = c.items.find((i) => i.id === p.id);
+      return item && (item.listoEnMostrador || trabajoMedidaDe(item));
+    });
+    const ajustado =
+      productos.find((p) => p.plazo === "tarde") ??
+      productos.find((p) => p.plazo === "sin-margen");
+    const fechaDe = (producto?: (typeof productos)[number]) => ({
+      tab: producto ? ("productos" as const) : ("datos" as const),
+      campo: "fecha" as const,
+      productoId: producto?.id,
+    });
     if (entrega.fecha && entrega.fecha < entrega.hoy) {
       avisos.push({
         nivel: "error",
         texto: "La fecha de entrega ya pasó",
-        tab: "datos",
-        campo: "fecha",
+        ...fechaDe(vencido),
       });
-    } else if (!entrega.fecha) {
+    } else if (!entrega.fecha && entrega.admiteDiferida && obligatorio) {
+      const item = c.items.find((i) => i.id === obligatorio.id);
+      avisos.push({
+        nivel: "error",
+        texto: item?.listoEnMostrador
+          ? "Confirmá la entrega del producto listo en mostrador"
+          : "Indicá la fecha acordada del trabajo a medida",
+        ...fechaDe(obligatorio),
+      });
+    } else if (!entrega.fecha && !vencido) {
       avisos.push({
         nivel: entrega.calculando
           ? "info"
@@ -118,8 +148,25 @@ export function revisarOrden(c: ContextoRevision) {
           : entrega.admiteDiferida
             ? "Se emitirá con entrega por confirmar"
             : "Definí la fecha de entrega",
-        tab: "datos",
-        campo: "fecha",
+        ...fechaDe(pendiente),
+      });
+    }
+    // La última entrega define la OT y puede ocultar una fecha anterior
+    // vencida o demasiado ajustada para otro producto.
+    if (vencido && (!entrega.fecha || entrega.fecha >= entrega.hoy)) {
+      avisos.push({
+        nivel: entrega.fecha ? "advertencia" : "error",
+        texto: "Hay un producto con entrega vencida",
+        ...fechaDe(vencido),
+      });
+    } else if (!vencido && ajustado && !entrega.calculando) {
+      avisos.push({
+        nivel: "advertencia",
+        texto:
+          ajustado.plazo === "tarde"
+            ? "La producción terminaría después de la entrega elegida"
+            : "La entrega deja menos margen que el sugerido por el taller",
+        ...fechaDe(ajustado),
       });
     }
   }
@@ -150,8 +197,7 @@ export function revisarOrden(c: ContextoRevision) {
           avisos.push({
             nivel: "advertencia",
             texto: "La reposición puede demorar la entrega",
-            tab: "datos",
-            campo: "fecha",
+            tab: "materiales",
           });
         }
       }
@@ -187,6 +233,12 @@ export function revisarOrden(c: ContextoRevision) {
       avisos.push({
         nivel: "advertencia",
         texto: "Falta el detalle de costos",
+        tab: "costos",
+      });
+    } else if (c.items.some(itemSinCostear)) {
+      avisos.push({
+        nivel: "advertencia",
+        texto: "Margen parcial por productos sin cotizar",
         tab: "costos",
       });
     } else if (trabajos.parciales.length) {

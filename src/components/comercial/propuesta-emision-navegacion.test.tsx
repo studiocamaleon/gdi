@@ -30,6 +30,7 @@ const mocks = vi.hoisted(() => ({
   finalizado: false,
   puedeEntregar: true,
   crearOrden: vi.fn(),
+  guardarBorrador: vi.fn(),
   cambiarEstado: vi.fn(),
   cobrar: vi.fn(),
   entregar: vi.fn(),
@@ -47,7 +48,7 @@ vi.mock("@/lib/centro-copiado-pedidos-api", async (original) => ({
 vi.mock("@/lib/ordenes-trabajo-api", async (original) => ({
   ...(await original<typeof import("@/lib/ordenes-trabajo-api")>()),
   editarOrdenTrabajoLote: mocks.editarOrden,
-  crearOrdenTrabajo: vi.fn(),
+  crearOrdenTrabajo: mocks.guardarBorrador,
   emitirOrdenTrabajo: mocks.crearOrden,
   cambiarEstadoOrdenTrabajo: mocks.cambiarEstado,
 }));
@@ -1051,6 +1052,103 @@ it("si cambia el cliente durante la revisión descarta el cálculo anterior y ap
   expect(mocks.recotizar).not.toHaveBeenCalled();
   expect(container.textContent).toContain("121,00");
 });
+async function abrirAviso(texto: string) {
+  const aviso = [...container.querySelectorAll<HTMLButtonElement>(
+    '[aria-label="Revisión antes de emitir"] button',
+  )].find((boton) => boton.textContent?.includes(texto));
+  expect(aviso, texto).toBeDefined();
+  await act(async () => aviso!.click());
+  await act(async () => new Promise<void>((fin) => requestAnimationFrame(() => fin())));
+  await act(async () => new Promise<void>((fin) => requestAnimationFrame(() => fin())));
+}
+
+it("el resumen lleva al requisito pendiente y al completarlo permite emitir", async () => {
+  await montar();
+  const panel = () => container.querySelector('[aria-label="Revisión antes de emitir"]')!;
+  const emitir = () => [...container.querySelectorAll("button")].find(b => b.textContent === "Emitir OT")!;
+  expect(panel().textContent).toContain("3 requisitos");
+  expect(emitir().disabled).toBe(true);
+  await abrirAviso("Agregá un producto");
+  expect(container.querySelector('[aria-label="Datos de la orden"]')).toBeNull();
+  await click("Agregar producto ficticio");
+  await abrirAviso("Elegí el canal");
+  expect(container.querySelector('[aria-label="Datos de la orden"]')).toBeTruthy();
+  await click("Canal de prueba");
+  expect(panel().textContent).toContain("1 requisito");
+  expect(emitir().disabled).toBe(true);
+  await seleccionarCliente("cliente-ficticio");
+  expect(panel().textContent).toContain("Sin bloqueos");
+  expect(panel().textContent).toContain("1 producto · Presencial");
+  expect(panel().textContent).toContain("Margen $ 20.000,00");
+  expect(emitir().disabled).toBe(false);
+  await abrirAviso("Margen");
+  expect(container.textContent).toContain("Costo de la orden");
+  expect(mocks.crearOrden).not.toHaveBeenCalled();
+});
+
+it("no expone el margen ni enlaces a Costos si el rol sólo vende", async () => {
+  await montar(undefined, undefined, ["comercial.gestionar"]);
+  await click("Canal de prueba");
+  await click("Agregar producto ficticio");
+  const panel = container.querySelector('[aria-label="Revisión antes de emitir"]')!;
+  expect(panel.textContent).toContain("1 producto · Presencial");
+  expect(panel.textContent).not.toMatch(/margen|costos|20\.000/i);
+  expect(container.querySelector('[role="tab"][aria-label^="Costos"]')).toBeNull();
+});
+
+it("el aviso abre la fecha del producto y al borrarla no impone una fecha por defecto", async () => {
+  mocks.eta = true;
+  vi.stubGlobal("Worker", class {
+    postMessage() {}
+    terminate() {}
+  });
+  await montar();
+  await click("Canal de prueba");
+  await seleccionarCliente("cliente-ficticio");
+  await click("Agregar producto ficticio");
+  await verDatos();
+  await abrirAviso("entrega");
+  const campo = container.querySelector<HTMLInputElement>('[aria-label="Entrega prevista de Tarjetas ficticias"]')!;
+  expect(campo).toBeTruthy();
+  expect(document.activeElement).toBe(campo);
+  const cambiar = (valor: string) => act(async () => {
+    campo.value = valor;
+    campo.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await cambiar("2099-10-15");
+  expect(container.querySelector("aside")?.textContent).toContain("15/10/2099");
+  await cambiar("");
+  expect(campo.value).toBe("");
+  expect(container.querySelector("aside")?.textContent).toContain("Por confirmar");
+  await click("Emitir OT");
+  expect(mocks.crearOrden).toHaveBeenCalledWith(expect.objectContaining({
+    diferirFechaEntrega: true, fechaEntrega: undefined, items: [expect.objectContaining({ fechaEntrega: undefined })],
+  }));
+});
+
+it("guarda sin cliente ni fecha una OT en borrador con el cálculo en curso", async () => {
+  mocks.eta = true;
+  vi.stubGlobal("Worker", class {
+    postMessage() {}
+    terminate() {}
+  });
+  mocks.guardarBorrador.mockResolvedValueOnce({
+    id: "borrador-prueba",
+    productos: [{ id: "producto-prueba" }],
+  });
+  await montar();
+  await click("Canal de prueba");
+  await click("Agregar producto ficticio");
+  await click("Guardar borrador");
+  expect(mocks.guardarBorrador).toHaveBeenCalledWith(expect.objectContaining({
+    estado: "borrador", clienteId: undefined, diferirFechaEntrega: true,
+    fechaEntrega: undefined, items: [expect.objectContaining({ fechaEntrega: undefined })],
+  }));
+  expect(mocks.crearOrden).not.toHaveBeenCalled();
+  expect(mocks.cobrar).not.toHaveBeenCalled();
+  expect(mocks.push).toHaveBeenCalledWith("/produccion/ordenes/borrador-prueba");
+});
+
 it.each([false, true])("emite con el cálculo detenido y respeta la fecha manual si el vendedor la fija (%s)", async (pactada) => {
   mocks.eta = true;
   vi.stubGlobal("Worker", class {
@@ -1104,6 +1202,9 @@ it("no borra la fecha de copiado cuando ETA todavía no puede estimar el trabajo
     '[aria-label="Entrega prevista de Copias ficticias"]',
   )!;
   expect(fecha.value).toBe("2099-01-10");
+  expect(container.querySelector("aside")?.textContent).toContain("Por confirmar");
+  await click("Usar esta fecha");
+  expect(container.querySelector("aside")?.textContent).toContain("10/01/2099");
 });
 
 async function verTab(nombre: string) {
@@ -1474,6 +1575,9 @@ it("impide emitir una OT común si los pagos cargados exceden el total vigente",
   const emitir = [...container.querySelectorAll("button")].find(b => b.textContent === "Emitir OT")!;
   expect(emitir.disabled).toBe(true);
   expect(container.textContent).toContain("Los pagos superan el total");
+  await verDatos();
+  await abrirAviso("Los pagos superan");
+  expect(container.textContent).toContain("Pago parcial ficticio");
   expect(mocks.crearOrden).not.toHaveBeenCalled();
 });
 

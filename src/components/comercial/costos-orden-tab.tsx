@@ -190,7 +190,7 @@ function CostosOrdenContenido({
         </div>
       )}
       <TirasKpi
-        parcial={parciales.length > 0}
+        parcial={parciales.length > 0 || consolidado.itemsSinCostear > 0}
         estimado={estimados.length > 0}
         consolidado={consolidado}
         fmt={fmt}
@@ -332,7 +332,7 @@ function TirasKpi({
   return (
     <div className="otc-kpis">
       <div className="otc-kpi">
-        <span className="otc-kpi-lbl">Costo de la orden</span>
+        <span className="otc-kpi-lbl">{parcial ? "Costo parcial" : estimado ? "Costo estimado" : "Costo de la orden"}</span>
         <span className="otc-kpi-val">{fmt(consolidado.costoTotal)}</span>
         <span className="otc-kpi-hint">
           {consolidado.cargosOrdenTotal > 0
@@ -357,7 +357,7 @@ function TirasKpi({
         </span>
       </div>
       <div className="otc-kpi">
-        <span className="otc-kpi-lbl">Contribución</span>
+        <span className="otc-kpi-lbl">{parcial ? "Contribución parcial" : estimado ? "Contribución estimada" : "Contribución"}</span>
         <span className="otc-kpi-val">{fmt(consolidado.contribucionMonto)}</span>
         <span className="otc-kpi-hint">
           {pct1(consolidado.contribucionPct)}% para cubrir la estructura

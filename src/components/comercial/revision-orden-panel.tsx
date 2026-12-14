@@ -17,10 +17,20 @@ const niveles = {
 
 export function RevisionOrdenPanel({
   avisos,
+  cantidad,
+  canal,
+  esperando,
+  margen,
+  tiempo,
   pago,
   onIr,
 }: {
   avisos: AvisoOrden[];
+  cantidad: number;
+  canal?: string;
+  esperando: boolean;
+  margen?: string;
+  tiempo?: string;
   pago?: string;
   onIr: (aviso: AvisoOrden) => void;
 }) {
@@ -33,12 +43,20 @@ export function RevisionOrdenPanel({
           <span className={s.error}>
             {pendientes} {pendientes === 1 ? "requisito" : "requisitos"}
           </span>
+        ) : esperando ? (
+          <span className={s.info}>Calculando…</span>
         ) : (
           <span className={s.listo}>
             <CheckCircle2 /> Sin bloqueos
           </span>
         )}
       </div>
+      {cantidad > 0 && (
+        <div className={s.detalles}>
+          {cantidad} {cantidad === 1 ? "producto" : "productos"}
+          {canal && ` · ${canal}`}
+        </div>
+      )}
       {avisos.map((aviso) => {
         const Icono = iconos[aviso.nivel];
         return (
@@ -57,10 +75,25 @@ export function RevisionOrdenPanel({
           </button>
         );
       })}
+      {(margen || tiempo) && (
+        <button
+          type="button"
+          className={s.dato}
+          onClick={() =>
+            onIr({ nivel: "info", tab: "costos", texto: "Ver costos" })
+          }
+        >
+          <span>
+            {margen && <span>Margen {margen}</span>}
+            {tiempo && <span>Tiempo cotizado {tiempo}</span>}
+          </span>
+          <ChevronRight aria-hidden />
+        </button>
+      )}
       {pago && (
         <button
           type="button"
-          className={s.pago}
+          className={s.dato}
           onClick={() => onIr({ nivel: "info", tab: "pagos", texto: pago })}
         >
           {pago}

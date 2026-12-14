@@ -4,6 +4,8 @@ import type { PropuestaItem } from "@/lib/propuestas";
 import type { PrevisionMateriales } from "@/lib/prevision-materiales";
 import { PrevisionMaterialesPanel } from "./prevision-materiales-panel";
 import { revisarOrden, revisarTrabajos } from "./revision-orden";
+import { ResumenBar } from "./orden-resumen-financiero";
+import { productoDiseno } from "./__fixtures__/orden-diseno";
 
 function cartel(modo = "DESGLOSADO", horas: number | null = null) {
   return {
@@ -46,7 +48,49 @@ const contexto = {
   },
 };
 describe("revisión antes de emitir", () => {
-  it("no bloquea horas incompletas, insumos manuales ni una fecha diferible", () => {
+  it("no bloquea horas incompletas, insumos manuales ni una fecha de catálogo diferible", () => {
+    const tarjetas = productoDiseno("tarjetas", "Tarjetas", 100, 20000);
+    const avisos = revisarOrden({
+      ...contexto,
+      items: [...contexto.items, tarjetas],
+      entrega: {
+        ...contexto.entrega,
+        productos: [{ id: "cartel", fecha: "2026-12-21" }, { id: "tarjetas" }],
+      },
+    });
+    expect(avisos.every((a) => a.nivel === "advertencia")).toBe(true);
+    expect(avisos[0]).toMatchObject({
+      productoId: "tarjetas",
+      tab: "productos",
+    });
+  });
+  it("no habilita la emisión diferida si falta la fecha de un trabajo a medida", () => {
+    const avisos = revisarOrden({
+      ...contexto,
+      entrega: {
+        ...contexto.entrega,
+        productos: [{ id: "cartel" }],
+      },
+    });
+    expect(avisos.filter((a) => a.nivel === "error")).toEqual([
+      expect.objectContaining({
+        productoId: "cartel",
+        tab: "productos",
+        campo: "fecha",
+      }),
+    ]);
+  });
+  it("impide enviar al servidor una fecha vencida cuando la orden se difiere", () => {
+    const avisos = revisarOrden({
+      ...contexto,
+      entrega: {
+        ...contexto.entrega,
+        productos: [{ id: "cartel", fecha: "2026-12-11" }, { id: "tarjetas" }],
+      },
+    });
+    expect(avisos[0]).toMatchObject({ nivel: "error", productoId: "cartel" });
+  });
+  it("identifica las secciones de cada aviso y el trabajo con horas pendientes", () => {
     const avisos = revisarOrden(contexto);
     expect(avisos.every((a) => a.nivel === "advertencia")).toBe(true);
     expect(avisos.map((a) => a.tab)).toEqual([
@@ -124,6 +168,81 @@ describe("revisión antes de emitir", () => {
       })[0].nivel,
     ).toBe("info");
   });
+  it("ubica un producto vencido aunque la última entrega siga vigente", () => {
+    const avisos = revisarOrden({
+      ...contexto,
+      entrega: {
+        ...contexto.entrega,
+        fecha: "2026-12-21",
+        productos: [
+          { id: "tarjetas", fecha: "2026-12-21" },
+          { id: "cartel", fecha: "2026-12-11" },
+        ],
+      },
+    });
+    expect(avisos.filter((a) => a.campo === "fecha")).toEqual([
+      expect.objectContaining({
+        nivel: "advertencia",
+        tab: "productos",
+        productoId: "cartel",
+      }),
+    ]);
+  });
+  it("da prioridad al producto que no llegaría a tiempo sobre el que tiene poco margen", () => {
+    const avisos = revisarOrden({
+      ...contexto,
+      entrega: {
+        ...contexto.entrega,
+        fecha: "2026-12-21",
+        productos: [
+          { id: "tarjetas", fecha: "2026-12-21", plazo: "sin-margen" },
+          { id: "cartel", fecha: "2026-12-15", plazo: "tarde" },
+        ],
+      },
+    });
+    expect(avisos.find((a) => a.campo === "fecha")).toMatchObject({
+      nivel: "advertencia",
+      tab: "productos",
+      productoId: "cartel",
+      texto: expect.stringContaining("producción"),
+    });
+  });
+});
+
+it("desglosa la lista, el descuento real y el ajuste unitario de la OT mixta", () => {
+  function descontado(
+    id: string,
+    cantidad: number,
+    lista: number,
+    neto: number,
+  ) {
+    const item = productoDiseno(id, id, cantidad, neto);
+    item.cotizacion.desglosePrecio = {
+      precioNetoTotal: neto,
+      descuento: {
+        aplicado: true,
+        montoTotal: lista / 10,
+        netoListaTotal: lista,
+      },
+    } as NonNullable<PropuestaItem["cotizacion"]["desglosePrecio"]>;
+    return item;
+  }
+  const items = [
+    descontado("Cartel", 1, 100000, 90000),
+    descontado("Tarjetas", 500, 32580, 29320),
+  ];
+  const texto = renderToStaticMarkup(
+    <ResumenBar
+      layout="sidebar"
+      items={items}
+      cargosOrden={[]}
+      sinComprobante
+    />,
+  ).replace(/<[^>]*>/g, "");
+  expect(texto).toContain("Subtotal de lista$ 132.580,00");
+  expect(texto).toContain("Descuento$ -13.258,00");
+  expect(texto).toContain("Redondeo por unidad$ -2,00");
+  expect(texto).toContain("Total$ 119.320,00");
 });
 
 describe("previsión sin inventar disponibilidad", () => {

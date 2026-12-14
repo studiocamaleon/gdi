@@ -3,7 +3,7 @@
 import { TrabajoMedidaDialog } from "./trabajo-medida-dialog";
 import { RevisionOrdenPanel } from "./revision-orden-panel";
 import { revisarOrden, revisarTrabajos, type AvisoOrden } from "./revision-orden";
-import { pagosPrevistos, recordarCobrosARevisar, cobrosARevisar } from "@/lib/pagos-previstos";
+import { pagosPrevistos, recordarCobrosARevisar, cobrosARevisar, suscribirCobrosARevisar } from "@/lib/pagos-previstos";
 import { trabajoMedidaDe, persistirTrabajoMedida, calcularTrabajoMedida, itemDesdeTrabajoMedida } from "@/lib/trabajos-medida-api";
 
 import { IluminacionTiraResumen } from "@/components/carteleria/iluminacion-tira-resumen";
@@ -46,7 +46,8 @@ import { getContextoPrevision } from "@/lib/eta-api";
 import { entregarItems } from "@/lib/entrega-api";
 import { itemHipoteticoDesdeCotizacion } from "@/lib/eta-cotizacion";
 import { margenEntregaProducto } from "@/lib/margen-entrega-producto";
-import { describirEta, describirEtaOrden, fechaConfirmadaDeOrden, fechaRecomendadaEta } from "@/lib/eta-fechas";
+import { describirEta, describirEtaOrden } from "@/lib/eta-fechas";
+import { useFechasOrden } from "./use-fechas-orden";
 import fechasStyles from "./propuesta-fechas.module.css";
 
 import { DesgloseOperacionesCorte } from "./desglose-operaciones-corte";
@@ -3913,9 +3914,13 @@ const TECNOLOGIA_TERCERIZADO_LABEL: Record<string, string> = {
   otra: "Otra",
 };
 
+type EntregaProductoHandle = { mostrarFecha: () => void };
+
 export function OrdenProductoDetalle({
   item,
   expanded,
+  entregaRef,
+  fechaAlEmitir,
   etaSistema,
   ahoraEta,
   margenEtaDias = 0,
@@ -3936,6 +3941,8 @@ export function OrdenProductoDetalle({
 }: {
   item: PropuestaItem;
   expanded: boolean;
+  entregaRef?: React.Ref<EntregaProductoHandle>;
+  fechaAlEmitir?: string;
   /** ETA simulada del item contra las colas del taller (fase 3); null = sin dato. */
   etaSistema?: SimulacionItem | null;
   ahoraEta?: Date;
@@ -3971,6 +3978,23 @@ export function OrdenProductoDetalle({
     React.useState<VistaFabricacionItem | null>(null);
   const [briefAbierto, setBriefAbierto] = React.useState(false);
   const fechaInputRef = React.useRef<HTMLInputElement | null>(null);
+  const entregaRefLocal = React.useRef<HTMLDivElement>(null);
+  // Copiado conserva su fecha comercial si el taller todavía no tiene una
+  // estimación. El vendedor puede confirmarla sin tener que cambiar el día.
+  const sugerenciaCopiado = fechaAlEmitir === "" && metaCentroCopiado(item.jobContext)
+    ? item.fechaEntrega
+    : undefined;
+  const fechaProducto = sugerenciaCopiado || (fechaAlEmitir ?? item.fechaEntrega ?? fechaEstimada);
+  React.useImperativeHandle(entregaRef, () => ({
+    mostrarFecha() {
+      setInnerTab("specs");
+      requestAnimationFrame(() => {
+        const destino = fechaInputRef.current ?? entregaRefLocal.current;
+        destino?.scrollIntoView?.({ block: "center" });
+        destino?.focus({ preventScroll: true });
+      });
+    },
+  }), []);
   const verMargenes = usePuede("finanzas.ver_margenes");
   const costo = verMargenes ? calcularCostoTotal(item) : null;
   const calculoPendiente = itemSinCostear(item);
@@ -4182,7 +4206,7 @@ export function OrdenProductoDetalle({
                 </div>
               ) : null}
 
-              <div className={itemStyles.delivery}>
+              <div className={itemStyles.delivery} ref={entregaRefLocal} tabIndex={-1}>
                 <div className={itemStyles.extrasHeading}>
                   <CalendarIcon aria-hidden="true" />
                   <span>Entrega del producto</span>
@@ -4203,7 +4227,7 @@ export function OrdenProductoDetalle({
                           ref={fechaInputRef}
                           className={itemStyles.dateInput}
                           type="date"
-                          value={item.fechaEntrega ?? fechaEstimada}
+                          value={fechaProducto}
                           onClick={() => fechaInputRef.current?.showPicker?.()}
                           onInput={(event) =>
                             onChangeFechaEntrega?.(event.currentTarget.value)
@@ -4212,11 +4236,23 @@ export function OrdenProductoDetalle({
                         />
                       )}
                     </div>
+                    {sugerenciaCopiado && (
+                      <div className={itemStyles.deliveryRow}>
+                        Por confirmar
+                        <HeroButton
+                          size="sm"
+                          variant="outline"
+                          onPress={() => onChangeFechaEntrega?.(sugerenciaCopiado)}
+                        >
+                          Usar esta fecha
+                        </HeroButton>
+                      </div>
+                    )}
                     {(() => {
                       if (!conEta) return null;
                       const eta = describirEta(
                         etaSistema,
-                        item.fechaEntrega ?? fechaEstimada,
+                        fechaProducto,
                         {
                           margenDias: margenEtaDias,
                           noLaborables,
@@ -5070,10 +5106,11 @@ function PropuestaFichaContenido({
   const [tipo, setTipo] = React.useState<TipoPropuesta>(presupuestoBase ? "presupuesto" : permisoOrdenes ? "orden_trabajo" : "presupuesto");
   const ordenTipo = tipoMap[tipo];
   const mostrarPagos = orden ? puedeVerOrdenes || puedeVerCobros : ordenTipo === "orden" && puedeRegistrarCobros;
-  const [pagosARevisar, setPagosARevisar] = React.useState(0);
-  React.useEffect(() => {
-    if (orden?.id && mostrarPagos) setPagosARevisar(cobrosARevisar(orden.id));
-  }, [orden?.id, mostrarPagos]);
+  const pagosARevisar = React.useSyncExternalStore(
+    suscribirCobrosARevisar,
+    () => orden?.id && mostrarPagos ? cobrosARevisar(orden.id) : 0,
+    () => 0,
+  );
   const [tab, setTab] = React.useState<OrdenTab>(
     ordenProp ? "productos" : "datos",
   );
@@ -5129,7 +5166,7 @@ function PropuestaFichaContenido({
   const [fidelizacionCanjePuntos, setFidelizacionCanjePuntos] =
     React.useState(presupuestoBase?.fidelizacionCanjePuntos ?? 0);
   const [fidelizacionCanjeMonto, setFidelizacionCanjeMonto] = React.useState(presupuestoBase?.fidelizacionCanjeMonto ?? 0);
-  const costosFidelizacion = React.useMemo(
+  const costosConsolidados = React.useMemo(
     () => verMargenes && items.every((item) => item.cotizacion.costos)
       ? consolidarCostosOrden(items, cargosOrden)
       : null,
@@ -5325,6 +5362,7 @@ function PropuestaFichaContenido({
   const clienteRevisionRef = React.useRef<HTMLDivElement>(null);
   const canalSelectorId = React.useId();
   const [errorCanalVenta, setErrorCanalVenta] = React.useState(false);
+  const [navPendiente, setNavPendiente] = React.useState<string | null>(null);
   const validarCanalVenta = React.useCallback(() => {
     if (canalVentaValido(canalVenta, orden?.canalVenta)) return true;
     setErrorCanalVenta(true);
@@ -5338,7 +5376,7 @@ function PropuestaFichaContenido({
       campo?.querySelector("button")?.focus();
     });
     return false;
-  }, [canalVenta, orden?.canalVenta, canalSelectorId]);
+  }, [setErrorCanalVenta, setNavPendiente, canalVenta, orden?.canalVenta, canalSelectorId]);
   const [fechaEstimada, setFechaEstimada] = React.useState(
     () => orden?.fechaEntrega ?? presupuestoBase?.fechaEntrega ?? offsetDate(7, zonaHoraria),
   );
@@ -5450,38 +5488,21 @@ function PropuestaFichaContenido({
   // Fechas que el usuario fijó a mano (o que ya venían en la OT persistida):
   // la ETA no las vuelve a pisar. El resto sigue a la estimación del sistema.
   const otFechaTocadaRef = React.useRef(Boolean(orden?.fechaEntrega));
-  const itemFechaTocadaRef = React.useRef<Set<string>>(
-    new Set(
+  const [fechasFijadas, setFechasFijadas] = React.useState(() =>
+    new Set<string>(
       orden?.productos.flatMap((p) => (p.id && p.fechaEntrega ? [p.id] : [])) ??
         [],
     ),
   );
 
-  // En una OT, la ETA sólo condiciona el guardado si todavía puede escribir
-  // alguna fecha. Un presupuesto también usa la fecha estimada global.
-  const entregaPendiente = calculandoEntrega && (
-    ordenTipo !== "orden" || (!emitirYEntregar && items.some((item) =>
-      !item.fechaEntrega || (!item.listoEnMostrador && !itemFechaTocadaRef.current.has(item.id)),
-    ))
-  );
-  const admiteFechaDiferida = ordenTipo === "orden" && conDemoraSistema && !emitirYEntregar;
-  const fechaAlEmitir = React.useCallback((item: PropuestaItem) => {
-    const pactada = entregasPrevias.fechaPara(item) ?? fechaFinalDistribucion(item.distribucionEntregas);
-    if (pactada) return pactada;
-    if (item.listoEnMostrador) return item.fechaEntrega || offsetDate(0, zonaHoraria);
-    if (!admiteFechaDiferida || itemFechaTocadaRef.current.has(item.id) || trabajoMedidaDe(item))
-      return item.fechaEntrega || undefined;
-    if (calculandoEntrega || !demoraPorItem) return undefined;
-    return fechaRecomendadaEta(demoraPorItem.get(item.id), {
-      margenDias: margenPorProducto(item.motorCodigo), noLaborables: colasTaller?.noLaborables,
-      zona: colasTaller?.zona ?? zonaHoraria,
-    }) ?? undefined;
-  }, [entregasPrevias, admiteFechaDiferida, calculandoEntrega, demoraPorItem, margenPorProducto, colasTaller, zonaHoraria]);
-  // El resumen muestra exactamente la fecha que enviará la OT. Una fecha
-  // sugerida por defecto no constituye una promesa de entrega.
-  const fechaNuevaOT = !orden && admiteFechaDiferida
-    ? fechaConfirmadaDeOrden(items.map(fechaAlEmitir))
-    : fechaFinalVisible;
+  const { admiteFechaDiferida, entregaPendiente, fechaAlEmitir, entregasRevision, fechaNuevaOT } =
+    useFechasOrden({
+      items, setItems, fechasFijadas, entregasPrevias, demoraPorItem,
+      calculando: calculandoEntrega, zona: colasTaller?.zona ?? zonaHoraria,
+      noLaborables: colasTaller?.noLaborables, margenPorProducto,
+      esOrden: ordenTipo === "orden", existente: modoOrden, cotizando,
+      conDemoraSistema, emitirYEntregar, fechaFinalVisible,
+    });
   const fechaRevision = orden && !editandoOrden && !emitirYEntregar
     ? orden.fechaEntrega ?? undefined
     : fechaNuevaOT || undefined;
@@ -5493,40 +5514,6 @@ function PropuestaFichaContenido({
     return false;
   }, [entregaPendiente]);
 
-  // Por defecto, cada item se compromete en la fecha que el sistema estima
-  // (ETA + colchón). Sigue a la estimación hasta que el usuario la toca.
-  React.useEffect(() => {
-    if (!demoraPorItem) return;
-    const noLaborables = colasTaller?.noLaborables;
-    setItems((current) => {
-      let cambio = false;
-      const next = current.map((item) => {
-        if (itemFechaTocadaRef.current.has(item.id)) return item;
-        if (item.listoEnMostrador) return item;
-        const recomendada = fechaRecomendadaEta(demoraPorItem.get(item.id), {
-          margenDias: margenPorProducto(item.motorCodigo),
-          noLaborables,
-          zona: colasTaller?.zona ?? zonaHoraria,
-        });
-        // Copiado conserva la fecha comercial cuando todavía no hay ETA
-        // completa (incluye recálculos transitorios de precios/materiales).
-        const fecha = recomendada ?? (metaCentroCopiado(item.jobContext)
-          ? item.fechaEntrega || offsetDate(0, zonaHoraria)
-          : null);
-        // No conservar una sugerencia anterior si el abastecimiento dejó de ser estimable.
-        if (item.fechaEntrega === (fecha ?? "")) return item;
-        cambio = true;
-        return { ...item, fechaEntrega: fecha ?? "" };
-      });
-      return cambio ? next : current;
-    });
-  }, [
-    demoraPorItem,
-    margenPorProducto,
-    colasTaller?.noLaborables,
-    colasTaller?.zona,
-    zonaHoraria,
-  ]);
 
   // La fecha de la OT sigue a la última entrega sugerida por producto
   // hasta que el usuario la fija a mano.
@@ -5681,9 +5668,9 @@ function PropuestaFichaContenido({
     setItems(orden.productos.map(rehidratarOrdenItem));
     setCargosOrden(cargosDeOrden(orden));
     setFechaEstimada(orden.fechaEntrega ?? "");
-    itemFechaTocadaRef.current = new Set(
+    setFechasFijadas(new Set(
       orden.productos.flatMap((p) => (p.id && p.fechaEntrega ? [p.id] : [])),
-    );
+    ));
   }, [orden, editandoOrden]);
 
   /** Cambios de items en staging (altas, ediciones y bajas pendientes). */
@@ -6017,6 +6004,18 @@ function PropuestaFichaContenido({
     : descuentoAplicando ? "Aplicando el descuento…"
     : undefined;
   const trabajos = React.useMemo(() => revisarTrabajos(items), [items]);
+  // Sólo mostrar una cifra consolidada cuando se puede leer sin salvedades.
+  // Los canjes de puntos tienen su propia simulación en Fidelización.
+  const costosRevisados = costosConsolidados && !costosConsolidados.itemsSinCostear && items.length
+    ? costosConsolidados
+    : null;
+  const margenResumen = costosRevisados && !trabajos.parciales.length &&
+    !trabajos.estimados.length && !fidelizacionCanjeMonto && !orden?.fidelizacion?.canjeMonto
+    ? formatearMoneda(costosRevisados.margenMonto, moneda)
+    : undefined;
+  const tiempoResumen = costosRevisados && !trabajos.pasosSinHoras && costosRevisados.minutosCotizados > 0
+    ? formatMinutos(costosRevisados.minutosCotizados)
+    : undefined;
   const avisos = cotizando ? revisarOrden({
     items, trabajos, cliente: Boolean(clienteId),
     canal: canalVentaValido(canalVenta, orden?.canalVenta),
@@ -6028,9 +6027,11 @@ function PropuestaFichaContenido({
     entrega: ordenTipo === "orden" ? {
       fecha: fechaRevision, hoy: offsetDate(0, zonaHoraria),
       admiteDiferida: admiteFechaDiferida, calculando: entregaPendiente,
+      productos: entregasRevision,
     } : undefined,
   }) : [];
   const bloqueoEmision = bloqueoPagos ?? motivoEsperaEmision ?? avisos.find(a => a.nivel === "error")?.texto;
+  const bloqueoFecha = avisos.find((a) => a.nivel === "error" && a.campo === "fecha")?.texto;
 
   const revisionCopiadoEnCurso = React.useRef(false);
   const [errorRevisionCopiado, setErrorRevisionCopiado] = React.useState<string | null>(
@@ -6176,7 +6177,7 @@ function PropuestaFichaContenido({
       next.delete(item.id);
       return next;
     });
-  }, [motivoBloqueoProducto]);
+  }, [setEditadosIds, motivoBloqueoProducto]);
 
   const cancelarEdicion = React.useCallback(() => {
     if (!orden || togglingFiscal || cancelando || precioOrdenPendiente) return;
@@ -6188,9 +6189,9 @@ function PropuestaFichaContenido({
     setFechaEstimada(orden.fechaEntrega ?? orden.creadaEl.slice(0, 10));
     // Vuelve a seguir a la ETA salvo que la OT ya tuviera fecha comprometida.
     otFechaTocadaRef.current = Boolean(orden.fechaEntrega);
-    itemFechaTocadaRef.current = new Set(
+    setFechasFijadas(new Set(
       orden.productos.flatMap((p) => (p.id && p.fechaEntrega ? [p.id] : [])),
-    );
+    ));
     setItems(orden.productos.map(rehidratarOrdenItem));
     setCargosOrden(cargosDeOrden(orden));
     cambioDocumento?.establecer(
@@ -6204,7 +6205,11 @@ function PropuestaFichaContenido({
     setEditadosIds(new Set());
     setDatosItemEditadosIds(new Set());
     setEditandoOrden(false);
-  }, [orden, togglingFiscal, cancelando, cambioDocumento, precioOrdenPendiente]);
+  }, [
+    setClienteId, setCanalVenta, setErrorCanalVenta, setFechaEstimada,
+    setFechasFijadas, setEditadosIds, setDatosItemEditadosIds,
+    orden, togglingFiscal, cancelando, cambioDocumento, precioOrdenPendiente,
+  ]);
 
   /**
    * Commit atómico del staging. Los snapshots se recalculan primero y luego
@@ -6338,6 +6343,7 @@ function PropuestaFichaContenido({
       }
     },
     [
+      setEditadosIds, setDatosItemEditadosIds, setNavPendiente,
       validarEntregaCalculada, validarDespacho,
       orden,
       cambioDocumento,
@@ -6363,7 +6369,6 @@ function PropuestaFichaContenido({
   // (sidebar, breadcrumb) se interceptan y abren el modal del sistema con
   // guardar/descartar/seguir. El cierre o recarga de la pestaña usa el aviso
   // nativo del navegador (beforeunload no admite UI propia).
-  const [navPendiente, setNavPendiente] = React.useState<string | null>(null);
   React.useEffect(() => {
     if (cambiosSinGuardar === 0) return;
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
@@ -6418,7 +6423,6 @@ function PropuestaFichaContenido({
       }
       if (fallidos.length > 0) {
         recordarCobrosARevisar(emitida.id, fallidos.length);
-        setPagosARevisar(fallidos.length);
         toast.error(
           `La orden se emitió, pero quedaron cobros sin registrar: ${fallidos.join(" · ")}. Revisá Pagos en la orden.${emitirYEntregar ? " No se registró la entrega." : ""}`,
           { duration: 10000 },
@@ -6447,7 +6451,12 @@ function PropuestaFichaContenido({
 
   const emitirBorrador = React.useCallback(
     async (imprimir = false) => {
-    if (!admiteFechaDiferida && !validarEntregaCalculada()) return;
+      if (!admiteFechaDiferida && !validarEntregaCalculada()) return;
+      if (bloqueoFecha) {
+        toast.error(bloqueoFecha);
+        setTab("productos");
+        return;
+      }
       if (emisionEnCursoRef.current) return;
       if (bloqueoPagos) {
         setTab("pagos");
@@ -6540,7 +6549,8 @@ function PropuestaFichaContenido({
       }
     },
     [
-      validarEntregaCalculada, admiteFechaDiferida,
+      setErrorCanalVenta, setFechaEstimada,
+      validarEntregaCalculada, admiteFechaDiferida, bloqueoFecha,
       conOrdenes,
       orden,
       router,
@@ -6570,9 +6580,10 @@ function PropuestaFichaContenido({
     setDatosItemEditadosIds(new Set());
     setEditandoOrden(false);
     router.push(destino);
-  }, [navPendiente, router]);
+  }, [setNavPendiente, setEditadosIds, setDatosItemEditadosIds, navPendiente, router]);
   const fechaEstimadaInputRef = React.useRef<HTMLInputElement | null>(null);
   const rowRefs = React.useRef(new Map<string, HTMLElement>());
+  const entregasRefs = React.useRef(new Map<string, EntregaProductoHandle>());
 
   const focusOrdenProductoDetalle = React.useCallback((itemId: string) => {
     window.requestAnimationFrame(() => {
@@ -6588,7 +6599,7 @@ function PropuestaFichaContenido({
     setEditingItem(null);
     setTab("productos");
     setAddOpen(true);
-  }, [puedeModificarProductos]);
+  }, [setEditingItem, setAddOpen, puedeModificarProductos]);
 
   const abrirNuevoTrabajoMedida = puedeModificarProductos && permisoTrabajoMedida
     ? () => {
@@ -6604,7 +6615,7 @@ function PropuestaFichaContenido({
     if (!validarCanalVenta()) return;
     setCopiadoEditItems(null);
     setCopiadoOpen(true);
-  }, [puedeModificarProductos, ccActivo, validarCanalVenta]);
+  }, [setCopiadoEditItems, setCopiadoOpen, puedeModificarProductos, ccActivo, validarCanalVenta]);
 
   /** Un renglón que salió del centro de copiado (para rutear su edición). */
   const esCentroCopiado = React.useCallback(
@@ -6657,7 +6668,11 @@ function PropuestaFichaContenido({
         setAddOpen(true);
       }
     },
-    [puedeModificarProductos, esCentroCopiado, cargaDeItem, items, motivoBloqueoProducto, permisoTrabajoMedida],
+    [
+      setCopiadoEditItems, setCopiadoOpen, setEditingItem, setAddOpen,
+      puedeModificarProductos, esCentroCopiado, cargaDeItem, items,
+      motivoBloqueoProducto, permisoTrabajoMedida,
+    ],
   );
 
   /**
@@ -6918,6 +6933,7 @@ function PropuestaFichaContenido({
       setRevisandoCopiado(false);
     }
   }, [
+    setRevisandoCopiado, setRevisionCopiadoClave, setRevisionCopiado, setEditadosIds,
     validarCanalVenta,
     persistirSnapshotsItems,
     canalVenta,
@@ -7032,6 +7048,7 @@ function PropuestaFichaContenido({
       setEmitiendoPresupuesto(false);
     }
   }, [
+    setCanalPresupuestoAbierto,
     validarEntregaCalculada,
     presupuestoBase,
     revisionPropuesta,
@@ -7078,6 +7095,11 @@ function PropuestaFichaContenido({
     }
     const fechaEntrega = fechaNuevaOT;
     const diferirFechaEntrega = admiteFechaDiferida && !fechaEntrega;
+    if (bloqueoFecha) {
+      toast.error(bloqueoFecha);
+      setTab("productos");
+      return;
+    }
     if (!fechaEntrega && !diferirFechaEntrega) {
       toast.error("La entrega está por confirmar. Podés guardar un borrador o fijar la fecha del producto antes de emitir.");
       return;
@@ -7173,9 +7195,10 @@ function PropuestaFichaContenido({
     if (imprimir) impresionDocumentos.abrir(ordenId, true);
     router.push(`/produccion/ordenes/${ordenId}?emitida=1`);
   }, [
+    setEtapaEmision, setEmitiendo, setEmisionEntregada, setEmisionNumero,
     impresionDocumentos,
     router,
-    validarEntregaCalculada, admiteFechaDiferida, fechaAlEmitir,
+    validarEntregaCalculada, admiteFechaDiferida, fechaAlEmitir, bloqueoFecha,
     conOrdenes,
     conCotizacion,
     items,
@@ -7209,7 +7232,7 @@ function PropuestaFichaContenido({
    */
   const [guardandoBorrador, setGuardandoBorrador] = React.useState(false);
   const guardarBorrador = React.useCallback(async () => {
-    if (!validarEntregaCalculada() || !validarDespacho()) return;
+    if ((!admiteFechaDiferida && !validarEntregaCalculada()) || !validarDespacho()) return;
     if (revisionCopiadoEnCurso.current) {
       toast.info("Esperá a que termine la actualización de precios de copiado.");
       return;
@@ -7232,7 +7255,7 @@ function PropuestaFichaContenido({
     try {
       const { itemsConSnapshot, cotizacionId } =
         await persistirSnapshotsItems();
-      const fechaEntrega = fechaEntregaOrden();
+      const fechaEntrega = ordenTipo === "orden" ? fechaNuevaOT : fechaEntregaOrden();
       if (ordenTipo === "presupuesto") {
         if (!cotizacionId) throw new Error("No se pudo guardar la cotización del presupuesto.");
         const guardar = presupuestoBase ? (payload: Parameters<typeof emitirPresupuesto>[0]) => crearVersionPresupuesto(presupuestoBase.id, { ...payload, revisionBaseActualizadaEl: presupuestoBase.actualizadaEl }) : guardarBorradorPresupuesto;
@@ -7264,11 +7287,16 @@ function PropuestaFichaContenido({
         estado: "borrador",
         despacho,
         fechaEntrega: fechaEntrega || undefined,
+        diferirFechaEntrega: admiteFechaDiferida && !fechaEntrega,
         canalVenta,
         cargos: cargosOrden.map(cargoToOrdenInput),
         tratamientoFiscal: sinComprobante ? "SIN_COMPROBANTE" : "FISCAL",
         items: itemsConSnapshot.map(({ item, cotizacionItemId, planEntrega }) =>
-          itemToOrdenItemPayload(item, cotizacionItemId, planEntrega),
+          itemToOrdenItemPayload(
+            admiteFechaDiferida ? { ...item, fechaEntrega: fechaAlEmitir(item) } : item,
+            cotizacionItemId,
+            planEntrega,
+          ),
         ),
       });
       const adjuntos = await Promise.allSettled([
@@ -7318,6 +7346,9 @@ function PropuestaFichaContenido({
     validarCanalVenta,
     persistirSnapshotsItems,
     fechaEntregaOrden,
+    fechaNuevaOT,
+    fechaAlEmitir,
+    admiteFechaDiferida,
     publicarArtes,
     publicarAdjuntosDeItems,
     subirArchivosBriefDiseno,
@@ -7779,6 +7810,7 @@ function PropuestaFichaContenido({
       }
     },
     [
+      setAvisoCupon, setCuponAbierto,
       aplicarCupon,
       conCupones,
       descuentoAplicando,
@@ -8018,10 +8050,16 @@ function PropuestaFichaContenido({
   }
 
   function irARevision(aviso: AvisoOrden) {
-    if (orden && !editandoOrden && permisoOrdenes && aviso.nivel === "error" && aviso.tab === "datos") {
+    if (orden && !editandoOrden && permisoOrdenes && aviso.nivel === "error" && (aviso.tab === "datos" || aviso.campo === "fecha")) {
       setEditandoOrden(true);
     }
     setTab(aviso.tab);
+    if (aviso.campo === "fecha" && aviso.productoId) {
+      const id = aviso.productoId;
+      setOpenIds(new Set([id]));
+      requestAnimationFrame(() => entregasRefs.current.get(id)?.mostrarFecha());
+      return;
+    }
     if (aviso.campo === "canal") setErrorCanalVenta(true);
     if (aviso.campo === "horas") {
       const item = items.find(i => i.id === aviso.productoId);
@@ -8121,6 +8159,11 @@ function PropuestaFichaContenido({
                 {cotizando && (
                   <RevisionOrdenPanel
                     avisos={avisos}
+                    cantidad={items.length}
+                    canal={canalVentaValido(canalVenta, orden?.canalVenta) ? nombreCanalVenta(canalVenta) : undefined}
+                    esperando={Boolean(motivoEsperaEmision)}
+                    margen={margenResumen}
+                    tiempo={tiempoResumen}
                     onIr={irARevision}
                     pago={mostrarPagos && pagos.cargado > 0 && !pagos.excedente
                       ? `A registrar ${formatearMoneda(pagos.cargado, moneda)} · Saldo ${formatearMoneda(pagos.saldo, moneda)}`
@@ -8135,7 +8178,6 @@ function PropuestaFichaContenido({
                       <button type="button" className="btn sm" onClick={() => setTab("pagos")}>Ver pagos</button>
                       <button type="button" className="btn sm" onClick={() => {
                         recordarCobrosARevisar(orden.id, 0);
-                        setPagosARevisar(0);
                       }}>Ya revisé</button>
                     </div>
                   </div>
@@ -8825,7 +8867,7 @@ function PropuestaFichaContenido({
                         setItems(current => current.map(i => i.id === item.id
                           ? { ...i, listoEnMostrador, ...(listoEnMostrador ? {
                               asignacionesPersonal: [],
-                              ...(!itemFechaTocadaRef.current.has(i.id)
+                              ...(!fechasFijadas.has(i.id)
                                 ? { fechaEntrega: offsetDate(0, zonaHoraria) }
                                 : {}),
                             } : {}) }
@@ -8841,9 +8883,16 @@ function PropuestaFichaContenido({
                     ? () => setPreciosOpen(true)
                     : undefined,
                 })}
-                renderDetail={(item) => (
+                renderDetail={(item, index) => (
                   <OrdenProductoDetalle
                     item={item}
+                    entregaRef={(detalle) => {
+                      if (detalle) entregasRefs.current.set(item.id, detalle);
+                      else entregasRefs.current.delete(item.id);
+                    }}
+                    fechaAlEmitir={!orden && admiteFechaDiferida
+                      ? entregasRevision[index]?.fecha ?? ""
+                      : undefined}
                     sinComprobante={sinComprobante}
                     expanded={openIds.has(item.id)}
                     etaSistema={demoraPorItem?.get(item.id) ?? null}
@@ -8870,7 +8919,7 @@ function PropuestaFichaContenido({
                       setPanelEditor({ item: targetItem, paso });
                     }}
                     onChangeFechaEntrega={(fechaEntrega) => {
-                      itemFechaTocadaRef.current.add(item.id);
+                      setFechasFijadas((prev) => new Set(prev).add(item.id));
                       if (itemsEnEdicion && persistedItemIds.has(item.id))
                         setDatosItemEditadosIds((prev) => new Set([...prev, item.id]));
                       setItems((current) =>
@@ -8878,7 +8927,7 @@ function PropuestaFichaContenido({
                           candidate.id === item.id
                             ? {
                                 ...candidate,
-                                fechaEntrega: fechaEntrega || fechaEstimada,
+                                fechaEntrega: fechaEntrega || (!orden && admiteFechaDiferida ? "" : fechaEstimada),
                               }
                             : candidate,
                         ),
@@ -9148,7 +9197,7 @@ function PropuestaFichaContenido({
                   <FidelizacionCotizador
                     clienteId={clienteId}
                     presupuestoBaseId={presupuestoBase?.id}
-                    margen={costosFidelizacion?.margenMonto}
+                    margen={costosConsolidados?.margenMonto}
                     total={totalPropuestaAntesCanje}
                     moneda={moneda}
                     value={fidelizacionCanjePuntos}
@@ -9266,7 +9315,7 @@ function PropuestaFichaContenido({
           onGuardar={(item) => {
             if (!permisoProductosRef.current || !permisoTrabajoMedida) return;
             setItems(current => medidaItem ? current.map(i => i.id === item.id ? item : i) : [...current, item]);
-            if (item.fechaEntrega) itemFechaTocadaRef.current.add(item.id);
+            if (item.fechaEntrega) setFechasFijadas((prev) => new Set(prev).add(item.id));
             if (modoOrden && persistedItemIds.has(item.id)) setEditadosIds(prev => new Set(prev).add(item.id));
             setMedidaOpen(false); setMedidaItem(null); setOpenIds(new Set([item.id]));
           }}
@@ -9377,9 +9426,8 @@ function PropuestaFichaContenido({
               archivosOrigenItemIds: nuevo.archivosOrigenItemIds?.filter((id) => persistedItemIds.has(id)),
             }));
             if (copiadoEditItems?.length) {
-              for (const nuevo of nuevos) {
-                if (nuevo.fechaEntrega) itemFechaTocadaRef.current.add(nuevo.id);
-              }
+              const conFecha = nuevos.filter((nuevo) => nuevo.fechaEntrega).map((nuevo) => nuevo.id);
+              setFechasFijadas((prev) => new Set([...prev, ...conFecha]));
             }
             setItems((current) => {
               const base = cargaEditada

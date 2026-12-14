@@ -20,11 +20,18 @@ export function pagosPrevistos(
 
 // La emisión puede navegar a otra ficha. Sólo se recuerda la cantidad de
 // operaciones a revisar en esta pestaña, nunca datos de métodos ni importes.
+const cambioCobros = "ot:cambio-cobros-a-revisar";
+export function suscribirCobrosARevisar(actualizar: () => void) {
+  window.addEventListener(cambioCobros, actualizar);
+  return () => window.removeEventListener(cambioCobros, actualizar);
+}
+
 export function recordarCobrosARevisar(ordenId: string, cantidad: number) {
   try {
     const clave = "ot:cobros-a-revisar:" + ordenId;
     if (cantidad) sessionStorage.setItem(clave, String(cantidad));
     else sessionStorage.removeItem(clave);
+    window.dispatchEvent(new Event(cambioCobros));
   } catch {
     /* El aviso de emisión sigue disponible si el navegador bloquea storage. */
   }

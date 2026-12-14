@@ -15,7 +15,7 @@
 .titulo,
 .titulo span,
 .fila,
-.pago {
+.dato {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -33,7 +33,7 @@
   font-weight: 500;
 }
 .fila,
-.pago {
+.dato {
   text-align: left;
   padding: 6px;
   margin-inline: -6px;
@@ -41,19 +41,27 @@
   cursor: pointer;
 }
 .fila:hover,
-.pago:hover {
+.dato:hover {
   background: var(--surface-secondary, var(--muted));
 }
 .fila:focus-visible,
-.pago:focus-visible {
+.dato:focus-visible {
   outline: 2px solid var(--focus);
 }
 .fila svg:last-child,
-.pago svg {
+.dato svg {
   color: var(--muted-text);
   margin-left: auto;
 }
-.pago {
+.detalles {
+  color: var(--muted-text);
+  margin-bottom: 4px;
+}
+.dato > span {
+  display: grid;
+  gap: 3px;
+}
+.dato {
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
