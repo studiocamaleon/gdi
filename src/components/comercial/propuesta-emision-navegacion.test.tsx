@@ -15,6 +15,7 @@ import { productoDiseno } from "./__fixtures__/orden-diseno";
 import { productoRentabilidad } from "./__fixtures__/rentabilidad";
 import { ejemploMateriales } from "./__fixtures__/materiales-previstos";
 import { productoDePrueba, tallerDePrueba } from "./__fixtures__/produccion-prevista";
+import { simularEscenarios, type EntradaEscenarios } from "@/lib/escenarios-ot";
 import { proyectarDemoraNuevos } from "@/lib/flujo-produccion";
 import type { EntradaDemora, RespuestaDemora } from "@/hooks/use-demora-cotizacion";
 import type { CanalPresupuesto } from "./presupuesto-correo-dialog";
@@ -384,6 +385,7 @@ async function montar(
             cobros: true,
             tablero: mocks.agrupable,
             eta_capacidad: mocks.eta,
+            planificacion_avanzada: mocks.eta && mocks.conRuta,
             reportes_produccion: mocks.conPrecio,
           },
         }}
@@ -1186,6 +1188,50 @@ it("permite revisar el acomodo cotizado en Materiales aunque el plan no tenga pr
   expect(vista.textContent).toContain("PVC blanco · 3 mm");
   expect(vista.textContent).toContain("40,5% aprovechado");
   expect(vista.textContent).toContain("La previsión de stock no está habilitada");
+  expect(mocks.guardarBorrador).not.toHaveBeenCalled();
+  expect(mocks.crearOrden).not.toHaveBeenCalled();
+});
+
+it("compara prioridades desde Producción sin emitir, guardar ni cambiar la fecha elegida", async () => {
+  mocks.conRuta = true;
+  mocks.eta = true;
+  const simular = vi.fn(simularEscenarios);
+  vi.stubGlobal("Worker", class {
+    onmessage?: (evento: { data: unknown }) => void;
+    postMessage(entrada: EntradaDemora | EntradaEscenarios) {
+      const data = "nuevos" in entrada
+        ? proyectarDemoraNuevos(entrada)
+        : { resultado: simular(entrada) };
+      queueMicrotask(() => this.onmessage?.({ data }));
+    }
+    terminate() {}
+  });
+  await montar();
+  await click("Canal de prueba");
+  await click("Agregar producto ficticio");
+  await verTab("Producción");
+  await click("Planificación avanzada");
+  expect(simular).not.toHaveBeenCalled();
+  await click("Comparar escenarios");
+  const panel = container.querySelector('[aria-label="Planificación avanzada"]')!;
+  expect(simular).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ verDetalle: false }));
+  expect(panel.textContent).toContain("Impacto sobre otras órdenes");
+  expect(panel.textContent).toContain("10:20");
+  const opciones = panel.querySelectorAll<HTMLButtonElement>("[aria-pressed]");
+  expect(opciones).toHaveLength(3);
+  await act(async () => opciones[1].click());
+  expect(opciones[1].getAttribute("aria-pressed")).toBe("true");
+  expect(simular).toHaveBeenCalledTimes(1);
+  const campo = panel.querySelector<HTMLInputElement>('input[type="date"]')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(campo, "2026-12-16");
+    campo.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(panel.textContent).not.toContain("Impacto sobre otras órdenes");
+  await click("Comparar escenarios");
+  expect(panel.textContent).toContain("16/12/2026");
+  expect(simular.mock.calls[1][0].productos[0].fecha).toBe(simular.mock.calls[0][0].productos[0].fecha);
+  expect(mocks.guardar).not.toHaveBeenCalled();
   expect(mocks.guardarBorrador).not.toHaveBeenCalled();
   expect(mocks.crearOrden).not.toHaveBeenCalled();
 });

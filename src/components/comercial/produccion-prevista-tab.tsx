@@ -46,6 +46,7 @@ type Props = {
   distribuidos: string[];
   listos: string[];
   onProducto: (id?: string) => void;
+  planificacion?: ReactNode;
   children?: ReactNode;
 };
 
@@ -370,6 +371,7 @@ export function ProduccionPrevistaTab({
   listos,
   distribuidos,
   onProducto,
+  planificacion,
   children,
 }: Props) {
   const [vista, setVista] = useState("ruta");
@@ -478,6 +480,7 @@ export function ProduccionPrevistaTab({
       {listos.length > 0 && (
         <p className={s.pie}>Listos en mostrador, sin carga adicional · {listos.join(", ")}</p>
       )}
+      {planificacion}
       <Cargas plan={plan} taller={taller} fecha={fecha} />
       <div className={s.titulo}>
         <h3>Recorridos por producto</h3>

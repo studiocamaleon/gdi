@@ -51,6 +51,7 @@ import { PrevisionMaterialesPanel } from "./prevision-materiales-panel";
 import { getContextoPrevision } from "@/lib/eta-api";
 import { entregarItems } from "@/lib/entrega-api";
 import { duracionTaller, recetasDeOrden, resumirProduccion } from "@/lib/produccion-prevista";
+import { PlanificacionAvanzadaOT } from "./planificacion-avanzada-ot";
 import { ProduccionPrevistaTab } from "./produccion-prevista-tab";
 import { margenEntregaProducto } from "@/lib/margen-entrega-producto";
 import { describirEta, describirEtaOrden } from "@/lib/eta-fechas";
@@ -5163,6 +5164,8 @@ function PropuestaFichaContenido({
   const conCupones = useCapacidad("cupones");
   const conProyectos = useCapacidad("proyectos");
   const conEta = useCapacidad("eta_capacidad");
+  const conEscenarios = useCapacidad("planificacion_avanzada");
+  const verDetallePlan = usePuede("produccion.planificacion.ver");
   const conPrevision = useCapacidad("prevision_materiales");
   const impresionDocumentos = useImpresionDocumentos();
   const [confirmarEmisionDocumentos, setConfirmarEmisionDocumentos] = React.useState<"nueva" | "borrador" | null>(null);
@@ -9131,6 +9134,27 @@ function PropuestaFichaContenido({
               cotizando ? (
                 <ProduccionPrevistaTab
                   plan={produccionPrevista}
+                  planificacion={ordenTipo === "orden" && conDemoraSistema && conEscenarios && !emitirYEntregar && colasTaller && (
+                    <PlanificacionAvanzadaOT
+                      taller={colasTaller}
+                      verDetalle={verDetallePlan}
+                      calculando={calculandoEntrega}
+                      productos={recetas.map(({ item }, i) => ({
+                        receta: nuevosParaDemora[i],
+                        nombre: item.productoNombre,
+                        productoId: item.motorCodigo,
+                        cantidad: item.cantidad,
+                        fecha: entregasRevision.find(e => e.id === item.id)?.fecha,
+                        distribucion: entregasPrevias.propsPara(item).distribucion ?? item.distribucionEntregas,
+                      }))}
+                      leerPlan={id => entregasPrevias.leerParaSimular(items.find(i => i.id === id)!)}
+                      onProducto={id => {
+                        setTab("productos");
+                        setOpenIds(new Set([id]));
+                        focusOrdenProductoDetalle(id);
+                      }}
+                    />
+                  )}
                   taller={conDemoraSistema ? colasTaller : null}
                   conEta={conDemoraSistema}
                   calculando={calculandoEntrega}

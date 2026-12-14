@@ -175,5 +175,25 @@ export function useEntregasPrevias(
     );
   }
 
-  return { propsPara, paraGuardar, fechaPara };
+  // La simulación no debe crear snapshots ni cambiar la elección del vendedor.
+  async function leerParaSimular(item: PropuestaItem) {
+    const p = preparadas.current.get(item.id);
+    const distribucion = propsPara(item).distribucion ?? item.distribucionEntregas;
+    if (!distribucion) return null;
+    if (!distribucion.elegida || p?.editado || p?.escribiendo ||
+        (p && p.huellaFabricacion !== await huellaFabricacionPlan(entradaPara(item)))) {
+      throw new Error("Actualizá el cálculo y elegí una alternativa en Distribuir entregas.");
+    }
+    const { plan } = await apiRequest<VistaPlanEntrega>(
+      p ? ruta(p.cotizacionItemId) : `/ordenes-trabajo/items/${item.id}/planificacion-entregas`,
+    );
+    vinculoPlanPrevio(plan, distribucion.entregas, p?.vista?.plan?.version);
+    const actual = resumirDistribucion(plan);
+    if (!plan || plan.cantidad !== item.cantidad || actual?.entregas.some(
+      (e, i) => e.fechaSugerida !== distribucion.entregas[i]?.fechaSugerida,
+    )) throw new Error("Cambió el plan. Revisá las cantidades y fechas en Distribuir entregas.");
+    return plan.secuenciaElegida;
+  }
+
+  return { propsPara, paraGuardar, fechaPara, leerParaSimular };
 }
