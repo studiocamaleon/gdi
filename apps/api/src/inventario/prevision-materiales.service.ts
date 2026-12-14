@@ -33,6 +33,7 @@ export type MaterialPrevisto = {
   unidad: string | null;
   necesario: number | null;
   libre: number;
+  reservado: number;
   faltante: number | null;
   disponibleDesde: string | null;
   revisar: boolean;
@@ -167,7 +168,11 @@ export class PrevisionMaterialesService {
         ),
       ]);
       const demanda = await tx.necesidadMaterialOt.findMany({
-        where: { tenantId, id: { in: [...comprometidas.keys()] }, ...(reservasPropiasDe && { ordenId: { not: reservasPropiasDe } }) },
+        where: {
+          tenantId,
+          id: { in: [...comprometidas.keys()] },
+          ...(reservasPropiasDe && { ordenId: { not: reservasPropiasDe } }),
+        },
         select: { id: true, varianteId: true },
       });
       const asignado = new Map<string, Prisma.Decimal>();
@@ -203,19 +208,14 @@ export class PrevisionMaterialesService {
           unidad = v
             ? normalizeMaterialUnit(v.unidadStock ?? v.materiaPrima.unidadStock)
             : null;
-        const libre = stock
-          .filter((s) => s.varianteId === id)
-          .reduce(
-            (sum, s) =>
-              sum.plus(
-                pos(
-                  s.cantidadDisponible.minus(
-                    holds.get(`${id}:${s.ubicacionId}`) ?? 0,
-                  ),
-                ),
-              ),
-            D(0),
-          );
+        const saldos = stock.filter((s) => s.varianteId === id);
+        let reservado = D(0);
+        let libre = D(0);
+        for (const saldo of saldos) {
+          const retenido = holds.get(`${id}:${saldo.ubicacionId}`) ?? 0;
+          reservado = reservado.plus(retenido);
+          libre = libre.plus(pos(saldo.cantidadDisponible.minus(retenido)));
+        }
         const revisar =
           !v ||
           !v.activo ||
@@ -230,6 +230,7 @@ export class PrevisionMaterialesService {
           unidad,
           necesario: solicitud.cantidad?.toNumber() ?? null,
           libre: libre.toNumber(),
+          reservado: reservado.toNumber(),
           faltante: null,
           disponibleDesde: hoy,
           revisar,

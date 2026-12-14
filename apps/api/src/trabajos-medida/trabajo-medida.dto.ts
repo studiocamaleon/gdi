@@ -1,6 +1,8 @@
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
+  ArrayMinSize,
+  IsInt,
   ArrayUnique,
   IsArray,
   IsBoolean,
@@ -51,7 +53,31 @@ export class DescuentoMedidaDto {
   @IsNumber() @Min(0) @Max(1e10) valor!: number;
 }
 
+class PiezaMedidaDto {
+  @IsNumber() @Min(1) @Max(100000) anchoMm!: number;
+  @IsNumber() @Min(1) @Max(100000) altoMm!: number;
+  @IsInt() @Min(1) @Max(100000) cantidad!: number;
+}
+
+class FormatoMedidaDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(40)
+  @ValidateNested({ each: true })
+  @Type(() => PiezaMedidaDto)
+  piezas!: PiezaMedidaDto[];
+  @IsOptional() @IsUUID() varianteId?: string;
+  @IsOptional() @IsUUID() operacionClave?: string;
+  @IsNumber() @Min(0) @Max(1000) margenMm!: number;
+  @IsNumber() @Min(0) @Max(1000) separacionMm!: number;
+  @IsBoolean() rotar!: boolean;
+}
+
 export class TrabajoMedidaDto {
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => FormatoMedidaDto)
+  formato?: FormatoMedidaDto;
   @IsString() @MinLength(1) @MaxLength(200) nombre!: string;
   @IsString() @MaxLength(4000) descripcion!: string;
   @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(1e7) cantidad!: number;

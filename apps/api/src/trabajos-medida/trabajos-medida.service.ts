@@ -22,6 +22,7 @@ import type {
 import { calcularTrabajoMedida } from './trabajo-medida.calculo';
 import { TrabajoMedidaDto } from './trabajo-medida.dto';
 import { exigirTrabajoMedida } from './trabajo-medida.permiso';
+import { calcularSoporte, validarMedidas } from './soporte-medida';
 
 const json = (v: unknown) =>
   JSON.parse(JSON.stringify(v)) as Prisma.InputJsonValue;
@@ -132,6 +133,7 @@ export class TrabajosMedidaService {
     exigirTrabajoMedida(auth);
     await this.capacidades.exigir(auth.tenantId, 'cotizacion');
     const tenantId = auth.tenantId;
+    validarMedidas(dto);
     if (!dto.nombre.trim())
       throw new BadRequestException('Ingresá el nombre del trabajo.');
     if (!dto.produccion || !dto.operaciones.length)
@@ -360,15 +362,23 @@ export class TrabajosMedidaService {
     );
     const decimales =
       regional.redondeoPrecio === 'entero' ? 0 : regional.moneda.decimales;
+    const soporte = await calcularSoporte(
+      this.prisma,
+      auth,
+      dto,
+      cambio,
+      decimales,
+    );
     const c = calcularTrabajoMedida(
       dto,
       tarifas,
       impuestos,
       comisiones,
       decimales,
+      soporte?.material.costoTotal,
     );
     const cantidad = dto.cantidad;
-    // Los importes y las tarifas son económicos; no generan materiales de inventario.
+    // Sólo el soporte explícito crea una necesidad. Los gastos libres siguen siendo importes.
     const trabajoMedida = {
       ...dto,
       cotizacionId: undefined,
@@ -419,9 +429,20 @@ export class TrabajosMedidaService {
               origenTiempo: 'manual_comercial',
             }
           : undefined,
-      materiales: [],
+      materiales:
+        soporte && o.clave === dto.formato?.operacionClave
+          ? [soporte.material]
+          : [],
+      nestingResult:
+        o.clave === dto.formato?.operacionClave
+          ? soporte?.nestingResult
+          : undefined,
       cargosDirectosPaso: [],
-      costoTotal: o.costo,
+      costoTotal:
+        o.costo +
+        (soporte && o.clave === dto.formato?.operacionClave
+          ? soporte.material.costoTotal
+          : 0),
     }));
     const desglosePrecio = {
       precioConfig: {

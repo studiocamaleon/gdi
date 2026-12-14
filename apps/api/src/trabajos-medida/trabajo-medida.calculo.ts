@@ -13,6 +13,7 @@ export function calcularTrabajoMedida(
   impuestos: ImpuestoSnapshot[],
   comisiones: ComisionSnapshot[],
   decimales: number,
+  costoSoporte = 0,
 ) {
   const r = (v: Decimal.Value) =>
     new Decimal(v).toDecimalPlaces(decimales).toNumber();
@@ -32,7 +33,7 @@ export function calcularTrabajoMedida(
       costo: r(new Decimal(o.horas ?? 0).mul(tarifa ?? 0)),
     };
   });
-  let materiales = r(dto.costos.materiales);
+  let materiales = r(new Decimal(dto.costos.materiales).plus(costoSoporte));
   let otros = r(Decimal.sum(0, ...dto.costos.otros.map((o) => o.costo)));
   const horas = r(Decimal.sum(0, ...operaciones.map((o) => o.costo)));
   if (dto.costos.modo === 'TOTAL') {
@@ -41,12 +42,15 @@ export function calcularTrabajoMedida(
       !Number.isFinite(dto.costos.totalEstimado)
     )
       throw new BadRequestException('Ingresá el costo total aproximado.');
-    if (r(dto.costos.totalEstimado) < horas)
+    const minimo = r(new Decimal(horas).add(costoSoporte));
+    if (r(dto.costos.totalEstimado) < minimo)
       throw new BadRequestException(
-        'El costo total aproximado debe incluir al menos el costo de las horas cargadas.',
+        costoSoporte
+          ? 'El costo total aproximado debe cubrir el soporte y las horas cargadas.'
+          : 'El costo total aproximado debe incluir al menos el costo de las horas cargadas.',
       );
-    materiales = 0;
-    otros = r(new Decimal(dto.costos.totalEstimado).sub(horas));
+    materiales = costoSoporte;
+    otros = r(new Decimal(dto.costos.totalEstimado).sub(minimo));
   }
   const costo = r(new Decimal(materiales).add(otros).add(horas));
   const externosPct = impuestos
