@@ -1735,8 +1735,13 @@ export class OrdenesTrabajoService {
     const recalcularEntrega = conversion && await this.capacidades.puedeOperar(auth.tenantId, 'eta_capacidad');
     const regional = await regionalDelTenant(this.prisma, auth.tenantId);
     this.validarEmision(estadoInicial, payload.clienteId ?? null);
-    const diferirFecha = emitida && !conversion && !payload.fechaEntrega && payload.diferirFechaEntrega === true
+    const entregaPorConfirmar = !conversion && !payload.fechaEntrega && payload.diferirFechaEntrega === true
       && await this.capacidades.puedeOperar(auth.tenantId, 'eta_capacidad');
+    const diferirFecha = emitida && entregaPorConfirmar;
+    // Al guardar productos con y sin fecha, la última fecha conocida no
+    // compromete la entrega del resto del borrador. Al emitir se validan todos.
+    const borradorSinFecha = estadoInicial === 'borrador' && entregaPorConfirmar
+      && payload.items.some((item) => !item.fechaEntrega);
     if (!recalcularEntrega && !diferirFecha) this.validarFechaEntregaEmision(
       estadoInicial,
       payload.fechaEntrega ?? null,
@@ -2373,7 +2378,9 @@ export class OrdenesTrabajoService {
             usuarioId: auth.userId, usuarioNombre,
           } });
         }
-        const fechaFinal = diferirFecha ? null : await actualizarFechaFinalOrden(tx, auth.tenantId, orden.id);
+        const fechaFinal = diferirFecha || borradorSinFecha
+          ? null
+          : await actualizarFechaFinalOrden(tx, auth.tenantId, orden.id);
         await vincularEntregasAlCrear(
           tx,
           auth.tenantId,

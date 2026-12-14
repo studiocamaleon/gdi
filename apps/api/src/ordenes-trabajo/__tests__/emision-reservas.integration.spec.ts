@@ -715,6 +715,26 @@ describe('Emisión OT → reservas y necesidades de compras', () => {
     };
   };
 
+  it('conserva un borrador mixto con entrega por confirmar y una fecha individual acordada', async () => {
+    await prepararConversion(2);
+    delete payload.fechaEntrega;
+    delete payload.items[0].fechaEntrega;
+    payload.items[1].fechaEntrega = '2099-10-15';
+    const borrador = await ordenes.create(auth, {
+      ...payload,
+      estado: 'borrador',
+      diferirFechaEntrega: true,
+    });
+    const orden = await db.ordenTrabajo.findUniqueOrThrow({
+      where: { id: borrador.id },
+      select: { fechaEntrega: true, items: { select: { fechaEntrega: true } } },
+    });
+    expect(orden.fechaEntrega).toBeNull();
+    expect(orden.items.map((i) => i.fechaEntrega)).toEqual(
+      expect.arrayContaining([null, new Date('2099-10-15T00:00:00Z')]),
+    );
+  });
+
   it('confirma e identifica la OT antes del ETA, recupera un turno perdido y reintenta el aviso con fecha', async () => {
     await prepararConversion(1);
     delete payload.fechaEntrega;
