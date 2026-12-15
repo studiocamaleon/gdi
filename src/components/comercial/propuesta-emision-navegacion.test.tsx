@@ -539,6 +539,26 @@ async function preparar() {
   expect(mocks.confirmar).not.toBeNull();
 }
 
+it("abre el paso de Planificación en otra pestaña sin perder la protección de la OT", async () => {
+  await montar();
+  await click("Agregar producto ficticio");
+  const enlace = document.createElement("a");
+  enlace.href = "/produccion/planificacion?paso=corte-demo";
+  enlace.target = "_blank";
+  enlace.rel = "noopener noreferrer";
+  container.append(enlace);
+  const abrir = vi.fn((event: Event) => event.preventDefault());
+  enlace.addEventListener("click", abrir);
+  await act(async () => enlace.click());
+  expect(abrir).toHaveBeenCalledOnce();
+  expect(document.body.textContent).not.toContain("Descartar y salir");
+  expect(avisoDeSalida()).toBe(true);
+
+  enlace.target = "_self";
+  await act(async () => enlace.click());
+  expect(document.body.textContent).toContain("Descartar y salir");
+});
+
 it("permite descargar el PDF sin salir ni perder la protección de cambios", async () => {
   await montar();
   await click("Agregar producto ficticio");

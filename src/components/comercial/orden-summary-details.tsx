@@ -13,6 +13,7 @@ export function OrdenSummaryDetails({
   clienteTelefono,
   campana,
   fecha,
+  fechaSugerida,
   vendedor,
   onShowData,
   children,
@@ -21,6 +22,7 @@ export function OrdenSummaryDetails({
   clienteTelefono?: string | null;
   campana?: string;
   fecha: string;
+  fechaSugerida?: boolean;
   vendedor: string;
   onShowData?: () => void;
   children: ReactNode;
@@ -51,7 +53,7 @@ export function OrdenSummaryDetails({
         <div className={s.field}>
           <CalendarDays aria-hidden />
           <div>
-            <dt>Fecha de entrega</dt>
+            <dt>{fechaSugerida ? "Entrega sugerida" : "Fecha de entrega"}</dt>
             <dd className={s.date}>
               <span>{fecha}</span>
               {onShowData ? (

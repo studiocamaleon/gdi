@@ -3942,6 +3942,7 @@ export function OrdenProductoDetalle({
   expanded,
   entregaRef,
   fechaAlEmitir,
+  fechaSugerida,
   etaSistema,
   ahoraEta,
   margenEtaDias = 0,
@@ -3965,6 +3966,7 @@ export function OrdenProductoDetalle({
   objetivoMargen?: number;
   entregaRef?: React.Ref<EntregaProductoHandle>;
   fechaAlEmitir?: string;
+  fechaSugerida?: boolean;
   /** ETA simulada del item contra las colas del taller (fase 3); null = sin dato. */
   etaSistema?: SimulacionItem | null;
   ahoraEta?: Date;
@@ -4238,7 +4240,7 @@ export function OrdenProductoDetalle({
                   <>
                     <div className={itemStyles.deliveryRow}>
                       <span className={itemStyles.deliveryLabel}>
-                        Entrega prevista
+                        {fechaSugerida ? "Entrega sugerida · Por confirmar" : "Entrega prevista"}
                       </span>
                       {entregaInmediataFecha || (readOnly && !editarFecha) ? (
                         <span className={itemStyles.deliveryValue}>
@@ -6465,7 +6467,11 @@ function PropuestaFichaContenido({
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
         return;
       const anchor = (event.target as HTMLElement).closest?.("a[href]");
-      if (!anchor || anchor.hasAttribute("download")) return;
+      if (
+        !anchor ||
+        anchor.hasAttribute("download") ||
+        anchor.getAttribute("target")?.toLowerCase() === "_blank"
+      ) return;
       const href = anchor.getAttribute("href");
       if (!href || href.startsWith("#")) return;
       event.preventDefault();
@@ -8284,6 +8290,11 @@ function PropuestaFichaContenido({
                     ? orden.proyectoCampana.nombre
                     : undefined)
                 }
+                fechaSugerida={!!fechaRevision && entregasRevision.some(
+                  (e) => e.sugerida && e.fecha === fechaRevision,
+                ) && !entregasRevision.some(
+                  (e) => !e.sugerida && e.fecha === fechaRevision,
+                )}
                 fecha={entregaDiferida ? "Por confirmar" : formatFechaOrden(
                   cotizando && ordenTipo === "orden" ? fechaRevision ?? null : fechaFinalVisible || orden?.fechaEntrega || null,
                 )}
@@ -9035,6 +9046,7 @@ function PropuestaFichaContenido({
                       if (detalle) entregasRefs.current.set(item.id, detalle);
                       else entregasRefs.current.delete(item.id);
                     }}
+                    fechaSugerida={entregasRevision[index]?.sugerida}
                     fechaAlEmitir={!orden && admiteFechaDiferida
                       ? entregasRevision[index]?.fecha ?? ""
                       : undefined}
@@ -9145,6 +9157,7 @@ function PropuestaFichaContenido({
                         productoId: item.motorCodigo,
                         cantidad: item.cantidad,
                         fecha: entregasRevision.find(e => e.id === item.id)?.fecha,
+                        sugerida: entregasRevision.find(e => e.id === item.id)?.sugerida,
                         distribucion: entregasPrevias.propsPara(item).distribucion ?? item.distribucionEntregas,
                       }))}
                       leerPlan={id => entregasPrevias.leerParaSimular(items.find(i => i.id === id)!)}

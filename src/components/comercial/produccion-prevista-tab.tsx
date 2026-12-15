@@ -21,6 +21,7 @@ import { ActionButton } from "@/components/design-system/action-button";
 import { SegmentedControl } from "@/components/design-system/choice-controls";
 import { NotaProduccion } from "@/components/produccion/nota-produccion";
 import { formatFechaOrden } from "@/lib/ordenes-trabajo";
+import { tiempoTranscurrido } from "@/lib/recomendacion-escenarios";
 import { formatUnidad } from "@/lib/propuestas";
 import {
   contarCola,
@@ -32,7 +33,7 @@ import {
 import ruta from "@/components/productos-servicios/ruta-workflow-editor.module.css";
 import s from "./produccion-prevista.module.css";
 
-type Entrega = { id: string; fecha?: string; plazo?: "ok" | "tarde" | "sin-margen" };
+type Entrega = { id: string; fecha?: string; sugerida?: boolean; plazo?: "ok" | "tarde" | "sin-margen" };
 type Producto = ProduccionPrevista["productos"][number];
 type Formato = (d: Date) => string;
 type Props = {
@@ -167,7 +168,7 @@ function Nodo({ paso, fecha, depende }: { paso: PasoPrevisto; fecha: Formato; de
             <span>
               {fecha(horario.inicio)} → {fecha(horario.fin)}
             </span>
-            {horario.esperaMin > 0 && <span>Espera previa · {duracionTaller(horario.esperaMin)}</span>}
+            {horario.esperaMin > 0 && <span>Espera previa · {tiempoTranscurrido(horario.esperaMin)}</span>}
             {horario.preparacionMin > 0 && (
               <span>Separación posterior · {duracionTaller(horario.preparacionMin)}</span>
             )}
@@ -335,7 +336,7 @@ function Cargas({ plan, taller, fecha }: Pick<Props, "plan" | "taller"> & { fech
                   <>
                     <td data-titulo="En cola">{c.id ? (cola.get(c.id) ?? 0) : "—"}</td>
                     <td data-titulo="Mayor espera">
-                      {c.espera == null ? "—" : duracionTaller(c.espera)}
+                      {c.espera == null ? "—" : tiempoTranscurrido(c.espera)}
                     </td>
                     <td data-titulo="Fin previsto">
                       {c.hasta && c.programados === c.pasos
@@ -450,7 +451,7 @@ export function ProduccionPrevistaTab({
             </dt>
             <dd>
               {espera?.espera
-                ? duracionTaller(espera.espera)
+                ? tiempoTranscurrido(espera.espera)
                 : cargando
                   ? "Calculando…"
                   : !plan.operativos
@@ -520,7 +521,7 @@ export function ProduccionPrevistaTab({
                 )}
                 {entrega && (
                   <small>
-                    Entrega · {entrega.fecha ? formatFechaOrden(entrega.fecha) : "Por confirmar"}
+                    {entrega.sugerida ? "Sugerencia" : "Entrega"} · {entrega.fecha ? formatFechaOrden(entrega.fecha) : "Por confirmar"}
                   </small>
                 )}
               </span>
@@ -533,7 +534,9 @@ export function ProduccionPrevistaTab({
             )}
             {!lotes && entrega?.plazo && entrega.plazo !== "ok" && (
               <p className={s.mensaje}>
-                {entrega.plazo === "tarde"
+                {entrega.sugerida
+                  ? "La previsión cambió. Revisá la fecha sugerida antes de confirmar."
+                  : entrega.plazo === "tarde"
                   ? "El taller terminaría después de la entrega elegida."
                   : "La entrega deja menos margen que el sugerido."}
               </p>

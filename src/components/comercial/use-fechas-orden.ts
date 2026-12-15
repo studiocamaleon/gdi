@@ -122,7 +122,9 @@ export function useFechasOrden({
             .filter((f): f is string => !!f)
             .sort()[0]
         : undefined;
-      return { id: item.id, fecha: fecha || undefined, plazo, primeraParcial };
+      const sugerida = !!fecha && !item.listoEnMostrador && !fechasFijadas.has(item.id) &&
+        !distribucion?.elegida && conDemoraSistema;
+      return { id: item.id, fecha: fecha || undefined, sugerida, plazo, primeraParcial };
     });
   }, [
     cotizando,
@@ -130,6 +132,8 @@ export function useFechasOrden({
     emitirYEntregar,
     items,
     existente,
+    fechasFijadas,
+    conDemoraSistema,
     fechaAlEmitir,
     entregasPrevias,
     calculando,
