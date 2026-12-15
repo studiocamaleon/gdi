@@ -1,4 +1,5 @@
 import { gruposCompromiso } from "../../apps/api/src/planificacion-entregas/grupos-compromiso";
+import { diagnosticarCapacidad } from "./diagnostico-escenarios";
 import { describirEta } from "./eta-fechas";
 import {
   itemsDePrevision,
@@ -24,6 +25,8 @@ export type ProductoEscenario = {
   nombre: string;
   productoId: string;
   fecha?: string;
+  // Una ETA automática nunca se presenta como fecha acordada.
+  sugerida?: boolean;
   cantidad: number;
   distribucion?: ResumenDistribucion | null;
   secuencia?: NonNullable<VistaPlanEntrega["plan"]>["secuenciaElegida"];
@@ -32,6 +35,7 @@ export type EntradaEscenarios = {
   taller: TallerPrevisto;
   productos: ProductoEscenario[];
   priorizar?: string;
+  compararProductos?: boolean;
   desde?: string;
   verDetalle: boolean;
 };
@@ -39,6 +43,9 @@ export type EntradaEscenarios = {
 type Cambio = "atraso" | "ya-tarde" | "pierde-margen" | "mas-tarde" | "sin-fecha";
 export type Impacto = {
   numero: string;
+  producto: string;
+  lote?: string;
+  pasoId?: string;
   demoraMin: number;
   cambio: Cambio;
   entrega: string | null;
@@ -85,13 +92,18 @@ function impacto(
   const ordenes = new Set<string>();
   const detalle: Impacto[] = [];
   let atrasos = 0,
+    yaTarde = 0,
     pierdenMargen = 0,
     sinComparar = 0,
     desplazados = 0;
   const porPaso = new Map(sim.traza.map((p) => [p.pasoId, p]));
+  const afectados = new Map<string, string>();
   for (const paso of base.traza) {
     const actual = porPaso.get(paso.pasoId);
-    if (actual && (actual.inicio > paso.inicio || actual.fin > paso.fin)) desplazados++;
+    if (actual && (actual.inicio > paso.inicio || actual.fin > paso.fin)) {
+      desplazados++;
+      if (!afectados.has(paso.itemId)) afectados.set(paso.itemId, paso.pasoId);
+    }
   }
   for (const grupo of grupos) {
     const antes = cierre(grupo, base),
@@ -123,10 +135,14 @@ function impacto(
           ? "pierde-margen"
           : "mas-tarde";
     if (cambio === "atraso") atrasos++;
+    if (cambio === "ya-tarde") yaTarde++;
     if (cambio === "pierde-margen") pierdenMargen++;
     if (verDetalle && raiz.ordenNumero)
       detalle.push({
         numero: raiz.ordenNumero,
+        producto: raiz.loteEntrega?.productoNombre || raiz.nombre || "Producto",
+        lote: raiz.loteEntrega?.nombre,
+        pasoId: grupo.map((i) => afectados.get(i.id)).find(Boolean),
         cambio,
         entrega,
         antes,
@@ -138,7 +154,7 @@ function impacto(
   detalle.sort(
     (a, b) => prioridad.indexOf(a.cambio) - prioridad.indexOf(b.cambio) || b.demoraMin - a.demoraMin,
   );
-  return { ordenes: ordenes.size, atrasos, pierdenMargen, sinComparar, desplazados, detalle };
+  return { ordenes: ordenes.size, atrasos, yaTarde, pierdenMargen, sinComparar, desplazados, detalle };
 }
 
 function preparar(p: ProductoEscenario, piso: number): ItemHipotetico {
@@ -270,19 +286,26 @@ function entregas(taller: TallerPrevisto, productos: ProductoEscenario[], sim: R
       cantidad: number,
       fecha: string | undefined | null,
       proyeccion: SimulacionItem,
-    ) => ({ id, lote, cantidad, fecha, ...plazo(taller, proyeccion, p.productoId, fecha) });
+      sugerida = p.sugerida === true,
+    ) => ({ id, lote, cantidad, fecha, sugerida, ...plazo(taller, proyeccion, p.productoId, fecha) });
     if (!p.distribucion) return [fila(null, p.cantidad, p.fecha, eta)];
     return p.distribucion.entregas.map((e, i) => {
       const claves = p.secuencia!.terminales.find((t) => t.clave === e.clave)!.pasos;
       const pasos = claves.flatMap((k) => traza.get(id + ":" + k) ?? []);
       const fin =
         pasos.length === claves.length ? new Date(Math.max(...pasos.map((op) => +op.fin))) : null;
-      return fila(nombreLoteEntrega(i), e.cantidad, e.fechaSolicitada || e.fechaSugerida, {
-        ...eta,
-        finEstimado: fin,
-        sinEstimar: !fin,
-        motivoSinEstimar: fin ? undefined : eta.motivoSinEstimar,
-      });
+      return fila(
+        nombreLoteEntrega(i),
+        e.cantidad,
+        e.fechaSolicitada || e.fechaSugerida,
+        {
+          ...eta,
+          finEstimado: fin,
+          sinEstimar: !fin,
+          motivoSinEstimar: fin ? undefined : eta.motivoSinEstimar,
+        },
+        !e.fechaSolicitada,
+      );
     });
   });
 }
@@ -292,6 +315,7 @@ export function simularEscenarios({
   productos,
   desde,
   priorizar,
+  compararProductos,
   verDetalle,
 }: EntradaEscenarios) {
   if (!productos.length) throw new Error("Agregá un producto que requiera producción.");
@@ -307,29 +331,29 @@ export function simularEscenarios({
   const libre = correr(nuevos);
   const protegidos = nuevos.map((n) => esperarTurno(taller, base, n));
   const ordinarios = nuevos.map((n, i) => (productos[i].secuencia?.esperarCola ? protegidos[i] : n));
-  const prioridad = new Set(priorizar ? [priorizar] : nuevos.map((i) => i.id));
-  // Si un producto comparte una operación con otro, también necesita
-  // liberar las operaciones previas al lote común.
   const origenes = new Map(nuevos.flatMap((n) => n.pasos.map((p) => [p.id, n.id] as const)));
   const porId = new Map(nuevos.map((n) => [n.id, n]));
-  for (const id of prioridad) {
-    for (const paso of porId.get(id)?.pasos ?? []) {
-      for (const clave of paso.predecesorPasoIds ?? []) {
-        const origen = origenes.get(clave);
-        if (origen) prioridad.add(origen);
+  const propios = new Set(porId.keys());
+  function conPrioridad(id?: string) {
+    const prioridad = id ? new Set([id]) : new Set(propios);
+    // También hay que liberar el trabajo previo al lote compartido.
+    for (const clave of prioridad) {
+      for (const paso of porId.get(clave)?.pasos ?? []) {
+        for (const dependencia of paso.predecesorPasoIds ?? []) {
+          const origen = origenes.get(dependencia);
+          if (origen) prioridad.add(origen);
+        }
       }
     }
+    return ordinarios.map((i) => (prioridad.has(i.id) ? { ...i, prioridadPlanificacion: -1 } : i));
   }
-  const urgentes = ordinarios.map((i) =>
-    prioridad.has(i.id) ? { ...i, prioridadPlanificacion: -1 } : i,
-  );
   const incierta = (s: ResultadoSimulacion) =>
     [...s.porItem.values()].some(
       (e) => e.parcial || e.asumeDesbloqueo || e.sinEstimar || !e.finEstimado,
     );
   const condicional = incierta(base);
   const esperaElegida = productos.some((p) => p.secuencia?.esperarCola);
-  function evaluar(tipo: "normal" | "urgente" | "cola", items: TableroItemData[]) {
+  function evaluar(tipo: "normal" | "urgente" | "cola", items: TableroItemData[], preferido?: string) {
     const sim = correr([...taller.enCola, ...items]);
     const filas = entregas(taller, productos, sim);
     const completa =
@@ -343,6 +367,9 @@ export function simularEscenarios({
       : null;
     return {
       tipo,
+      preferido,
+      avisos: diagnosticarCapacidad(taller, [...taller.enCola, ...items], sim, propios, verDetalle),
+      sinMargen: filas.filter((f) => !f.sugerida && f.nivel === "sin-margen").length,
       esperaElegida,
       fin,
       filas,
@@ -354,11 +381,23 @@ export function simularEscenarios({
             .at(-1)
         : null,
       impacto: impacto(taller, grupos, base, sim, verDetalle),
-      cuello: completa && tipo !== "cola" && !esperaElegida ? cuello(taller, nuevos, sim, libre) : null,
-      vencidas: filas.filter((f) => f.nivel === "tarde").length,
+      cuello:
+        completa && tipo !== "cola" && !esperaElegida
+          ? cuello(taller, nuevos, sim, preferido ? correr(items) : libre)
+          : null,
+      vencidas: filas.filter((f) => !f.sugerida && f.nivel === "tarde").length,
     };
   }
-  return [evaluar("normal", ordinarios), evaluar("urgente", urgentes), evaluar("cola", protegidos)];
+  const escenarios = [
+    evaluar("normal", ordinarios),
+    evaluar("urgente", conPrioridad(priorizar), priorizar || undefined),
+    evaluar("cola", protegidos),
+  ];
+  if (compararProductos && !priorizar && ordinarios.length > 1) {
+    for (const producto of ordinarios)
+      escenarios.push(evaluar("urgente", conPrioridad(producto.id), producto.id));
+  }
+  return escenarios;
 }
 
 export type EscenarioOT = ReturnType<typeof simularEscenarios>[number];

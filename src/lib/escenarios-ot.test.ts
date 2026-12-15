@@ -1,3 +1,4 @@
+import { agruparImpacto, recomendarEscenario, tiempoTranscurrido } from "./recomendacion-escenarios";
 import { it, expect, vi, afterEach } from "vitest";
 import {
   tallerDePrueba,
@@ -15,6 +16,7 @@ function trabajo(id: string, min: number, estacion = "corte") {
         familiaCodigo: estacion,
         nombre: "Cortar",
         clave: "inicio",
+        demandaHumana: { version: 1, verificada: true, fases: [{ minutos: min, personas: 0 }] },
         centroCostoId: null,
         duracionMin: min,
       },
@@ -215,7 +217,10 @@ afterEach(() => vi.unstubAllGlobals());
 it("el worker sólo devuelve totales sin permiso, sin ID, nombres ni trazas de otras órdenes", async () => {
   const e = caso();
   e.verDetalle = false;
-  const scope = { postMessage: vi.fn(), onmessage: vi.fn<(event: MessageEvent<EntradaEscenarios>) => void>() };
+  const scope = {
+    postMessage: vi.fn(),
+    onmessage: vi.fn<(event: MessageEvent<EntradaEscenarios>) => void>(),
+  };
   vi.stubGlobal("self", scope);
   await import("../hooks/escenarios-ot.worker");
   scope.onmessage({ data: structuredClone(e) } as MessageEvent<EntradaEscenarios>);
@@ -224,4 +229,131 @@ it("el worker sólo devuelve totales sin permiso, sin ID, nombres ni trazas de o
   expect(JSON.stringify(datos)).not.toMatch(
     /OT-20|Cliente reservado|orden-ajena|reservasHumanas|traza/,
   );
+});
+
+it("compara cada producto y el pedido completo en el mismo instante sin cambiar los otros escenarios", () => {
+  const e = caso();
+  e.productos.push({ ...e.productos[0], receta: trabajo("segundo", 60, "armado") });
+  const r = simularEscenarios({ ...e, compararProductos: true });
+  expect(r).toHaveLength(5);
+  expect(r.slice(3).map((p) => p.preferido)).toEqual(["nuevo", "segundo"]);
+  expect(r.slice(0, 3)).toEqual(simularEscenarios(e));
+  expect(r[3]).toEqual(simularEscenarios({ ...e, priorizar: "nuevo" })[1]);
+  expect(r[4]).toEqual(simularEscenarios({ ...e, priorizar: "segundo" })[1]);
+  expect(recomendarEscenario(r, "2026-12-14")).toMatchObject({
+    indice: 0,
+    cumple: false,
+    algunaCumple: true,
+  });
+});
+it("prefiere una prioridad individual si permite cumplir el objetivo con menor impacto", () => {
+  const e = caso();
+  e.productos[0].sugerida = true;
+  e.productos[0].fecha = "2026-12-15";
+  e.taller.enCola[0].fechaEntrega = "2026-12-17";
+  const [normal, urgente, cola] = simularEscenarios(e);
+  const individual = { ...urgente, preferido: "nuevo" };
+  const todos = { ...urgente, impacto: { ...urgente.impacto, ordenes: 3 } };
+  const r = [normal, todos, cola, individual];
+  expect(recomendarEscenario(r)?.indice).toBe(0);
+  expect(recomendarEscenario(r, "2026-12-14")).toMatchObject({ indice: 3, cumple: true });
+  expect(recomendarEscenario(r, "2026-12-13")).toMatchObject({ cumple: false, algunaCumple: false });
+  expect(recomendarEscenario([normal, { ...normal, tipo: "urgente" }])?.indice).toBe(0);
+  expect(recomendarEscenario([{ ...normal, fin: null }])).toBeNull();
+  expect(
+    recomendarEscenario([{ ...normal, impacto: { ...normal.impacto, sinComparar: 1 } }]),
+  ).toBeNull();
+});
+it("puede ceder el turno si el cliente acepta una fecha posterior a la sugerida", () => {
+  const e = caso();
+  e.productos[0].sugerida = true;
+  e.productos[0].fecha = "2026-12-14";
+  const [normal, , cola] = simularEscenarios(e);
+  expect(normal.filas[0].nivel).toBe("tarde");
+  expect(normal.vencidas).toBe(0);
+  const posterior = { ...cola, fecha: "2026-12-16" };
+  const ocupa = { ...normal, impacto: { ...normal.impacto, ordenes: 1 } };
+  expect(recomendarEscenario([ocupa, posterior])?.indice).toBe(0);
+  expect(recomendarEscenario([ocupa, posterior], "2026-12-16")?.indice).toBe(1);
+  e.productos[0].sugerida = false;
+  expect(simularEscenarios(e)[0].vencidas).toBe(1);
+});
+
+it("informa el paso y su motivo sólo a Planificación, sin exponer datos de otra OT a ventas", () => {
+  const e = caso();
+  const otra = itemsDePrevision([trabajo("oculto", 80, "sin-configurar")])[0];
+  Object.assign(otra, { nombre: "Trabajo privado", ordenNumero: "OT-reservada" });
+  Object.assign(otra.pasos[0], {
+    nombre: "Proceso reservado",
+    requiereMaquina: true,
+    maquinaId: "prensa-ajena",
+  });
+  e.taller.enCola.push(otra);
+  const normal = simularEscenarios(e)[0];
+  expect(normal.avisos).toMatchObject([
+    {
+      numero: "OT-reservada",
+      paso: "Proceso reservado",
+      pasoId: "oculto:inicio",
+      motivo: "Sin estación",
+      accion: expect.stringContaining("máquina"),
+    },
+  ]);
+  expect(recomendarEscenario([normal])).toMatchObject({ provisional: true });
+  const anonimo = simularEscenarios({ ...e, verDetalle: false });
+  expect(anonimo[0].avisos).toMatchObject([{ motivo: "Sin estación", cantidad: 1 }]);
+  expect(JSON.stringify(anonimo)).not.toMatch(
+    /oculto|OT-reservada|reservado|Trabajo privado|prensa-ajena/,
+  );
+  e.taller.enCola[1].ordenNumero = "";
+  expect(JSON.stringify(simularEscenarios(e))).not.toContain("Proceso reservado");
+});
+it("identifica un bloqueo de la cola y evita recomendar un producto propio sin estación", () => {
+  const e = caso();
+  e.taller.enCola[0].pasos[0].estado = "bloqueado";
+  e.productos[0].receta = trabajo("propio", 60, "sin-estacion");
+  const r = simularEscenarios(e);
+  expect(r[0].avisos).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ motivo: "Paso bloqueado" }),
+      expect.objectContaining({ motivo: "Sin estación", productoId: "propio" }),
+    ]),
+  );
+  expect(recomendarEscenario(r)).toBeNull();
+});
+it("conserva nombre y número de lote, cuenta una OT y no suma retrasos simultáneos", () => {
+  const e = caso();
+  e.taller.enCola = itemsDePrevision([trabajo("a", 30), trabajo("b", 40)]).map((i, k) => ({
+    ...i,
+    ordenNumero: "OT-8",
+    ordenId: "ot-ocho",
+    fechaEntrega: "2026-12-11",
+    loteEntregaId: "lote" + k,
+    loteEntrega: {
+      id: "lote" + k,
+      nombre: k ? "Lote B" : "Lote A",
+      productoNombre: "Exhibidor",
+      cantidad: 5,
+      unidad: "u",
+      esProductoDelLote: true,
+    },
+  }));
+  const impacto = simularEscenarios(e)[1].impacto;
+  expect(impacto).toMatchObject({ ordenes: 1, yaTarde: 2, atrasos: 0 });
+  expect(agruparImpacto(impacto.detalle)).toMatchObject([
+    {
+      numero: "OT-8",
+      mayorDemora: 120,
+      productos: [
+        { producto: "Exhibidor", lote: "Lote A" },
+        { producto: "Exhibidor", lote: "Lote B" },
+      ],
+    },
+  ]);
+});
+it("muestra tiempos transcurridos largos en días completos, horas y minutos", () => {
+  expect(tiempoTranscurrido(1440)).toBe("1 día");
+  expect(tiempoTranscurrido(312 * 60 + 56)).toBe("13 días 56 min");
+  expect(tiempoTranscurrido(101 * 60 + 14)).toBe("4 días 5 h 14 min");
+  expect(tiempoTranscurrido(59)).toBe("59 min");
 });
