@@ -1,3 +1,4 @@
+import { contextoLoteTablero } from '../ordenes-trabajo/tablero-contexto-lote';
 import { RequiereCapacidad } from '../suscripciones/capacidad.guard';
 import { Controller, Get, Post, Query } from '@nestjs/common';
 import { CurrentSession } from '../auth/current-auth.decorator';
@@ -16,13 +17,26 @@ export class EtaController {
   @Get('contexto-prevision')
   async contextoPrevision(@CurrentSession() auth: CurrentAuth) {
     const contexto = await this.eta.contextoSimulacion(auth.tenantId);
+    const detalle = auth.permisos?.has('produccion.planificacion.ver');
+    const ids = [...new Set(contexto.items.flatMap((i) => i.loteEntregaId ?? []))];
+    const lotes = detalle && ids.length
+      ? await this.eta.lotesPrevision(auth.tenantId, ids)
+      : null;
     return {
       ...contexto,
       // La previsión necesita ocupación y dependencias, no la identidad comercial
       // de los trabajos que ya están en el taller.
-      items: auth.permisos?.has('produccion.planificacion.ver')
-        ? contexto.items
-        : contexto.items.map((item) => ({ ...item, nombre: 'Trabajo programado', ordenNumero: '' })),
+      items: contexto.items.map((item) => {
+        if (!detalle) return { ...item, nombre: 'Trabajo programado', ordenNumero: '' };
+        if (!item.loteEntregaId) return item;
+        return {
+          ...item,
+          loteEntrega: contextoLoteTablero({
+            parentItemId: item.parentItemId ?? null,
+            loteEntrega: lotes?.get(item.loteEntregaId),
+          }),
+        };
+      }),
       ahora: contexto.ahora.toISOString(),
       medianas: [...contexto.medianas],
       noLaborables: [...contexto.noLaborables],

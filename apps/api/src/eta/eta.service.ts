@@ -1,3 +1,4 @@
+import { loteTableroSelect } from '../ordenes-trabajo/tablero-contexto-lote';
 import { textoErrorLog } from '../common/log-seguro';
 import { CapacidadesEmpresaService } from '../suscripciones/capacidades-empresa.service';
 import {
@@ -114,6 +115,15 @@ export class EtaService {
     });
     agregarEtaEntregas(resultado.porItem, arbol);
     return resultado;
+  }
+
+  // Sólo para el detalle autorizado. No cambia el contexto firmado de los planes.
+  async lotesPrevision(tenantId: string, ids: string[]) {
+    const lotes = await this.prisma.loteProduccionEntrega.findMany({
+      where: { tenantId, id: { in: ids } },
+      select: loteTableroSelect,
+    });
+    return new Map(lotes.map((lote) => [lote.id, lote]));
   }
 
   /** Contexto compartido por ETA y F6. Recupera metadatos en memoria. Sólo
