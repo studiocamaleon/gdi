@@ -62,17 +62,61 @@ it("explica cuando el cliente no tiene teléfono", async () => {
   expect(el.querySelector('button[aria-label="Copiar teléfono del cliente"]')).toBeNull();
 });
 
+async function buscar(texto: string) {
+  const input = document.querySelector<HTMLInputElement>('input[placeholder*="Buscar cliente"]')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, texto);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  return [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+}
+
+it("distingue homónimos por teléfono parcial, nacional o internacional sin perder la selección", async () => {
+  const clientes = [
+    { ...cliente, id: "uno", telefonoCodigo: "54", telefonoNumero: "3415551840" },
+    { ...cliente, id: "dos", telefonoCodigo: "54", telefonoNumero: "93415551234" },
+    { ...cliente, id: "vacio", telefonoCodigo: "54", telefonoNumero: "" },
+  ];
+  const elegir = vi.fn();
+  await act(async () => root.render(<ClienteLista value="dos" onChange={elegir} options={clientes} />));
+  await act(async () => el.querySelector<HTMLButtonElement>("button")!.click());
+  for (const q of ["555-1840", "+54 9 (341) 555 1840", "0341 15 555-1840", "3415551840"]) {
+    const opciones = await buscar(q);
+    expect(opciones).toHaveLength(1);
+    expect(opciones[0].textContent).toContain("3415551840");
+    expect(el.textContent).toContain(cliente.nombre);
+  }
+  expect(elegir).not.toHaveBeenCalled();
+  await act(async () => document.querySelector<HTMLElement>('[role="option"]')!.click());
+  expect(elegir).toHaveBeenCalledWith("uno");
+});
+
+it("muestra el contacto que coincide aunque el cliente venga de otra página", async () => {
+  const q = "+1 415 555-2671";
+  const remoto = {
+    ...cliente, id: "remoto", nombre: "Taller remoto", telefonoCodigo: "54", telefonoNumero: "93415551840",
+    contactos: [{ nombre: "Ana", telefonoCodigo: "+1", telefonoNumero: "(415) 555-2671" }],
+  };
+  api.listClientes.mockImplementation(async ({ q: texto }) => ({ data: texto === q ? [remoto] : [] }));
+  await act(async () => root.render(<Ficha />));
+  await act(async () => el.querySelector<HTMLButtonElement>("button")!.click());
+  await buscar(q);
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 280)); });
+  expect(api.listClientes).toHaveBeenLastCalledWith({ q, limit: 30 }, true);
+  const opciones = document.querySelectorAll('[role="option"]');
+  expect(opciones).toHaveLength(1);
+  expect(opciones[0].textContent).toContain("Taller remoto");
+  expect(opciones[0].textContent).toContain("Ana");
+  expect(opciones[0].textContent).toContain("555-2671");
+  expect(el.textContent).toContain("Zeta ficticio");
+});
+
 it("el buscador visible acepta nombres y razón social sin sus tildes", async () => {
   const clientes = [{ ...cliente, id: "maria", nombre: "María Núñez", razonSocial: "Diseño Ágil" }, { ...cliente, id: "otro", nombre: "Otro cliente" }];
   await act(async () => root.render(<ClienteLista value="" onChange={vi.fn()} options={clientes} />));
   await act(async () => el.querySelector<HTMLButtonElement>('button')!.click());
-  const input = document.querySelector<HTMLInputElement>('input[placeholder="Buscar cliente…"]')!;
   for (const texto of ["maria", "nunez", "diseno agil"]) {
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, texto);
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    const opciones = [...document.querySelectorAll('[role="option"]')].map((o) => o.textContent);
+    const opciones = (await buscar(texto)).map((o) => o.textContent);
     expect(opciones.some((o) => o?.includes("María Núñez"))).toBe(true);
     expect(opciones.some((o) => o?.includes("Otro cliente"))).toBe(false);
   }
