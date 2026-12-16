@@ -2,7 +2,9 @@
 import { useFuncionesPlan } from "@/components/navigation/capacidades-provider";
 import { reportesVisibles } from "@/lib/reportes-config";
 
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { useState } from "react";
 import {
   ArrowUpRightIcon,
   ChartNoAxesCombinedIcon,
@@ -24,7 +26,7 @@ import { abreviarMoneda, formatearMoneda } from "@/lib/moneda";
 import { leerPeriodo, leerRangoPersonalizado } from "@/lib/panel-periodo";
 import { fechaDelReporte, serieDelResumen } from "@/lib/reporte-resumen";
 import { cn } from "@/lib/utils";
-import type { ResumenData } from "@/lib/panel-api";
+import type { ClienteDormidoPanel, ResumenData } from "@/lib/panel-api";
 import { TremorBarChart, TremorSparkAreaChart } from "./charts/tremor-charts";
 import { ReportCard, Metric, NoData, ReportSource, IvaReference, SalesScopeNote } from "./reportes-ui";
 import styles from "./reportes.module.css";
@@ -33,6 +35,46 @@ const porcentaje = (valor: number | null | undefined) =>
   valor == null
     ? "—"
     : `${valor.toLocaleString("es-AR", { maximumFractionDigits: 1 })}%`;
+
+const CLIENTES_VISIBLES = 5;
+
+function ClientesSinComprar({ clientes }: { clientes: ClienteDormidoPanel[] }) {
+  const puede = usePuedeFn();
+  const [ampliado, setAmpliado] = useState(false);
+  const visibles = ampliado ? clientes : clientes.slice(0, CLIENTES_VISIBLES);
+  return (
+    <>
+      <ul className={styles.inactiveClients}>
+        {visibles.map((c) => (
+          <li key={c.clienteId ?? c.cliente}>
+            <strong>
+              {c.clienteId && puede("crm.clientes.ver") ? (
+                <Link href={`/crm/clientes/${c.clienteId}`} prefetch={false}>
+                  {c.cliente}
+                </Link>
+              ) : c.cliente}
+            </strong>
+            <span>
+              Última compra el{" "}
+              <time dateTime={c.ultimaCompra}>{fechaDelReporte(c.ultimaCompra, "dia", true)}</time>
+              {" · "}hace {c.diasSinComprar} días
+            </span>
+          </li>
+        ))}
+      </ul>
+      {clientes.length > CLIENTES_VISIBLES && (
+        <button
+          type="button"
+          className={styles.toggleClients}
+          aria-expanded={ampliado}
+          onClick={() => setAmpliado(!ampliado)}
+        >
+          {ampliado ? "Ver menos" : `Ver los ${clientes.length} clientes`}
+        </button>
+      )}
+    </>
+  );
+}
 
 export function ResumenEjecutivo({ d }: { d: ResumenData }) {
   const { moneda } = useConfigRegional();
@@ -462,7 +504,12 @@ export function ResumenEjecutivo({ d }: { d: ResumenData }) {
               >
                 {a.severidad === "info" ? <InfoIcon /> : <TriangleAlertIcon />}
                 <AlertTitle>{a.titulo}</AlertTitle>
-                <AlertDescription>{a.detalle}</AlertDescription>
+                <AlertDescription>
+                  {a.detalle}
+                  {a.clientesDormidos?.length ? (
+                    <ClientesSinComprar clientes={a.clientesDormidos} />
+                  ) : null}
+                </AlertDescription>
               </Alert>
             ))}
           </div>

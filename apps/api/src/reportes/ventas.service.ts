@@ -1,4 +1,5 @@
 import { PRODUCTO_CON_IVA_SQL } from './importes-referencia-sql';
+import { actividadClientes } from './actividad-clientes';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -20,21 +21,11 @@ import {
  */
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
-const MS_DIA = 86_400_000;
-/** Días sin comprar para considerar a un cliente recurrente "dormido". */
-const DIAS_DORMIDO = 60;
 
 const TRUNC: Record<Granularidad, string> = { dia: 'day', semana: 'week', mes: 'month' };
 
 export type RankingItem = { id: string | null; nombre: string; ordenes: number; facturado: number; facturadoConIva: number };
 export type MixItem = { nombre: string; monto: number; montoConIva: number; pct: number | null };
-export type ClienteDormido = {
-  clienteId: string | null;
-  cliente: string;
-  ultimaCompra: string;
-  diasSinComprar: number;
-  historico: number;
-};
 export type PuntoTicket = {
   fecha: string;
   ordenes: number;
@@ -165,7 +156,7 @@ export class VentasService {
     const hastaExcl = finExclusivo(rango);
     const gran = granularidad(rango);
 
-    const [canales, prevRows, anualRows, serieRows, ticketRows, estacionalidadRows, clientes, vendedores, categoria, tecnologia, historia] =
+    const [canales, prevRows, anualRows, serieRows, ticketRows, estacionalidadRows, clientes, vendedores, categoria, tecnologia, { historia, dormidos }] =
       await Promise.all([
         this.ventasPorCanal(tenantId, rango),
         this.totales(tenantId, anterior),
@@ -207,19 +198,7 @@ export class VentasService {
             AND ot."fechaEmision" >= ${desde} AND ot."fechaEmision" < ${hastaExcl}
           GROUP BY 1 ORDER BY monto DESC
         `,
-        // Historia por cliente (todo el tiempo) para nuevos y dormidos.
-        this.prisma.$queryRaw<
-          Array<{ id: string; nombre: string; ordenes: number; primera: Date; ultima: Date }>
-        >`
-          SELECT ot."clienteId" AS id, COALESCE(c.nombre, 'Sin cliente') AS nombre,
-                 COUNT(DISTINCT ot.id)::int AS ordenes,
-                 MIN(ot."fechaEmision") AS primera, MAX(ot."fechaEmision") AS ultima
-          FROM "OrdenTrabajo" ot
-          LEFT JOIN "Cliente" c ON c.id = ot."clienteId"
-          WHERE ot."tenantId" = ${tenantId}::uuid AND ot.estado NOT IN ('borrador', 'cancelada')
-            AND ot."clienteId" IS NOT NULL AND ot."fechaEmision" IS NOT NULL
-          GROUP BY ot."clienteId", c.nombre
-        `,
+        actividadClientes(this.prisma, tenantId, claveFechaEnZona(hoy, rango.zona), rango.zona),
       ]);
 
     const total = canales.reduce((s, c) => ({
@@ -231,25 +210,9 @@ export class VentasService {
     const mixCategoria = this.conPct(categoria, ventasPeriodo);
     const mixTecnologia = this.conPct(tecnologia, ventasPeriodo);
 
-    // Nuevos (primera compra en el rango) y dormidos (recurrentes parados).
-    // La medianoche de HOY en la zona del tenant, no la del proceso.
-    const hoyMid = instanteDe(claveFechaEnZona(hoy, rango.zona), '00:00', rango.zona);
-    let nuevosClientes = 0;
-    const dormidos: ClienteDormido[] = [];
-    for (const h of historia) {
-      if (h.primera >= desde && h.primera < hastaExcl) nuevosClientes += 1;
-      const dias = Math.floor((hoyMid.getTime() - h.ultima.getTime()) / MS_DIA);
-      if (h.ordenes >= 2 && dias > DIAS_DORMIDO) {
-        dormidos.push({
-          clienteId: h.id,
-          cliente: h.nombre,
-          ultimaCompra: claveFechaEnZona(h.ultima, rango.zona),
-          diasSinComprar: dias,
-          historico: h.ordenes,
-        });
-      }
-    }
-    dormidos.sort((a, b) => b.diasSinComprar - a.diasSinComprar);
+    const nuevosClientes = historia.filter(
+      (h) => h.primera >= desde && h.primera < hastaExcl,
+    ).length;
 
     const ticketPromedio = total.ordenes > 0 ? r2(total.ventas / total.ordenes) : 0;
     const itemsPorOrden = total.ordenes > 0 ? r2(total.items / total.ordenes) : 0;
