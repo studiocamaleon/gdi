@@ -2157,6 +2157,7 @@ export interface CotizarResponse {
     sugerencia?: string;
   }>;
   cotizacion?: {
+    opcionalesIncluidos?: string[];
     trabajoMedida?: import("./trabajos-medida-api").TrabajoMedidaInput;
     tipoCambio?: TipoCambioSnapshot;
     costosMaterialesMoneda?: CostoMaterialMoneda[];

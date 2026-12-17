@@ -66,6 +66,12 @@ export class TrabajosMedidaController {
     return this.trabajos.quitarPlantilla(auth, id, version);
   }
 
+  @Get('recetas/:id') receta(
+    @CurrentSession() auth: CurrentAuth,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.trabajos.receta(auth, id);
+  }
   @Get(':id') obtener(
     @CurrentSession() auth: CurrentAuth,
     @Param('id', ParseUUIDPipe) id: string,

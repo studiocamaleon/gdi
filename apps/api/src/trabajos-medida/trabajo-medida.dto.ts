@@ -40,6 +40,20 @@ export class CostosTrabajoDto {
 
 export class OperacionMedidaDto {
   @IsUUID() clave!: string;
+  @IsOptional() @IsIn(['TALLER', 'RUTA', 'PRODUCTO']) origen?:
+    | 'TALLER'
+    | 'RUTA'
+    | 'PRODUCTO';
+  @IsOptional() @IsUUID() pasoOrigenId?: string;
+  @IsOptional() @IsBoolean() elegido?: boolean;
+  @IsOptional() @IsString() @MaxLength(120) nivelCodigo?: string;
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(60)
+  @ArrayUnique()
+  @IsString({ each: true })
+  @MaxLength(160, { each: true })
+  cargosElegidos?: string[];
   @IsOptional() @IsUUID() estacionId?: string | null;
   @IsString() @MinLength(1) @MaxLength(160) nombre!: string;
   @IsString() @MaxLength(100) familiaCodigo!: string;
@@ -82,7 +96,10 @@ export class TrabajoMedidaDto {
   @IsString() @MaxLength(4000) descripcion!: string;
   @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(1e7) cantidad!: number;
   @IsIn(['unidad', 'm2', 'metro_lineal', 'libros', 'hojas']) unidad!: string;
-  @IsNumber() @Min(0) @Max(1e10) precio!: number;
+  @IsNumber({}, { message: 'Ingresá el precio acordado.' })
+  @Min(0, { message: 'El precio debe ser mayor o igual a cero.' })
+  @Max(1e10, { message: 'El precio supera el máximo permitido.' })
+  precio!: number;
   @IsIn(['TOTAL', 'UNITARIO']) basePrecio!: 'TOTAL' | 'UNITARIO';
   @IsIn(['FINAL', 'NETO']) tipoPrecio!: 'FINAL' | 'NETO';
   @IsIn(['general', 'reducida', 'exento']) categoriaFiscal!:
@@ -100,6 +117,7 @@ export class TrabajoMedidaDto {
   @ValidateNested({ each: true })
   @Type(() => OperacionMedidaDto)
   operaciones!: OperacionMedidaDto[];
+  @IsOptional() @IsUUID() recetaRevisionId?: string | null;
   @IsOptional() @IsUUID() rutaOrigenId?: string | null;
   @IsOptional() @IsUUID() tipoCambioId?: string;
   @IsOptional() @IsUUID() clienteId?: string | null;

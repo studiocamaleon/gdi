@@ -118,7 +118,13 @@ async function seleccionar(campo: string, opcion: string) {
   expect(fila).toBeDefined();
   await act(async () => fila!.click());
 }
-const elegirRuta = () => seleccionar("Ruta de producción", "Ruta de prueba");
+const elegirRuta = async () => {
+  if (!campo("nombre").value) await editar("nombre", "Muestra de prueba");
+  if (!campo("precio").value) await editar("precio", "120");
+  const costo = campo("costo-total");
+  if (costo && !costo.value) await editar("costo-total", "20");
+  await seleccionar("Ruta de producción", "Ruta de prueba");
+};
 const revisar = () => act(async () => boton("Revisar cálculo").click());
 const resultado = (total: number) => ({
   resumen: {
@@ -474,11 +480,15 @@ it("pide estación sólo en los pasos agregados manualmente y exige ruta antes d
   expect(document.body.textContent).toContain("Elegí la estación del paso 2.");
   expect(api.mock.calls.some(([url]) => url.endsWith("/calcular"))).toBe(false);
   await seleccionar("Estación", "Taller de prueba");
+  await editarInput(
+    document.querySelector<HTMLInputElement>('input[id^="operacion-"]')!,
+    "Paso libre",
+  );
   api.mockResolvedValueOnce(resultado(120));
   await revisar();
   const request = JSON.parse(String(api.mock.lastCall?.[1]?.body));
   expect(request.produccion).toBe(true);
-  expect(request.operaciones[0]).toMatchObject({ clave: "paso-ruta" });
+  expect(request.operaciones[0]).toMatchObject({ pasoOrigenId: "paso-ruta" });
   expect(request.operaciones[1]).toMatchObject({
     estacionId: "estacion-taller",
   });
@@ -558,4 +568,121 @@ it("calcula m² sobre todas las piezas y permite volver a la cantidad manual", a
   await act(async () => boton("Usar cantidad manual").click());
   expect(campo("cantidad").readOnly).toBe(false);
   expect(campo("cantidad").value).toBe("1.3");
+});
+
+const casilla = (nombre: string) =>
+  [...document.querySelectorAll("label")]
+    .find((l) => l.textContent === nombre)
+    ?.querySelector("input");
+
+it("permite activar un paso de producto y su cargo desde el gráfico y conserva la elección al recalcular", async () => {
+  const receta = {
+    id: "revision",
+    nombre: "Cartel · Terminación · v1",
+    pasos: [
+      { id: "impresion", familiaCodigo: "trabajo_manual", nombre: "Imprimir" },
+      {
+        id: "laminado",
+        familiaCodigo: "trabajo_manual",
+        nombre: "Laminar",
+        modoActivacion: "OPCIONAL",
+        cargos: [
+          {
+            id: "proteccion",
+            nombre: "Protección extra",
+            modo: "OPCIONAL",
+            nivel: null,
+          },
+        ],
+      },
+    ],
+  };
+  api.mockImplementation(async (url) =>
+    url.endsWith("/recetas/revision")
+      ? receta
+      : url.endsWith("/calcular")
+        ? resultado(120)
+        : { ...opciones, recetas: [{ id: receta.id, nombre: receta.nombre }] },
+  );
+  await render();
+  await editar("nombre", "Cartel de prueba");
+  await editar("precio", "120");
+  await editar("costo-total", "25");
+  await seleccionar("Ruta de producción", receta.nombre);
+  await act(async () =>
+    document
+      .querySelector<HTMLButtonElement>(
+        'button[aria-label="Configurar paso 2 · Laminar"]',
+      )!
+      .click(),
+  );
+  expect(casilla("Incluir este paso opcional")?.checked).toBe(false);
+  expect(casilla("Protección extra")).toBeUndefined();
+  await act(async () => casilla("Incluir este paso opcional")!.click());
+  await act(async () => casilla("Protección extra")!.click());
+  await revisar();
+  const contenido = () => JSON.parse(String(api.mock.lastCall?.[1]?.body));
+  expect(contenido()).toMatchObject({
+    precio: 120,
+    recetaRevisionId: "revision",
+    operaciones: [
+      { pasoOrigenId: "impresion" },
+      {
+        pasoOrigenId: "laminado",
+        elegido: true,
+        cargosElegidos: ["proteccion"],
+      },
+    ],
+  });
+  await act(async () => casilla("Incluir este paso opcional")!.click());
+  expect(boton("Agregar trabajo").disabled).toBe(true);
+  expect(casilla("Protección extra")).toBeUndefined();
+  await revisar();
+  expect(contenido().operaciones[1].elegido).toBe(false);
+});
+
+it("agrega un opcional suelto del taller, conserva su selección al cambiar la ruta y señala el precio vacío", async () => {
+  api.mockResolvedValue({
+    ...opciones,
+    taller: [
+      {
+        id: "armado",
+        nombre: "Armado a mano",
+        familiaCodigo: "armado",
+        modoActivacion: "OPCIONAL",
+      },
+    ],
+  });
+  await render();
+  await seleccionar("Agregar paso existente", "Armado a mano");
+  expect(casilla("Incluir este paso opcional")?.checked).toBe(false);
+  await act(async () => casilla("Incluir este paso opcional")!.click());
+  await elegirRuta();
+  await seleccionar("Ruta de producción", "Armar los pasos de este trabajo");
+  await act(async () => boton("Cambiar ruta").click());
+  expect(
+    document.querySelector(
+      'button[aria-label="Configurar paso 1 · Armado a mano"]',
+    ),
+  ).toBeTruthy();
+  expect(casilla("Incluir este paso opcional")?.checked).toBe(true);
+  await editar("precio", "");
+  await revisar();
+  expect(campo("precio").getAttribute("aria-invalid")).toBe("true");
+  expect(
+    document.getElementById(campo("precio").getAttribute("aria-describedby")!)
+      ?.textContent,
+  ).toContain("precio acordado");
+  expect(
+    api.mock.calls.filter(([url]) => url.endsWith("/calcular")),
+  ).toHaveLength(0);
+  await editar("precio", "120");
+  expect(campo("precio").getAttribute("aria-invalid")).toBe("false");
+  api.mockResolvedValueOnce(resultado(120));
+  await revisar();
+  expect(
+    JSON.parse(String(api.mock.lastCall?.[1]?.body)).operaciones,
+  ).toMatchObject([
+    { familiaCodigo: "armado", origen: "TALLER", elegido: true },
+  ]);
 });
