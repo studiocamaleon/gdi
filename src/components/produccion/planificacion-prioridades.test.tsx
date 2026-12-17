@@ -67,7 +67,9 @@ it.each([
       async (clave) =>
         clave === "produccion.planificacion.ver" && planificacion,
     );
-    const pagina = renderToStaticMarkup(await PlanificacionProduccionPage());
+    const pagina = renderToStaticMarkup(
+      await PlanificacionProduccionPage({ searchParams: Promise.resolve({}) }),
+    );
     expect(pagina).toContain("Opciones de vista");
     expect(pagina.includes("Descargar PDF de prioridades")).toBe(visible);
   },

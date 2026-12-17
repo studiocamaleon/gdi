@@ -9,7 +9,9 @@ export const dynamic = "force-dynamic";
 
 export default async function PlanificacionProduccionPage({
   searchParams,
-}: { searchParams?: Promise<{ paso?: string | string[] }> } = {}) {
+}: {
+  searchParams: Promise<{ paso?: string | string[] }>;
+}) {
   if (!(await tieneCapacidad("planificacion_avanzada")))
     return <FuncionNoIncluida />;
   const [datos, puedeReprogramar, puedeCambiarEntrega, puedeVerPlan, tienePdf] =
@@ -22,7 +24,7 @@ export default async function PlanificacionProduccionPage({
       }),
       tieneCapacidad("documentos_pdf"),
     ]);
-  const paso = (await searchParams)?.paso;
+  const paso = (await searchParams).paso;
   const pasoInicial =
     puedeVerPlan &&
     typeof paso === "string" &&
