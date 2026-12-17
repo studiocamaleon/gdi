@@ -11,6 +11,35 @@ export type { CountryCode };
 export const ERROR_TELEFONO =
   'Revisá el teléfono: elegí el país e ingresá el código de área y el número completo, sin repetir el código de país.';
 
+/** Sólo para buscar. Conservar los fragmentos y no alterar el número guardado. */
+export function terminosBusquedaTelefono(texto: string): string[] {
+  // Al copiar desde un chat pueden venir marcas de dirección invisibles.
+  const consulta = texto
+    .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '')
+    .replace(/[‐‑–]/g, '-')
+    .trim();
+  if (!/^\+?[\d\s().-]+$/.test(consulta)) return [];
+  const digitos = consulta.replace(/\D/g, '');
+  if (!digitos) return [];
+  const terminos = new Set([digitos]);
+  if (digitos.startsWith('00') && digitos.length > 4)
+    terminos.add(digitos.slice(2));
+
+  // En Argentina se puede pegar un celular con +54 9 o escribirlo con 0 y 15.
+  // Sólo interpretar prefijos en números completos que valide la biblioteca.
+  if (digitos.length >= 10) {
+    const tel = normalizarTelefonoCliente('54', consulta, 'AR');
+    if (tel.ok && tel.pais === 'AR') {
+      const nacional = tel.telefonoNumero.replace(/^9(?=\d{10}$)/, '');
+      const conPais = /^(?:00)?54\d{10,11}$/.test(digitos);
+      if (!conPais) terminos.add(nacional);
+      terminos.add('54' + nacional);
+      terminos.add('549' + nacional);
+    }
+  }
+  return [...terminos];
+}
+
 /** Función pura compartida por formulario y API; no adivina ni recorta números inválidos. */
 export function normalizarTelefonoCliente(
   codigo: string,
@@ -19,7 +48,7 @@ export function normalizarTelefonoCliente(
 ) {
   const paisNormalizado = pais.trim().toUpperCase();
   const country: CountryCode = isSupportedCountry(paisNormalizado)
-    ? (paisNormalizado as CountryCode)
+    ? paisNormalizado
     : 'AR';
   const code = codigo.replace(/\D/g, '');
   const raw = numero.trim();

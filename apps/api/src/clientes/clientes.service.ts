@@ -1,4 +1,7 @@
-import { normalizarTelefonoCliente } from '../common/telefono-cliente';
+import {
+  normalizarTelefonoCliente,
+  terminosBusquedaTelefono,
+} from '../common/telefono-cliente';
 import { contieneSinAcentos } from '../common/busqueda-texto';
 import { CapacidadesEmpresaService } from '../suscripciones/capacidades-empresa.service';
 import {
@@ -64,6 +67,15 @@ export class ClientesService {
       const porRut = /^[0-9K]+$/.test(rutBuscado)
         ? Prisma.sql`OR replace(c.rut, '-', '') LIKE ${'%' + rutBuscado + '%'}`
         : Prisma.empty;
+      const telefonos = terminosBusquedaTelefono(query);
+      const porTelefono = (origen: Prisma.Sql) => {
+        if (!telefonos.length) return Prisma.empty;
+        return Prisma.sql`OR (
+          ${origen}."telefonoNumero" ~ '[0-9]' AND
+          regexp_replace(concat(${origen}."telefonoCodigo", ${origen}."telefonoNumero"), '[^0-9]', '', 'g')
+          LIKE ANY (ARRAY[${Prisma.join(telefonos.map((n) => `%${n}%`))}])
+        )`;
+      };
       const filtro = Prisma.sql`c."tenantId" = ${auth.tenantId}::uuid
         ${pagination.id ? Prisma.sql`AND c.id = ${pagination.id}::uuid` : Prisma.empty}
         ${pagination.incluirInactivos === 'true' ? Prisma.empty : Prisma.sql`AND c.activo = true`}
@@ -72,7 +84,6 @@ export class ClientesService {
             'nombre',
             'razonSocial',
             'emailPrincipal',
-            'telefonoNumero',
             'documentoNumero',
             'cuit',
             'rut',
@@ -83,7 +94,10 @@ export class ClientesService {
         )}
           ${cuit.length === 11 ? Prisma.sql`OR c.cuit = ${cuit}` : Prisma.empty}
           ${porRut}
-          OR EXISTS (SELECT 1 FROM "ClienteContacto" co WHERE co."clienteId" = c.id AND co."tenantId" = c."tenantId" AND (${contiene(Prisma.sql`co.nombre`)} OR ${contiene(Prisma.sql`co.email`)}))
+          ${porTelefono(Prisma.sql`c`)}
+          OR EXISTS (SELECT 1 FROM "ClienteContacto" co
+            WHERE co."clienteId" = c.id AND co."tenantId" = c."tenantId"
+              AND (${contiene(Prisma.sql`co.nombre`)} OR ${contiene(Prisma.sql`co.email`)} ${porTelefono(Prisma.sql`co`)}))
           OR EXISTS (SELECT 1 FROM "ClienteDireccion" d WHERE d."clienteId" = c.id AND d."tenantId" = c."tenantId" AND ${contiene(Prisma.sql`d.ciudad`)}))`;
       const [ids, conteo] = await this.prisma.$transaction([
         this.prisma.$queryRaw<{ id: string }[]>(
