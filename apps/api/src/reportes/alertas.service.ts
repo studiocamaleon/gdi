@@ -11,6 +11,11 @@ import { diasEntreClaves, diasDelRango, finExclusivo, type Rango } from './perio
 import type { ActualizarUmbralesDto } from './dto/actualizar-umbrales.dto';
 import { formatearMoneda } from '../common/moneda';
 import { regionalDelTenant } from '../common/regional';
+import {
+  actividadClientes,
+  DIAS_CLIENTE_DORMIDO,
+  type ClienteDormido,
+} from './actividad-clientes';
 
 /**
  * Alertas — la capa de INTELIGENCIA del Panel: lee los agregados de los
@@ -34,6 +39,7 @@ export type Alerta = {
   detalle: string;
   /** Tab del Panel que fundamenta la alerta. */
   reporte: 'finanzas' | 'comercial' | 'produccion' | 'producto';
+  clientesDormidos?: ClienteDormido[];
 };
 
 export type Umbrales = {
@@ -47,7 +53,7 @@ export type Umbrales = {
 };
 
 const DEFAULTS: Umbrales = {
-  diasClienteDormido: 60,
+  diasClienteDormido: DIAS_CLIENTE_DORMIDO,
   deudaVencidaPctMax: 20,
   concentracionPctMax: 50,
   mesesTarifaVieja: 3,
@@ -186,28 +192,20 @@ export class AlertasService {
     hoyLocal: string,
     zona: string,
   ): Promise<Alerta[]> {
-    const rows = await this.prisma.$queryRaw<
-      Array<{ ordenes: number; ultima: Date }>
-    >`
-      SELECT COUNT(DISTINCT ot.id)::int AS ordenes, MAX(ot."fechaEmision") AS ultima
-      FROM "OrdenTrabajo" ot
-      WHERE ot."tenantId" = ${tenantId}::uuid AND ot.estado NOT IN ('borrador', 'cancelada')
-        AND ot."clienteId" IS NOT NULL AND ot."fechaEmision" IS NOT NULL
-      GROUP BY ot."clienteId"
-    `;
-    const dormidos = rows.filter(
-      (r) =>
-        r.ordenes >= 2 &&
-        diasEntreClaves(claveFechaEnZona(r.ultima, zona), hoyLocal) >
-          u.diasClienteDormido,
-    ).length;
-    if (dormidos === 0) return [];
+    const { dormidos } = await actividadClientes(
+      this.prisma, tenantId, hoyLocal, zona, u.diasClienteDormido,
+    );
+    if (!dormidos.length) return [];
+    const cantidad = dormidos.length;
     return [
       {
         id: 'clientes-dormidos',
         severidad: 'atencion',
-        titulo: `${dormidos} cliente${dormidos > 1 ? 's' : ''} recurrente${dormidos > 1 ? 's' : ''} sin comprar`,
-        detalle: `Dejaron de ordenar hace más de ${u.diasClienteDormido} días teniendo historial. Reactivá el contacto.`,
+        titulo: cantidad === 1
+          ? '1 cliente recurrente sin comprar'
+          : `${cantidad} clientes recurrentes sin comprar`,
+        detalle: `Al menos dos órdenes emitidas y más de ${u.diasClienteDormido} ${u.diasClienteDormido === 1 ? 'día' : 'días'} sin comprar.`,
+        clientesDormidos: dormidos,
         reporte: 'comercial',
       },
     ];
