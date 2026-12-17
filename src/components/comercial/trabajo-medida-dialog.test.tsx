@@ -151,8 +151,12 @@ it("abre una plantilla editable sin buscar otra cotización y calcula para el cl
     nombre: "Cartel de prueba", descripcion: "Modelo técnico", cantidad: 2, unidad: "unidad",
     precio: 500, basePrecio: "TOTAL", tipoPrecio: "FINAL", categoriaFiscal: "general",
     costos: { materiales: 0, otros: [] }, produccion: true, rutaOrigenId: "ruta-prueba",
-    operaciones: [{ clave: "paso-ruta", nombre: "Diseño de prueba", familiaCodigo: "trabajo_manual", horas: 1 }],
+    operaciones: [{ clave: "paso-ruta", nombre: "Diseño de prueba", familiaCodigo: "trabajo_manual", centroCostoId: "centro-prueba", horas: 1 }],
   } as const;
+  api.mockResolvedValueOnce({
+    ...opciones,
+    centros: [{ id: "centro-prueba", nombre: "Diseño", tarifaHora: 100 }],
+  });
   await render({ clienteId: "cliente-destino", plantilla: {
     ...plantilla, costos: { materiales: 0, otros: [] }, operaciones: [...plantilla.operaciones],
   } });
@@ -522,11 +526,15 @@ it("vincula solo el soporte con medidas y exige asignarlo al paso de la ruta", a
   expect(api.mock.calls.some(([url]) => url.endsWith("/calcular"))).toBe(false);
   await seleccionar("Paso que consume el soporte", "1 · Diseño de prueba");
   await revisar();
-  expect(
-    JSON.parse(String(api.mock.lastCall?.[1]?.body)).formato,
-  ).toMatchObject({
+  const enviado = JSON.parse(String(api.mock.lastCall?.[1]?.body));
+  expect(enviado.operaciones[0]).toMatchObject({
+    clave: expect.any(String),
+    pasoOrigenId: "paso-ruta",
+    origen: "RUTA",
+  });
+  expect(enviado.formato).toMatchObject({
     varianteId: "vinilo-blanco",
-    operacionClave: "paso-ruta",
+    operacionClave: enviado.operaciones[0].clave,
     piezas: [{ anchoMm: 450, altoMm: 900, cantidad: 1 }],
   });
   await act(async () => boton("Desvincular soporte").click());

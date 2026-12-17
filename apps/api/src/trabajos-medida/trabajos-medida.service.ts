@@ -213,6 +213,7 @@ export class TrabajosMedidaService {
       produccion: t.produccion,
       operaciones: t.operaciones,
       rutaOrigenId: t.rutaOrigenId,
+      recetaRevisionId: t.recetaRevisionId,
     };
     // El motor verifica, entre otras cosas, que la ruta, los recursos y el
     // material estén disponibles en la empresa de la sesión.

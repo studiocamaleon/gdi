@@ -904,6 +904,19 @@ describe('Trabajos a medida: HTTP, órdenes, producción y economía en base ais
       };
       const apagado = await guardar(dto);
       expect(apagado.resumen.costoTotal).toBe(20000);
+      await expect(
+        service.calcular(auth, {
+          ...dto,
+          formato: {
+            piezas: [{ anchoMm: 100, altoMm: 100, cantidad: dto.cantidad }],
+            varianteId: randomUUID(),
+            operacionClave: dto.operaciones[2].clave,
+            margenMm: 0,
+            separacionMm: 0,
+            rotar: false,
+          },
+        }),
+      ).rejects.toThrow('paso de producción que consume el soporte');
       const orden = await ordenes.create(auth, payload(apagado));
       const item = await db.ordenTrabajoItem.findFirstOrThrow({
         where: { ordenId: orden.id },
@@ -914,6 +927,25 @@ describe('Trabajos a medida: HTTP, órdenes, producción y economía en base ais
       dto.operaciones[2].cargosElegidos = [cargo];
       const activado = await guardar(dto);
       expect(activado.resumen.costoTotal).toBe(60075);
+      const plantilla = await service.guardarPlantilla(auth, {
+        nombre: 'Cartel con protección',
+        trabajo: dto,
+      });
+      try {
+        const guardada = (await service.plantillas(auth)).find(
+          (p) => p.id === plantilla.id,
+        );
+        expect(guardada?.trabajo).toMatchObject({
+          recetaRevisionId: revision.id,
+        });
+        const recalculo = await service.calcular(
+          auth,
+          { ...(guardada!.trabajo as unknown as TrabajoMedidaDto), tipoCambioId: dto.tipoCambioId },
+        );
+        expect(recalculo.resumen.costoTotal).toBe(60075);
+      } finally {
+        await service.quitarPlantilla(auth, plantilla.id, plantilla.version);
+      }
       expect(activado.resumen.total).toBe(apagado.resumen.total);
       expect(activado.result.cotizacion.opcionalesIncluidos).toEqual([
         'Refuerzo',
