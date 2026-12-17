@@ -33,6 +33,7 @@
   gap: 20px;
 }
 .content {
+  scroll-margin-top: calc(var(--order-header-height, 0px) + 12px);
   margin: 0;
   padding: 0;
   container: orden-content / inline-size;
@@ -58,6 +59,8 @@
   padding: 22px;
   position: sticky;
   top: calc(var(--order-header-height, 0px) + 12px);
+  max-height: calc(100dvh - var(--order-header-height, 0px) - 100px);
+  overflow-y: auto;
 }
 .dataCard {
   padding: 24px;
@@ -218,6 +221,8 @@
     grid-template-columns: minmax(0, 1fr);
   }
   .summary {
+    max-height: none;
+    overflow: visible;
     position: static;
   }
 }

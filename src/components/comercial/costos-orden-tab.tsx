@@ -1,4 +1,8 @@
 "use client";
+import { RentabilidadOrdenPanel } from "./rentabilidad-orden-panel";
+import type { RevisionRentabilidad } from "./use-rentabilidad-orden";
+import { ActionButton } from "@/components/design-system/action-button";
+import { revisarTrabajos } from "./revision-orden";
 
 /**
  * Tab "Costos" del detalle de una OT — la vista CONSOLIDADA.
@@ -31,6 +35,7 @@ import {
   type CostosOrdenConsolidado,
   type RealVsCotizado,
 } from "@/lib/costos-orden";
+import { formatearMoneda } from "@/lib/moneda";
 import { getOrdenPasos } from "@/lib/ordenes-trabajo-api";
 import { getCobros } from "@/lib/administracion-api";
 import type { Cobro } from "@/lib/administracion";
@@ -60,6 +65,10 @@ function tonoDesvio(valor: number, umbral = 0.5) {
 }
 
 type CostosOrdenProps = {
+  revision?: RevisionRentabilidad;
+  onProducto?: (id: string) => void;
+  onSimular?: () => void;
+  onMateriales?: () => void;
   items: PropuestaItem[];
   cargosOrden: PropuestaCargoDirecto[];
   /** Ausente mientras la propuesta no se emitió: no hay pasos reales todavía. */
@@ -79,6 +88,9 @@ export function CostosOrdenTab(props: CostosOrdenProps) {
             ? "Tu acceso no incluye costos ni márgenes."
             : "Falta el detalle de costos de una cotización. El precio de venta se conserva."}
         </div>
+        {puedeVer && props.onProducto && props.items.filter(i => !i.cotizacion.costos).map(i => (
+          <ActionButton key={i.id} variant="outline" onPress={() => props.onProducto?.(i.id)}>Revisar {i.productoNombre}</ActionButton>
+        ))}
       </div>
     );
   }
@@ -86,6 +98,7 @@ export function CostosOrdenTab(props: CostosOrdenProps) {
 }
 
 function CostosOrdenContenido({
+  revision, onProducto, onSimular, onMateriales,
   items,
   cargosOrden,
   ordenId,
@@ -95,10 +108,12 @@ function CostosOrdenContenido({
   const puedeVerOrdenes = usePuede("comercial.ordenes.ver");
   const puedeVerCobros = usePuede("administracion.cobrar.ver");
   const consultarCobros = puedeVerOrdenes || puedeVerCobros;
-  const fmt = (v: number) => formatCurrency(v, moneda);
+  const fmt = (v: number) => revision?.datos
+    ? formatearMoneda(Math.abs(v) < 0.5 * 10 ** -moneda.decimales ? 0 : v, moneda)
+    : formatCurrency(v, moneda);
   const consolidado = React.useMemo(
-    () => consolidarCostosOrden(items, cargosOrden),
-    [items, cargosOrden],
+    () => revision?.datos?.totales ?? consolidarCostosOrden(items, cargosOrden),
+    [items, cargosOrden, revision?.datos?.totales],
   );
 
   const [itemsTablero, setItemsTablero] = React.useState<
@@ -174,9 +189,29 @@ function CostosOrdenContenido({
     );
   }
 
+  const { parciales, estimados } = revisarTrabajos(items);
+  const detalle = <>
+    <Cascada objetivo={revision?.objetivo} consolidado={consolidado} fmt={fmt} sinComprobante={sinComprobante} />
+    <Composicion consolidado={consolidado} fmt={fmt} />
+    <TablaProductos objetivo={revision?.objetivo} consolidado={consolidado} fmt={fmt} />
+  </>;
   return (
-    <div className="otc">
+    <div className={revision?.datos ? `otc ${styles.contenido}` : "otc"}>
+      {parciales.length > 0 && (
+        <div role="status" className="otc-aviso">
+          <strong>Margen parcial.</strong> Faltan horas de producción en {parciales.join(", ")}.
+          Completá los pasos en Productos antes de evaluar la rentabilidad.
+        </div>
+      )}
+      {estimados.length > 0 && (
+        <div role="status" className="otc-aviso">
+          Costo total estimado sin desglose en {estimados.join(", ")}. El importe ya está incluido en el costo.
+        </div>
+      )}
       <TirasKpi
+        objetivo={revision?.objetivo}
+        parcial={Boolean(revision?.datos?.parcial || revision?.datos?.canje || parciales.length > 0 || consolidado.itemsSinCostear > 0)}
+        estimado={estimados.length > 0}
         consolidado={consolidado}
         fmt={fmt}
         sinComprobante={sinComprobante}
@@ -190,9 +225,14 @@ function CostosOrdenContenido({
         </div>
       ) : null}
 
-      <Cascada consolidado={consolidado} fmt={fmt} sinComprobante={sinComprobante} />
-      <Composicion consolidado={consolidado} fmt={fmt} />
-      <TablaProductos consolidado={consolidado} fmt={fmt} />
+      {revision?.datos && (
+        <RentabilidadOrdenPanel revision={revision} items={items} fmt={fmt}
+          onProducto={onProducto} onSimular={onSimular} onMateriales={onMateriales} />
+      )}
+      {revision?.datos ? <details className={styles.detalle}>
+        <summary>Detalle completo de costos e impuestos</summary>
+        <div className="otc">{detalle}</div>
+      </details> : detalle}
       <Centros consolidado={consolidado} real={real} fmt={fmt} />
 
       {ordenId ? (
@@ -302,19 +342,24 @@ function ComisionPasarelaSeccion({
 }
 
 function TirasKpi({
+  objetivo = MARGEN_ALERTA_PCT,
+  parcial, estimado,
   consolidado,
   fmt,
   sinComprobante = false,
 }: {
+  objetivo?: number;
   consolidado: CostosOrdenConsolidado;
   fmt: (v: number) => string;
   sinComprobante?: boolean;
+  parcial: boolean;
+  estimado: boolean;
 }) {
-  const margenBajo = consolidado.margenPct < MARGEN_ALERTA_PCT;
+  const margenBajo = consolidado.margenMonto < 0 || consolidado.margenPct < objetivo;
   return (
     <div className="otc-kpis">
       <div className="otc-kpi">
-        <span className="otc-kpi-lbl">Costo de la orden</span>
+        <span className="otc-kpi-lbl">{parcial ? "Costo parcial" : estimado ? "Costo estimado" : "Costo de la orden"}</span>
         <span className="otc-kpi-val">{fmt(consolidado.costoTotal)}</span>
         <span className="otc-kpi-hint">
           {consolidado.cargosOrdenTotal > 0
@@ -331,18 +376,18 @@ function TirasKpi({
             : `${fmt(consolidado.precioBruto)} con impuestos`}
         </span>
       </div>
-      <div className={`otc-kpi ${margenBajo ? "mal" : "bien"}`}>
-        <span className="otc-kpi-lbl">Margen</span>
+      <div className={`otc-kpi ${parcial ? "" : margenBajo ? "mal" : "bien"}`}>
+        <span className="otc-kpi-lbl">{parcial ? "Margen parcial" : estimado ? "Margen estimado" : "Margen"}</span>
         <span className="otc-kpi-val">{fmt(consolidado.margenMonto)}</span>
         <span className="otc-kpi-hint">
-          {pct1(consolidado.margenPct)}% del neto
+          {consolidado.precioNeto > 0 ? pct1(consolidado.margenPct) + "% del neto" : "Sin venta neta"}
         </span>
       </div>
       <div className="otc-kpi">
-        <span className="otc-kpi-lbl">Contribución</span>
+        <span className="otc-kpi-lbl">{parcial ? "Contribución parcial" : estimado ? "Contribución estimada" : "Contribución"}</span>
         <span className="otc-kpi-val">{fmt(consolidado.contribucionMonto)}</span>
         <span className="otc-kpi-hint">
-          {pct1(consolidado.contribucionPct)}% para cubrir la estructura
+          {consolidado.precioNeto > 0 ? pct1(consolidado.contribucionPct) + "% para cubrir la estructura" : "Sin venta neta"}
         </span>
       </div>
     </div>
@@ -354,10 +399,12 @@ function TirasKpi({
  * más la fila propia de los cargos de orden: son costo que ningún item cargó.
  */
 function Cascada({
+  objetivo = MARGEN_ALERTA_PCT,
   consolidado,
   fmt,
   sinComprobante = false,
 }: {
+  objetivo?: number;
   consolidado: CostosOrdenConsolidado;
   fmt: (v: number) => string;
   sinComprobante?: boolean;
@@ -442,7 +489,7 @@ function Cascada({
           <span className="cw-pct">{pctDelNeto(consolidado.margenMonto)}</span>
           <span
             className={`cw-amount ${
-              consolidado.margenPct < MARGEN_ALERTA_PCT ? "cw-margen warn" : ""
+              consolidado.margenMonto < 0 || consolidado.margenPct < objetivo ? "cw-margen warn" : ""
             }`}
           >
             {fmt(consolidado.margenMonto)}
@@ -522,9 +569,11 @@ function Composicion({
 }
 
 function TablaProductos({
+  objetivo = MARGEN_ALERTA_PCT,
   consolidado,
   fmt,
 }: {
+  objetivo?: number;
   consolidado: CostosOrdenConsolidado;
   fmt: (v: number) => string;
 }) {
@@ -566,7 +615,7 @@ function TablaProductos({
                 );
               }
               const d = linea.desglose;
-              const bajo = d.margenPct < MARGEN_ALERTA_PCT;
+              const bajo = d.margenMonto < 0 || d.margenPct < objetivo;
               return (
                 <tr key={linea.itemId} className={bajo ? "otc-fila-warn" : ""}>
                   <td>{linea.nombre}</td>
@@ -579,7 +628,7 @@ function TablaProductos({
                     {fmt(d.margenMonto)}
                   </td>
                   <td className={`num ${bajo ? "otc-mal" : ""}`}>
-                    {pct1(d.margenPct)}%
+                    {d.precioNeto > 0 ? pct1(d.margenPct) + "%" : "—"}
                   </td>
                   <td className="num">
                     {consolidado.costoTotal > 0
@@ -613,7 +662,7 @@ function TablaProductos({
               <td className="num strong">{fmt(consolidado.costoTotal)}</td>
               <td className="num strong">{fmt(consolidado.precioNeto)}</td>
               <td className="num strong">{fmt(consolidado.margenMonto)}</td>
-              <td className="num strong">{pct1(consolidado.margenPct)}%</td>
+              <td className="num strong">{consolidado.precioNeto > 0 ? pct1(consolidado.margenPct) + "%" : "—"}</td>
               <td className="num">100%</td>
             </tr>
           </tbody>

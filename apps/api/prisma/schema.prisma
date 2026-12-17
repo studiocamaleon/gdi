@@ -698,6 +698,7 @@ model NotificacionWhatsapp {
 }
 
 model Tenant {
+  plantillasTrabajoMedida PlantillaTrabajoMedida[]
   turnoEmision TurnoEmisionOt?
   pantallasProduccion PantallaProduccion[]
   facturacionLotes FacturacionLote[]
@@ -4322,6 +4323,8 @@ model OrdenTrabajo {
 }
 
 model OrdenTrabajoItem {
+  /// Rótulo comercial. No participa de lotes de taller ni de entregas.
+  grupoComercial String? @db.VarChar(80)
   /// Producción finalizada al emitir. Sólo Centro de copiado; registra pasos hechos sin ruta activa.
   listoEnMostrador Boolean @default(false)
   /// Se firma al emitir, no al guardar el borrador.
@@ -7602,4 +7605,19 @@ model FacturacionLoteItem {
 
   @@unique([loteId, posicion])
   @@index([tenantId, loteId])
+}
+
+/// Configuración reutilizable de la empresa, sin cotización ni cliente asociados.
+model PlantillaTrabajoMedida {
+  id              String   @id @default(uuid()) @db.Uuid
+  tenantId        String   @db.Uuid
+  tenant          Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  nombre          String   @db.VarChar(100)
+  clave           String   @db.VarChar(100)
+  trabajoJson     Json
+  version         Int      @default(1)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([tenantId, clave])
 }

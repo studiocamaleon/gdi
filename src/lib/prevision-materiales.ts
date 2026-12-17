@@ -24,6 +24,7 @@ export type PrevisionMateriales = {
     unidad: string | null;
     necesario: number | null;
     libre: number;
+    reservado?: number;
     faltante: number | null;
     disponibleDesde: string | null;
     revisar: boolean;
@@ -41,13 +42,13 @@ export type PrevisionMateriales = {
     }>;
   }>;
 };
-export function solicitudPrevisionMateriales(
+export function proyectarMaterialesCotizados(
   items: Pick<
     PropuestaItem,
     "id" | "productoNombre" | "cotizacion" | "jobContext"
   >[],
 ) {
-  const proyeccion = materialesDeCotizaciones(
+  return materialesDeCotizaciones(
     items.map((i) => ({
       id: i.id,
       nombre: i.productoNombre,
@@ -55,7 +56,18 @@ export function solicitudPrevisionMateriales(
       jobContext: i.jobContext,
     })),
   );
-  return solicitudDesdeMateriales(proyeccion);
+}
+export type MaterialesCotizados = ReturnType<typeof proyectarMaterialesCotizados>;
+export function solicitudPrevisionMateriales(
+  items: Parameters<typeof proyectarMaterialesCotizados>[0],
+  proyeccion?: MaterialesCotizados,
+) {
+  return solicitudDesdeMateriales(proyeccion ?? proyectarMaterialesCotizados(items));
+}
+
+export function reposicionTardia(fecha: string | undefined, disponible: string | null) {
+  // El taller proyecta el inicio desde el día siguiente a la recepción.
+  return Boolean(fecha && (!disponible || fecha.slice(0,10) <= disponible));
 }
 export function consultarPrevisionMateriales(
   data: ReturnType<typeof solicitudPrevisionMateriales>,

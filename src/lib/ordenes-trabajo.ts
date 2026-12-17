@@ -169,6 +169,7 @@ export type OrdenTrabajoProductoSpec = { etiqueta: string; valor: string };
  * ejecutados completos {pasos, cargosDirectosCotizacion}.
  */
 export type OrdenTrabajoItemSnapshot = {
+  individual?: { costos?: unknown; pasos?: unknown };
   productoId: string | null;
   rutaAlternativaId: string | null;
   jobContext: unknown;
@@ -188,6 +189,7 @@ export type OrdenTrabajoItemSnapshot = {
 
 /** Producto (item) de la OT — proyección del snapshot de CotizacionItem. */
 export type OrdenTrabajoProducto = {
+  grupoComercial?: string | null;
   motivoBloqueoEdicion?: string | null;
   listoEnMostrador?: boolean;
   listoEnMostradorEl?: string | null;

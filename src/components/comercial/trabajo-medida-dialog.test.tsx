@@ -140,6 +140,29 @@ function pendiente() {
   return (valor: unknown) => act(async () => resolver(valor));
 }
 
+it("abre una plantilla editable sin buscar otra cotización y calcula para el cliente y período actuales", async () => {
+  const plantilla = {
+    nombre: "Cartel de prueba", descripcion: "Modelo técnico", cantidad: 2, unidad: "unidad",
+    precio: 500, basePrecio: "TOTAL", tipoPrecio: "FINAL", categoriaFiscal: "general",
+    costos: { materiales: 0, otros: [] }, produccion: true, rutaOrigenId: "ruta-prueba",
+    operaciones: [{ clave: "paso-ruta", nombre: "Diseño de prueba", familiaCodigo: "trabajo_manual", horas: 1 }],
+  } as const;
+  await render({ clienteId: "cliente-destino", plantilla: {
+    ...plantilla, costos: { materiales: 0, otros: [] }, operaciones: [...plantilla.operaciones],
+  } });
+  expect(campo("nombre").value).toBe("Cartel de prueba");
+  expect(campo("entrega").value).toBe(fechaEntrega);
+  await editar("nombre", "Cartel adaptado");
+  api.mockResolvedValueOnce(resultado(500));
+  await revisar();
+  expect(api.mock.lastCall?.[0]).toBe("/trabajos-medida/calcular");
+  expect(JSON.parse(String(api.mock.lastCall?.[1]?.body))).toMatchObject({
+    nombre: "Cartel adaptado", clienteId: "cliente-destino", periodo: opciones.periodo, cantidad: 2,
+  });
+  expect(plantilla.nombre).toBe("Cartel de prueba");
+  expect(props.onGuardar).not.toHaveBeenCalled();
+});
+
 it("mantiene el campo, el foco y la entrega elegida al actualizarse la ficha del mismo ítem", async () => {
   const item = { id: "item-de-prueba" } as PropuestaItem;
   await render({ item });
@@ -460,4 +483,79 @@ it("pide estación sólo en los pasos agregados manualmente y exige ruta antes d
     estacionId: "estacion-taller",
   });
   expect(boton("Agregar trabajo").disabled).toBe(false);
+});
+
+it("vincula solo el soporte con medidas y exige asignarlo al paso de la ruta", async () => {
+  api.mockImplementation(async (url) => {
+    if (url.includes("opciones-stock"))
+      return { data: materialesDePrueba, pages: 1 };
+    if (url.endsWith("/calcular")) return resultado(500);
+    return opciones;
+  });
+  await render();
+  await elegirRuta();
+  await act(async () => boton("Calcular por medidas").click());
+  await editar("anchoMm-0", "450");
+  await editar("altoMm-0", "900");
+  await act(async () => campo("soporte").click());
+  const lista = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+  expect(lista.some((o) => o.textContent?.includes("Fuente de prueba"))).toBe(
+    false,
+  );
+  const vinilo = lista.find((o) => o.textContent?.includes("Vinilo de prueba"));
+  expect(vinilo).toBeDefined();
+  await act(async () => vinilo!.click());
+  await revisar();
+  expect(document.body.textContent).toContain(
+    "Elegí el paso de producción que consume el soporte",
+  );
+  expect(api.mock.calls.some(([url]) => url.endsWith("/calcular"))).toBe(false);
+  await seleccionar("Paso que consume el soporte", "1 · Diseño de prueba");
+  await revisar();
+  expect(
+    JSON.parse(String(api.mock.lastCall?.[1]?.body)).formato,
+  ).toMatchObject({
+    varianteId: "vinilo-blanco",
+    operacionClave: "paso-ruta",
+    piezas: [{ anchoMm: 450, altoMm: 900, cantidad: 1 }],
+  });
+  await act(async () => boton("Desvincular soporte").click());
+  expect(campo("paso-soporte")).toBeNull();
+  expect(campo("anchoMm-0").value).toBe("450");
+});
+
+it("calcula m² sobre todas las piezas y permite volver a la cantidad manual", async () => {
+  await render();
+  await seleccionar("Unidad", "m²");
+  await act(async () => boton("Calcular por medidas").click());
+  expect(campo("cantidad").readOnly).toBe(true);
+  await editar("anchoMm-0", "500");
+  await editar("altoMm-0", "600");
+  await editar("cantidad-0", "4");
+  expect(campo("cantidad").value).toBe("1.2");
+  await act(async () => boton("Otra medida").click());
+  await editar("anchoMm-1", "200");
+  await editar("altoMm-1", "500");
+  expect(campo("cantidad").value).toBe("1.3");
+  await elegirRuta();
+  await editar("cantidad-0", "1.5");
+  await revisar();
+  expect(document.body.textContent).toContain("números enteros");
+  expect(api.mock.calls.some(([url]) => url.endsWith("/calcular"))).toBe(false);
+  await editar("cantidad-0", "4");
+  api.mockResolvedValueOnce(resultado(100));
+  await revisar();
+  expect(JSON.parse(String(api.mock.lastCall?.[1]?.body))).toMatchObject({
+    cantidad: 1.3,
+    unidad: "m2",
+    formato: {
+      piezas: [
+        { anchoMm: 500, altoMm: 600, cantidad: 4 },
+        { anchoMm: 200, altoMm: 500, cantidad: 1 },
+      ],
+    },
+  });
+  await act(async () => boton("Usar cantidad manual").click());
+  expect(campo("cantidad").readOnly).toBe(false);
+  expect(campo("cantidad").value).toBe("1.3");
 });

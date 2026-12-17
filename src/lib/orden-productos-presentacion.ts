@@ -59,23 +59,25 @@ function getImpuestosItemResumen(item: PropuestaItem) {
   return { visibles: lineas, ocultos };
 }
 
-function roundVisibleCurrency(value: number) {
-  return Math.round(value);
+/** El motor ya redondeó en la moneda de la empresa. El formato compacto
+ * de la tabla no debe cambiar el saldo, la vista lateral ni la emisión. */
+export function getItemOrderVisibleAmounts(item: PropuestaItem, sinComprobante = false) {
+  if (sinComprobante) return { subtotal: item.subtotal, impuestos: 0, total: item.subtotal };
+  const { ocultos } = getImpuestosItemResumen(item);
+  return {
+    subtotal: item.subtotal + ocultos,
+    impuestos: Math.max(0, item.impuestoMonto - ocultos),
+    total: item.total,
+  };
 }
 
-export function getItemOrderVisibleAmounts(item: PropuestaItem) {
-  const impuestosResumen = getImpuestosItemResumen(item);
-  const subtotal = roundVisibleCurrency(
-    item.subtotal + impuestosResumen.ocultos,
-  );
-  const impuestos = roundVisibleCurrency(
-    Math.max(0, item.impuestoMonto - impuestosResumen.ocultos),
-  );
-  return {
-    subtotal,
-    impuestos,
-    total: roundVisibleCurrency(item.total),
-  };
+/** En tiradas largas el neto unitario redondeado por el motor puede generar
+ * una diferencia respecto de la lista menos el descuento de la tirada. */
+export function ajusteNetoPorUnidad(item: PropuestaItem) {
+  const precio = item.cotizacion.desglosePrecio;
+  const descuento = precio?.descuento;
+  if (!descuento?.aplicado || descuento.netoListaTotal == null) return 0;
+  return item.subtotal + descuento.montoTotal - descuento.netoListaTotal;
 }
 
 export function descuentoMontoDeItem(item: PropuestaItem): number {

@@ -16,6 +16,21 @@ export const stockUnitLabel = (unit: string) =>
     (item) => item.value === normalizeMaterialUnit(unit),
   )?.label ?? unit;
 
+const unidadesContables: Record<string, [string, string]> = {
+  placa: ["placa", "placas"],
+  hoja: ["hoja", "hojas"],
+  rollo: ["rollo", "rollos"],
+  unidad: ["unidad", "unidades"],
+  metro_lineal: ["m lineal", "m lineales"],
+};
+
+export function cantidadDeMaterial(cantidad: number | null, unidad: string | null) {
+  if (cantidad === null || !unidad) return "Por revisar";
+  const nombres = unidadesContables[normalizeMaterialUnit(unidad)];
+  const etiqueta = nombres?.[cantidad === 1 ? 0 : 1] ?? stockUnitLabel(unidad);
+  return `${number.format(cantidad)} ${etiqueta}`;
+}
+
 export function StockConversionFields({
   context,
   unidad,

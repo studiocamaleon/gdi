@@ -21,6 +21,13 @@ export class CotizacionesController {
     private readonly cambio: TipoCambioService,
   ) {}
 
+  @Get('margen-objetivo')
+  @Permiso('finanzas.ver_margenes')
+  @Header('Cache-Control', 'private, no-store')
+  objetivoMargen(@CurrentSession() auth: CurrentAuth) {
+    return this.cotizaciones.objetivoMargen(auth.tenantId);
+  }
+
   @Get('tipo-cambio/configuracion')
   @SoloAutenticado()
   configuracion(@CurrentSession() auth: CurrentAuth) {
@@ -28,7 +35,7 @@ export class CotizacionesController {
   }
 
   @Patch('tipo-cambio/configuracion')
-  @Permiso("configuracion.empresa.gestionar")
+  @Permiso('configuracion.empresa.gestionar')
   configurar(
     @CurrentSession() auth: CurrentAuth,
     @Body() dto: CrearTipoCambioDto,
@@ -37,7 +44,11 @@ export class CotizacionesController {
   }
 
   @Post('tipo-cambio')
-  @Permiso("comercial.ordenes.ver", "comercial.presupuestos.ver", "inventario.materiales.ver")
+  @Permiso(
+    'comercial.ordenes.ver',
+    'comercial.presupuestos.ver',
+    'inventario.materiales.ver',
+  )
   crearCambio(
     @CurrentSession() auth: CurrentAuth,
     @Body() dto: CrearTipoCambioDto,

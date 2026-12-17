@@ -20,8 +20,12 @@ import type {
   ComisionSnapshot,
 } from '../productos-servicios/precio/aplicar-precio.types';
 import { calcularTrabajoMedida } from './trabajo-medida.calculo';
-import { TrabajoMedidaDto } from './trabajo-medida.dto';
+import {
+  TrabajoMedidaDto,
+  type GuardarPlantillaMedidaDto,
+} from './trabajo-medida.dto';
 import { exigirTrabajoMedida } from './trabajo-medida.permiso';
+import { calcularSoporte, validarMedidas } from './soporte-medida';
 
 const json = (v: unknown) =>
   JSON.parse(JSON.stringify(v)) as Prisma.InputJsonValue;
@@ -117,6 +121,100 @@ export class TrabajosMedidaService {
     };
   }
 
+  async plantillas(auth: CurrentAuth) {
+    exigirTrabajoMedida(auth);
+    await this.capacidades.exigir(auth.tenantId, 'cotizacion');
+    const lista = await this.prisma.plantillaTrabajoMedida.findMany({
+      where: { tenantId: auth.tenantId },
+      orderBy: { nombre: 'asc' },
+      select: { id: true, nombre: true, version: true, trabajoJson: true },
+    });
+    return lista.map(({ trabajoJson, ...p }) => ({
+      ...p,
+      trabajo: trabajoJson,
+    }));
+  }
+
+  async guardarPlantilla(
+    auth: CurrentAuth,
+    dto: GuardarPlantillaMedidaDto,
+    reemplazar?: { id: string; version: number },
+  ) {
+    exigirTrabajoMedida(auth);
+    const nombre = dto.nombre.trim().replace(/\s+/g, ' ').normalize('NFC');
+    if (!nombre)
+      throw new BadRequestException('Ingresá un nombre para la plantilla.');
+    const clave = nombre.toLowerCase();
+    const { tenantId } = auth;
+    // Lista explícita de datos reutilizables. Los vínculos comerciales y
+    // la moneda pertenecen al pedido en el que se use la plantilla.
+    const t = dto.trabajo;
+    const trabajo: TrabajoMedidaDto = {
+      nombre: t.nombre.trim(),
+      descripcion: t.descripcion,
+      cantidad: t.cantidad,
+      unidad: t.unidad,
+      formato: t.formato,
+      precio: t.precio,
+      basePrecio: t.basePrecio,
+      tipoPrecio: t.tipoPrecio,
+      categoriaFiscal: t.categoriaFiscal,
+      costos: t.costos,
+      produccion: t.produccion,
+      operaciones: t.operaciones,
+      rutaOrigenId: t.rutaOrigenId,
+    };
+    // El motor verifica, entre otras cosas, que la ruta, los recursos y el
+    // material estén disponibles en la empresa de la sesión.
+    await this.calcular(auth, { ...trabajo, tipoCambioId: t.tipoCambioId });
+    const data = { nombre, clave, trabajoJson: json(trabajo) };
+    try {
+      if (reemplazar) {
+        const cambio = await this.prisma.plantillaTrabajoMedida.updateMany({
+          where: { tenantId, ...reemplazar },
+          data: { ...data, version: { increment: 1 } },
+        });
+        if (cambio.count !== 1)
+          throw new ConflictException(
+            'La plantilla cambió o se eliminó. Volvé a abrir la lista.',
+          );
+        return {
+          id: reemplazar.id,
+          nombre,
+          version: reemplazar.version + 1,
+          trabajo,
+        };
+      }
+      const creada = await this.prisma.plantillaTrabajoMedida.create({
+        data: { tenantId, ...data },
+        select: { id: true, nombre: true, version: true },
+      });
+      return { ...creada, trabajo };
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      )
+        throw new ConflictException(
+          'Ya hay una plantilla con ese nombre. Elegí otro o actualizá la existente.',
+        );
+      throw error;
+    }
+  }
+
+  async quitarPlantilla(auth: CurrentAuth, id: string, version: number) {
+    exigirTrabajoMedida(auth);
+    await this.capacidades.exigir(auth.tenantId, 'cotizacion');
+    const resultado = await this.prisma.plantillaTrabajoMedida.deleteMany({
+      where: { tenantId: auth.tenantId, id, version },
+    });
+    if (!resultado.count)
+      throw new ConflictException(
+        'La plantilla cambió o se eliminó. Volvé a abrir la lista.',
+      );
+    return { id };
+  }
+
   async obtener(auth: CurrentAuth, id: string) {
     exigirTrabajoMedida(auth);
     const item = await this.prisma.cotizacionItem.findFirst({
@@ -132,6 +230,7 @@ export class TrabajosMedidaService {
     exigirTrabajoMedida(auth);
     await this.capacidades.exigir(auth.tenantId, 'cotizacion');
     const tenantId = auth.tenantId;
+    validarMedidas(dto);
     if (!dto.nombre.trim())
       throw new BadRequestException('Ingresá el nombre del trabajo.');
     if (!dto.produccion || !dto.operaciones.length)
@@ -360,15 +459,23 @@ export class TrabajosMedidaService {
     );
     const decimales =
       regional.redondeoPrecio === 'entero' ? 0 : regional.moneda.decimales;
+    const soporte = await calcularSoporte(
+      this.prisma,
+      auth,
+      dto,
+      cambio,
+      decimales,
+    );
     const c = calcularTrabajoMedida(
       dto,
       tarifas,
       impuestos,
       comisiones,
       decimales,
+      soporte?.material.costoTotal,
     );
     const cantidad = dto.cantidad;
-    // Los importes y las tarifas son económicos; no generan materiales de inventario.
+    // Sólo el soporte explícito crea una necesidad. Los gastos libres siguen siendo importes.
     const trabajoMedida = {
       ...dto,
       cotizacionId: undefined,
@@ -419,9 +526,20 @@ export class TrabajosMedidaService {
               origenTiempo: 'manual_comercial',
             }
           : undefined,
-      materiales: [],
+      materiales:
+        soporte && o.clave === dto.formato?.operacionClave
+          ? [soporte.material]
+          : [],
+      nestingResult:
+        o.clave === dto.formato?.operacionClave
+          ? soporte?.nestingResult
+          : undefined,
       cargosDirectosPaso: [],
-      costoTotal: o.costo,
+      costoTotal:
+        o.costo +
+        (soporte && o.clave === dto.formato?.operacionClave
+          ? soporte.material.costoTotal
+          : 0),
     }));
     const desglosePrecio = {
       precioConfig: {

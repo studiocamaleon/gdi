@@ -1,0 +1,357 @@
+.panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 16px 18px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  color: var(--foreground);
+}
+.titulo,
+.opciones button,
+.link {
+  cursor: pointer;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  border: 0;
+  padding: 0;
+}
+.titulo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 550;
+  margin-bottom: -7px;
+}
+.titulo span {
+  flex: 1;
+}
+.titulo[aria-expanded="true"] svg:last-child {
+  transform: rotate(180deg);
+}
+.nota,
+.controles label,
+.tabla th {
+  color: var(--muted-text);
+  font-size: 12px;
+  font-weight: 450;
+}
+.controles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+.controles label {
+  display: grid;
+  gap: 4px;
+  max-width: 100%;
+}
+.controles input,
+.controles select {
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--foreground);
+  padding: 6px 9px;
+  font-size: 13px;
+  height: 34px;
+  min-width: 0;
+  max-width: min(100%, 320px);
+}
+.opciones {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(186px, 100%), 1fr));
+}
+.opciones button {
+  display: grid;
+  align-content: start;
+  gap: 3px;
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
+}
+.opciones button:hover {
+  background: var(--surface-secondary);
+}
+.opciones button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 7%, var(--surface));
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.opciones strong {
+  font-size: 18px;
+  font-weight: 550;
+}
+.opciones .afectadas {
+  margin-top: 5px;
+}
+.alerta {
+  background: color-mix(in srgb, var(--warning) 10%, var(--surface));
+  border-left: 2px solid var(--warning);
+  padding: 8px 12px;
+}
+
+.tabla {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+}
+.tabla table {
+  border-collapse: collapse;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  font-size: 12px;
+}
+.tabla th {
+  background: var(--surface-secondary);
+}
+.tabla td,
+.tabla th {
+  padding: 9px 12px;
+  white-space: nowrap;
+}
+.tabla td {
+  border-top: 1px solid var(--border);
+}
+.tabla small,
+.tabla .link {
+  white-space: normal;
+  display: block;
+  min-width: 130px;
+  max-width: 280px;
+  overflow-wrap: anywhere;
+}
+.link {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.panel :is(button, input, select, summary, a):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.sugerencia,
+.cuello,
+.aviso,
+.encabezado,
+.nombre,
+.revisar,
+.grupos summary,
+.diagnostico summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.nombre,
+.encabezado,
+.aviso {
+  justify-content: space-between;
+}
+.nombre {
+  align-items: flex-start;
+  min-height: 2.8em;
+  line-height: 1.4;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.encabezado {
+  margin-top: 4px;
+  flex-wrap: wrap;
+}
+.sugerencia,
+.cuello {
+  align-items: flex-start;
+  background: var(--surface-secondary);
+  padding: 12px 14px;
+  border-radius: 8px;
+}
+.sugerencia {
+  border-left: 3px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 6%, var(--surface));
+}
+.sugerencia > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sugerencia strong {
+  display: block;
+  font-size: 14px;
+  margin-bottom: 2px;
+}
+.sugerencia svg,
+.cuello svg,
+.nombre svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.sugerencia summary,
+.cuello,
+.aviso p,
+.sugerencia details p {
+  font-size: 12px;
+}
+.sugerencia summary {
+  margin-top: 4px;
+  width: fit-content;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.sugerencia details p {
+  max-width: 86ch;
+  margin-top: 6px;
+}
+.panel summary {
+  cursor: pointer;
+}
+.grupos summary,
+.diagnostico summary {
+  padding: 10px 13px;
+  list-style: none;
+}
+.grupos summary::-webkit-details-marker,
+.diagnostico summary::-webkit-details-marker {
+  display: none;
+}
+.diagnostico {
+  background: color-mix(in srgb, var(--warning) 9%, var(--surface));
+  border-radius: 8px;
+}
+.diagnostico summary {
+  flex-wrap: wrap;
+}
+.diagnostico > div {
+  padding: 0 14px 10px;
+  font-size: 12px;
+}
+.revisar {
+  margin-left: auto;
+}
+.aviso {
+  padding: 10px 0 4px;
+  margin-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.aviso .link,
+.tabla a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  min-width: auto;
+}
+.diagnostico[open] .revisar svg,
+.grupos details[open] summary > svg {
+  transform: rotate(180deg);
+}
+.grupos {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.grupos summary {
+  display: grid;
+  grid-template-columns: auto 1.1fr 0.9fr 1.7fr 1.1fr;
+  font-size: 12px;
+}
+.grupos summary:hover,
+.grupos details[open] summary {
+  background: var(--surface-secondary);
+}
+.grupos details + details {
+  border-top: 1px solid var(--border);
+}
+.grupos .tabla {
+  border: 0;
+  border-radius: 0;
+}
+.producto {
+  display: block;
+  white-space: normal;
+  min-width: 128px;
+  max-width: 240px;
+  overflow-wrap: anywhere;
+}
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--border);
+}
+.kpis div {
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+  background: var(--surface);
+  align-content: space-between;
+}
+.kpis span {
+  font-size: 12px;
+  color: var(--muted-text);
+}
+.kpis strong {
+  font-size: 18px;
+  font-weight: 550;
+}
+.rojo,
+.ambar,
+.gris {
+  font-size: 11.5px;
+  width: fit-content;
+  padding: 3px 7px;
+  border-radius: 5px;
+  background: var(--surface-secondary);
+  line-height: 1.4;
+  font-weight: 550;
+}
+.rojo {
+  background: color-mix(in srgb, var(--danger) 10%, var(--surface));
+  color: color-mix(in srgb, var(--danger) 68%, var(--foreground));
+}
+.ambar {
+  background: color-mix(in srgb, var(--warning) 16%, var(--surface));
+  color: color-mix(in srgb, var(--warning) 42%, var(--foreground));
+}
+.opciones button > span:last-child {
+  margin-top: 3px;
+}
+.opciones button small {
+  line-height: 1.4;
+}
+@container produccion-prevista (max-width: 710px) {
+  .kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .grupos summary {
+    grid-template-columns: auto 1fr 1fr;
+  }
+  .grupos summary span:nth-child(4) {
+    grid-column: 2;
+  }
+  .aviso {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .panel {
+    padding: 12px;
+  }
+  .controles label,
+  .controles select,
+  .controles input {
+    width: 100%;
+    max-width: 100%;
+  }
+  .opciones {
+    grid-template-columns: repeat(auto-fit, minmax(min(172px, 100%), 1fr));
+  }
+}

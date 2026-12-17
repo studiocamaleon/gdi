@@ -1,0 +1,440 @@
+.panel {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  color: var(--foreground);
+  font-size: 13px;
+  line-height: 1.45;
+  container: produccion-prevista / inline-size;
+}
+.panel h2,
+.panel h3,
+.panel p,
+.panel dl,
+.panel dd {
+  margin: 0;
+}
+.panel h2 {
+  font-size: 20px;
+  font-weight: 550;
+  letter-spacing: -0.025em;
+}
+.panel h3 {
+  font-size: 15px;
+  font-weight: 550;
+  letter-spacing: -0.018em;
+}
+.intro p,
+.panel small,
+.pie,
+.cabecera > span,
+.controles,
+.acciones > span {
+  color: var(--muted-text);
+  font-size: 12px;
+}
+.vacio {
+  padding: 40px 20px;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  justify-items: center;
+  text-align: center;
+  gap: 10px;
+}
+.vacio p {
+  max-width: 390px;
+  color: var(--muted-text);
+}
+.metricas,
+.bloque {
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  overflow: hidden;
+  min-width: 0;
+}
+.metricas {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+}
+.metricas > div {
+  padding: 16px 18px;
+  min-width: 0;
+}
+.metricas > div + div {
+  border-left: 1px solid var(--border);
+}
+.metricas dt,
+.panel h3,
+.recurso,
+.avisos {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.metricas dt {
+  font-size: 12px;
+  color: var(--muted-text);
+}
+.metricas dt svg,
+.panel h3 svg,
+.avisos svg,
+.recurso svg,
+.producto > svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.metricas dd {
+  margin: 6px 0 3px;
+  font-size: 19px;
+  font-weight: 550;
+  letter-spacing: -0.03em;
+  line-height: 1.24;
+}
+.metricas dd,
+.tabla td,
+.horario,
+.fechas {
+  font-variant-numeric: tabular-nums;
+}
+.metricas small,
+.tabla small,
+.producto small {
+  display: block;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.titulo,
+.cabecera,
+.acciones,
+.controles {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cabecera {
+  padding: 14px 18px;
+}
+.tabla {
+  overflow-x: auto;
+}
+.tabla table {
+  border-collapse: collapse;
+  width: 100%;
+  text-align: left;
+  font-size: 12px;
+}
+.tabla th,
+.tabla td {
+  padding: 11px 16px;
+  border-block-start: 1px solid var(--border);
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.tabla th {
+  font-weight: 500;
+}
+.tabla thead th {
+  background: var(--surface-secondary);
+  color: var(--muted-text);
+  font-size: 11px;
+}
+.tabla tbody th {
+  min-width: 116px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.tabla td:nth-child(2) {
+  min-width: 126px;
+}
+.barra {
+  margin-top: 5px;
+  height: 4px;
+  border-radius: 6px;
+  background: var(--border);
+}
+.barra span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+.bloque .pie {
+  padding: 11px 16px;
+  font-size: 11px;
+  border-top: 1px solid var(--border);
+}
+.avisos,
+.panel .mensaje {
+  background: color-mix(in srgb, var(--warning) 10%, var(--surface));
+  padding: 11px 16px;
+  font-size: 12px;
+}
+.avisos {
+  border-radius: 8px;
+  align-items: flex-start;
+}
+.avisos svg {
+  color: var(--warning);
+}
+.producto {
+  display: flex;
+  list-style: none;
+  cursor: pointer;
+  align-items: center;
+  gap: 10px;
+  padding: 15px 16px;
+}
+.producto::-webkit-details-marker {
+  display: none;
+}
+.producto strong {
+  font-size: 14px;
+  font-weight: 550;
+}
+.producto > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.producto > svg {
+  color: var(--muted-text);
+}
+.bloque:not([open]) .producto > svg {
+  transform: rotate(-90deg);
+}
+.producto:hover {
+  background: var(--surface-secondary);
+}
+.fechas {
+  margin-left: auto;
+  text-align: right;
+  font-size: 12px;
+}
+.producto:focus-visible,
+.viewport:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -3px;
+}
+.recorrido .viewport {
+  min-height: 0;
+  border-block: 1px solid var(--border);
+  overscroll-behavior-inline: contain;
+}
+.recorrido .canvas {
+  gap: 10px;
+  min-height: 0;
+  padding: 24px 14px;
+  justify-content: center;
+}
+.tramo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.tramo > svg {
+  width: 18px;
+  color: var(--muted-text);
+  flex: none;
+}
+.tramo .momento {
+  width: 248px;
+  min-width: 0;
+}
+.tramo .nodo {
+  padding: 12px;
+  min-height: 0;
+  grid-template-columns: 34px minmax(0, 1fr);
+  cursor: default;
+  gap: 8px;
+}
+.tramo .nodo:hover {
+  border-color: var(--border);
+}
+.nodo strong {
+  font-size: 13px;
+}
+.nodo small {
+  color: var(--foreground);
+  font-weight: 500;
+}
+.datosPaso {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--muted-text);
+  overflow-wrap: anywhere;
+}
+.datosPaso:empty {
+  display: none;
+}
+.datosPaso .opcional {
+  justify-self: start;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--accent-soft);
+  color: var(--accent-soft-foreground);
+  font-weight: 500;
+}
+.datosPaso .alerta {
+  color: var(--foreground);
+  border-left: 2px solid var(--warning);
+  padding-left: 7px;
+}
+.horario {
+  display: grid;
+  gap: 3px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.horario > span:first-child {
+  color: var(--foreground);
+}
+.recurso svg {
+  width: 13px;
+  height: 13px;
+}
+.desglose summary {
+  cursor: pointer;
+  color: var(--foreground);
+  font-weight: 500;
+}
+.desglose > div {
+  padding-block: 6px;
+}
+.desglose > div > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.desglose > div > div > span:last-child {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.acciones,
+.controles {
+  padding: 8px 14px;
+  font-size: 11px;
+}
+.acciones > span {
+  flex: 1 1 120px;
+  overflow-wrap: anywhere;
+}
+.controles {
+  border-bottom: 1px solid var(--border);
+}
+.controles > div {
+  display: flex;
+  gap: 4px;
+}
+.recorrido[data-lista="true"] .canvas {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  gap: 12px;
+  padding: 12px;
+}
+.recorrido[data-lista="true"] .canvas > div:not(.tramo),
+.recorrido[data-lista="true"] .tramo > svg {
+  display: none;
+}
+.recorrido[data-lista="true"] .momento {
+  width: 100%;
+}
+.recorrido[data-lista="true"] .nodo {
+  grid-template-columns: 34px minmax(0, 1fr) minmax(180px, 1fr);
+}
+.recorrido[data-lista="true"] .datosPaso {
+  grid-column: 3;
+}
+@container produccion-prevista (max-width: 620px) {
+  .tabla thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  .tabla tbody tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px 12px;
+    padding: 12px 14px;
+    border-top: 1px solid var(--border);
+  }
+  .tabla tbody th,
+  .tabla tbody td {
+    border: 0;
+    padding: 0;
+    min-width: 0;
+    white-space: normal;
+  }
+  .tabla tbody th {
+    grid-column: 1/-1;
+    display: flex;
+    justify-content: space-between;
+    gap: 5px;
+    font-weight: 550;
+  }
+  .tabla tbody th small {
+    flex: none;
+    font-weight: 400;
+  }
+  .tabla tbody td::before {
+    display: block;
+    content: attr(data-titulo);
+    color: var(--muted-text);
+    font-size: 11px;
+  }
+  .metricas {
+    grid-auto-flow: row;
+  }
+  .metricas > div {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    gap: 3px 8px;
+    padding: 12px;
+  }
+  .metricas > div + div {
+    border-left: 0;
+    border-top: 1px solid var(--border);
+  }
+  .metricas dd {
+    font-size: 15px;
+    margin: 0;
+    text-align: right;
+  }
+  .metricas small {
+    grid-column: 1 / -1;
+  }
+  .producto {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .producto > span:first-of-type {
+    flex: 1;
+  }
+  .fechas {
+    width: 100%;
+    text-align: left;
+    padding-left: 22px;
+  }
+  .recorrido[data-lista="true"] .nodo {
+    grid-template-columns: 34px minmax(0, 1fr);
+  }
+  .recorrido[data-lista="true"] .datosPaso {
+    grid-column: 1 / -1;
+  }
+  .tramo .momento {
+    width: min(248px, 85cqi);
+  }
+  .recorrido .canvas {
+    padding: 16px 8px;
+  }
+}

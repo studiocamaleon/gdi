@@ -32,7 +32,9 @@ describe('Trabajos a medida: HTTP, órdenes, producción y economía en base ais
   const db = new PrismaService();
   const capacidades = capacidadesDePrueba();
   const cotizaciones = new CotizacionesService(db);
-  jest.spyOn(cotizaciones, 'dolar').mockRejectedValue(new Error('Esta prueba usa una tasa manual.'));
+  jest
+    .spyOn(cotizaciones, 'dolar')
+    .mockRejectedValue(new Error('Esta prueba usa una tasa manual.'));
   const cambio = new TipoCambioService(db, cotizaciones, capacidades);
   const service = new TrabajosMedidaService(db, cambio, capacidades);
   const tenantId = randomUUID(),
@@ -384,13 +386,77 @@ describe('Trabajos a medida: HTTP, órdenes, producción y economía en base ais
       .send({ ...entrada(), costos: null })
       .expect(400);
   });
+  it('guarda una plantilla técnica aislada, controla versiones y no guarda el acuerdo comercial', async () => {
+    const url = '/trabajos-medida/plantillas';
+    const http = request(app.getHttpServer());
+    const token = `Bearer ${tokens.admin}`;
+    const original = entrada();
+    const trabajo = {
+      ...original,
+      clienteId: randomUUID(),
+      cotizacionId: randomUUID(),
+      anteriorItemId: randomUUID(),
+      periodo: '2024-01',
+      descuento: { tipo: 'MONTO', valor: 100 },
+      huellaCalculo: 'a'.repeat(64),
+    };
+    const { body } = await http
+      .post(url)
+      .set('Authorization', token)
+      .send({ nombre: '  Modelo  A  ', trabajo })
+      .expect(201);
+    const id = body.id as string;
+    const lista = await http.get(url).set('Authorization', token).expect(200);
+    expect(lista.body).toEqual([
+      {
+        id,
+        nombre: 'Modelo A',
+        version: 1,
+        trabajo: { ...original, clienteId: undefined, tipoCambioId: undefined },
+      },
+    ]);
+    await http
+      .post(url)
+      .set('Authorization', token)
+      .send({ nombre: 'modelo a', trabajo })
+      .expect(409);
+    const otra = { ...auth, tenantId: ajenoId };
+    expect(await service.plantillas(otra)).toEqual([]);
+    await expect(service.quitarPlantilla(otra, id, 1)).rejects.toThrow(
+      'cambió',
+    );
+    const cambio = { nombre: 'Modelo B', trabajo, version: 1 };
+    await http
+      .put(`${url}/${id}`)
+      .set('Authorization', token)
+      .send(cambio)
+      .expect(200);
+    await http
+      .put(`${url}/${id}`)
+      .set('Authorization', token)
+      .send(cambio)
+      .expect(409);
+    await http
+      .delete(`${url}/${id}?version=1`)
+      .set('Authorization', token)
+      .expect(409);
+    await http
+      .delete(`${url}/${id}?version=2`)
+      .set('Authorization', token)
+      .expect(200);
+    expect(await service.plantillas(auth)).toEqual([]);
+  });
   it('revocar el permiso impide calcular, guardar y leer inputs incluso con el token anterior', async () => {
     const g = await guardar();
     await db.rol.update({
       where: { id: roles.admin },
       data: { permisos: ['comercial.gestionar'] },
     });
-    for (const endpoint of ['calcular', 'guardar'])
+    await request(app.getHttpServer())
+      .get('/trabajos-medida/plantillas')
+      .set('Authorization', `Bearer ${tokens.admin}`)
+      .expect(403);
+    for (const endpoint of ['calcular', 'guardar', 'plantillas'])
       await request(app.getHttpServer())
         .post(`/trabajos-medida/${endpoint}`)
         .set('Authorization', `Bearer ${tokens.admin}`)

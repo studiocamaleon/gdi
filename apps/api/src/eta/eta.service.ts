@@ -1,3 +1,4 @@
+import { loteTableroSelect } from '../ordenes-trabajo/tablero-contexto-lote';
 import { textoErrorLog } from '../common/log-seguro';
 import { CapacidadesEmpresaService } from '../suscripciones/capacidades-empresa.service';
 import {
@@ -116,6 +117,15 @@ export class EtaService {
     return resultado;
   }
 
+  // Sólo para el detalle autorizado. No cambia el contexto firmado de los planes.
+  async lotesPrevision(tenantId: string, ids: string[]) {
+    const lotes = await this.prisma.loteProduccionEntrega.findMany({
+      where: { tenantId, id: { in: ids } },
+      select: loteTableroSelect,
+    });
+    return new Map(lotes.map((lote) => [lote.id, lote]));
+  }
+
   /** Contexto compartido por ETA y F6. Recupera metadatos en memoria. Sólo
    * una operación escritora ya autorizada puede pedir guardar el backfill. */
   async contextoSimulacion(
@@ -190,6 +200,8 @@ export class EtaService {
                 id: true,
                 indice: true,
                 nodoClave: true,
+                nestingLoteId: true,
+                nestingLoteRol: true,
                 esTerminal: true,
                 nombre: true,
                 familiaCodigo: true,
@@ -227,6 +239,21 @@ export class EtaService {
     });
     // false conserva el camino liviano del reparto; 'lectura' recupera las
     // fases históricas sin escribir; true exige una transacción ya autorizada.
+    // Los participantes de una operación entre productos sólo esperan su
+    // finalización. No ocupar otra máquina ni recurrir a la mediana histórica.
+    for (const orden of ordenes) {
+      const pasos = orden.items.flatMap(i => i.pasos);
+      const operativos = new Map(pasos.filter(p => p.nestingLoteRol === 'OPERATIVO' &&
+        p.nestingLoteId?.startsWith('ot-')).map(p => [p.nestingLoteId, p.id]));
+      for (const paso of pasos) {
+        const id = operativos.get(paso.nestingLoteId);
+        if (!id || paso.nestingLoteRol !== 'PARTICIPANTE') continue;
+        paso.tipoEjecucion = 'material';
+        paso.dependenciasEntrantes = [{ predecesorPasoId: id }];
+        paso.maquinaId = null;
+        paso.demandaHumanaJson = null;
+      }
+    }
     const recuperadas =
       recuperarHistoricos === false
         ? new Map<string, DemandaHumana>()

@@ -27,6 +27,8 @@ import {
 } from "@/components/ui/field";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import s from "./trabajo-medida-dialog.module.css";
+import { MedidasTrabajo, validarFormatoTrabajo } from "./medidas-trabajo";
+import { medirPiezas } from "../../../apps/api/src/trabajos-medida/piezas-medida";
 import {
   MaterialInventarioEstimado,
   type ConfirmarMaterial,
@@ -141,6 +143,7 @@ export function TrabajoMedidaDialog({
   open,
   onOpenChange,
   item,
+  plantilla,
   clienteId,
   fechaEntrega,
   onGuardar,
@@ -148,6 +151,7 @@ export function TrabajoMedidaDialog({
   open: boolean;
   onOpenChange: (v: boolean) => void;
   item: PropuestaItem | null;
+  plantilla?: TrabajoMedidaInput;
   clienteId: string | null;
   fechaEntrega: string;
   onGuardar: (item: PropuestaItem) => void;
@@ -167,10 +171,10 @@ export function TrabajoMedidaDialog({
   const cambio = useTipoCambioDocumento();
   const revision = React.useRef(0);
   const itemId = item?.id;
-  const datosDeApertura = React.useEffectEvent(() => ({ item, fechaEntrega }));
+  const datosDeApertura = React.useEffectEvent(() => ({ item, fechaEntrega, plantilla }));
   React.useLayoutEffect(() => {
     if (!open) return;
-    const { item: original, fechaEntrega: fechaInicial } = datosDeApertura();
+    const { item: original, fechaEntrega: fechaInicial, plantilla: modelo } = datosDeApertura();
     let vigente = true;
     setMaterialPendiente(false);
     setCargando(true);
@@ -184,7 +188,7 @@ export function TrabajoMedidaDialog({
       opcionesTrabajoMedida(),
       original?.cotizacionItemId
         ? obtenerTrabajoMedida(original.cotizacionItemId)
-        : Promise.resolve(original ? trabajoMedidaDe(original) : null),
+        : Promise.resolve(original ? trabajoMedidaDe(original) : modelo ?? null),
     ])
       .then(([o, previo]) => {
         if (!vigente) return;
@@ -232,7 +236,23 @@ export function TrabajoMedidaDialog({
   const cambiar = (c: Partial<TrabajoMedidaInput>) => {
     revision.current++;
     setCalculando(false);
-    setInput((p) => ({ ...p, ...c }));
+    setInput((p) => {
+      const nuevo = { ...p, ...c };
+      if (!nuevo.formato) return nuevo;
+      if (!["unidad", "m2"].includes(nuevo.unidad)) {
+        return { ...nuevo, formato: undefined, cantidad: 1 };
+      }
+      const total = medirPiezas(nuevo.formato.piezas);
+      nuevo.cantidad = total
+        ? nuevo.unidad === "unidad"
+          ? total.unidades
+          : total.facturable
+        : NaN;
+      const clave = nuevo.formato.operacionClave;
+      if (clave && !nuevo.operaciones.some((o) => o.clave === clave))
+        nuevo.formato = { ...nuevo.formato, operacionClave: undefined };
+      return nuevo;
+    });
     setCalculo(null);
     setError("");
   };
@@ -270,6 +290,8 @@ export function TrabajoMedidaDialog({
     const actual = ++revision.current;
     try {
       if (problemaRuta) throw new Error(problemaRuta);
+      const problemaFormato = validarFormatoTrabajo(input);
+      if (problemaFormato) throw new Error(problemaFormato);
       const material = confirmarMaterial.current?.();
       const desglose = { ...input.costos, ...material };
       if (material) setInput((previo) => ({ ...previo, costos: desglose }));
@@ -338,6 +360,7 @@ export function TrabajoMedidaDialog({
                     <Input
                       className={focus.singleBorder}
                       id="medida-cantidad"
+                      readOnly={!!input.formato}
                       type="number"
                       min="0.01"
                       step="0.01"
@@ -375,6 +398,7 @@ export function TrabajoMedidaDialog({
                       onChange={(e) => setEntrega(e.target.value)}
                     />
                   </Field>
+                  <MedidasTrabajo input={input} onChange={cambiar} />
                   <Field className={s.fullRow}>
                     <FieldLabel htmlFor="medida-descripcion">
                       Descripción e instrucciones de producción
@@ -502,6 +526,11 @@ export function TrabajoMedidaDialog({
                     </Field>
                   ) : (
                     <>
+                      {input.formato?.varianteId && (
+                        <FieldDescription>
+                          El soporte se calcula con las medidas. Agregá acá solo los insumos adicionales.
+                        </FieldDescription>
+                      )}
                       <MaterialInventarioEstimado
                         moneda={opciones.moneda}
                         costo={input.costos.materiales}
@@ -970,6 +999,23 @@ export function TrabajoMedidaDialog({
                     )}
                   </Card.Content>
                 </Card>
+                {calculo?.result?.cotizacion.pasos.map((paso) => {
+                  const plano = paso.nestingResult;
+                  if (!plano) return null;
+                  const unidad = plano.unidad === "m_lineales"
+                    ? "m lineales"
+                    : plano.cantidadCalculada === 1 ? "hoja o placa" : "hojas o placas";
+                  return (
+                    <div className={s.medidas} key={paso.rutaPasoId}>
+                      <strong>{plano.sustrato?.nombre}</strong>
+                      <span>
+                        {plano.cantidadCalculada.toLocaleString("es-AR", { maximumFractionDigits: 6 })}{" "}
+                        {unidad} · {plano.aprovechamientoPct.toLocaleString("es-AR")}% de aprovechamiento
+                      </span>
+                      <span>Soporte incluido · {money(paso.materiales?.[0]?.costoTotal ?? 0)}</span>
+                    </div>
+                  );
+                })}
                 {calculo && input.operaciones.some((o) => o.horas == null) && (
                   <Alert className={s.notice}>
                     <AlertDescription>

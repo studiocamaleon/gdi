@@ -18,6 +18,68 @@ describe('contexto de previsión comercial', () => {
       controller.snapshot({ tenantId: 'empresa' } as CurrentAuth),
     ).resolves.toEqual({ ok: false });
   });
+  it.each([false, true])(
+    'muestra el producto del lote sólo a quien ve Planificación (%s)',
+    async (permitido) => {
+      const contextoSimulacion = jest.fn().mockResolvedValue({
+        items: [
+          {
+            id: 'trabajo',
+            ordenNumero: 'OT-10',
+            nombre: 'Pieza reservada',
+            loteEntregaId: 'lote',
+            parentItemId: 'producto',
+          },
+        ],
+        estaciones: [],
+        ahora: new Date(),
+        medianas: new Map(),
+        noLaborables: new Set(),
+      });
+      const lotesPrevision = jest.fn().mockResolvedValue(
+        new Map([
+          [
+            'lote',
+            {
+              id: 'lote',
+              secuencia: 2,
+              cantidad: 20,
+              productoItemId: 'producto',
+              producto: { nombre: 'Exhibidor ficticio', cantidadUnidad: 'u' },
+            },
+          ],
+        ]),
+      );
+      const controller = new EtaController({
+        contextoSimulacion,
+        lotesPrevision,
+      } as unknown as EtaService);
+      const r = await controller.contextoPrevision({
+        tenantId: 'empresa',
+        permisos: new Set(
+          permitido
+            ? ['produccion.planificacion.ver']
+            : ['comercial.ordenes.ver'],
+        ),
+      } as CurrentAuth);
+      if (permitido) {
+        expect(lotesPrevision).toHaveBeenCalledWith('empresa', ['lote']);
+        expect(r.items[0]).toMatchObject({
+          ordenNumero: 'OT-10',
+          loteEntrega: {
+            productoNombre: 'Exhibidor ficticio',
+            cantidad: 20,
+            esProductoDelLote: true,
+          },
+        });
+      } else {
+        expect(lotesPrevision).not.toHaveBeenCalled();
+        expect(JSON.stringify(r)).not.toMatch(
+          /OT-10|Exhibidor ficticio|Pieza reservada/,
+        );
+      }
+    },
+  );
   it('obtiene el reloj y el contexto del tenant de la sesión, serializando calendarios', async () => {
     const contextoSimulacion = jest.fn().mockResolvedValue({
       items: [],

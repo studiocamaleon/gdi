@@ -17,6 +17,7 @@ import type {
  */
 
 export type CrearOrdenTrabajoItemPayload = {
+  grupoComercial?: string | null;
   listoEnMostrador?: boolean;
   asignacionesPersonal?: import("../../apps/api/src/ordenes-trabajo/personal-previsto.contrato").EleccionPersonal[];
   fechaEntrega?: string;
@@ -48,6 +49,7 @@ export type CrearOrdenTrabajoItemPayload = {
 };
 
 export type CrearOrdenTrabajoPayload = {
+  lotesProduccion?: import("../../apps/api/src/ordenes-trabajo/lote-orden").PedidoLoteOT[];
   diferirFechaEntrega?: boolean;
   despacho?: import("./ordenes-trabajo").DespachoOrden | null;
   /** UUID estable durante los reintentos de una misma creación. */
@@ -171,6 +173,7 @@ export async function editarOrdenTrabajo(
 }
 
 export type EditarOrdenTrabajoLotePayload = EditarOrdenTrabajoPayload & {
+  lotesProduccion?: import("../../apps/api/src/ordenes-trabajo/lote-orden").PedidoLoteOT[];
   cargos?: Array<NonNullable<CrearOrdenTrabajoPayload["cargos"]>[number] & { id?: string }>;
   tipoCambioId?: string;
   expectedVersion: string;
