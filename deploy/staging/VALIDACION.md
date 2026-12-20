@@ -1,5 +1,30 @@
 # Validación de staging — historial
 
+## 2026-12-20 — Nueva OT, trabajos a medida y clientes
+
+La web, la API y ambos workers ejecutan `19b62bb2cdcc1451e117582624acdf1d9e567d29` del [PR #150](https://github.com/studiocamaleon/gdi/pull/150). El lote autorizado reúne los cambios de Nueva OT, trabajos a medida y clientes. [Nueva OT](https://staging.grafoprint.com.ar/comercial/crear-propuesta) incluye búsqueda por teléfono, controles de emisión, costos, materiales, grupos, plantillas y planificación. [Resumen](https://staging.grafoprint.com.ar/reportes/resumen) identifica a los clientes recurrentes que superan el plazo sin compras.
+
+En local pasaron 665 pruebas de interfaz y 408 de API. La revisión pasó [permisos y separación de empresas](https://github.com/studiocamaleon/gdi/actions/runs/50649039798), [contenedores](https://github.com/studiocamaleon/gdi/actions/runs/50649039717), [análisis completo](https://github.com/studiocamaleon/gdi/actions/runs/50649039847) y el [control de alertas de CodeQL](https://github.com/studiocamaleon/gdi/runs/156286322673) sin hallazgos nuevos. La prueba del resumen financiero usa el texto del DOM. La vista previa de Vercel pasó. No cambiaron marketing ni Grafo3D.
+
+Se aplicó la migración `20261214163000_grupos_ot_plantillas_medida` una vez. Las 328 migraciones están completas. Se comprobó la columna opcional de agrupación de ítems y el acceso de la aplicación y del lector de respaldo a las plantillas. Las órdenes anteriores conservan su comportamiento.
+
+Se compilaron las imágenes en Fly con el control de tipos activo. El registro confirmó los identificadores de las dos imágenes. Se retiró el constructor temporal. En la empresa de demostración se comparó la lista de clientes del resumen con una consulta independiente de órdenes emitidas, en una transacción de solo lectura. Los nombres y días sin compras coincidieron. Se verificó la búsqueda por teléfono principal con prefijo y por los últimos dígitos. No había un teléfono de contacto utilizable en la empresa de demostración. Se probó la consulta SQL con un teléfono secundario ficticio en formatos local, internacional y parcial. La misma consulta desde otra empresa no devolvió el cliente. La consulta no guardó registros.
+
+Se comprobó la revisión de los cuatro procesos y la salud de la web, la API y la base. Se verificaron la búsqueda y el resumen con datos ficticios, el cálculo de horas y soporte sin duplicarlos y la lectura de grupos y plantillas. Se comprobó la presencia de los cambios en la web compilada. Sin sesión, Nueva OT y Resumen redirigieron al ingreso, el proxy devolvió 401 y la API directa devolvió 403. Las pruebas no incluyeron emitir una orden ni registrar un cobro en este entorno.
+
+Se archivaron las fuentes con cifrado propio y retención de 31 días. Se actualizó el inventario del copiador. Se verificaron la firma del comprobante y la integridad del manifiesto y del cierre cifrados antes y después de la publicación. El comprobante posterior es del 2026-12-20T16:48:42.173Z. No se hizo una restauración en este ciclo.
+
+| Servicio | Imagen publicada | Imagen anterior | Recursos |
+|---|---|---|---|
+| Web | `sha256:c1c52a72b381f13a90c9319cc219c0d4cb203cce6c11b3442d347cde87ad14db` | `sha256:9aa8d4f3ac807c3d27f0bb61e6718794487fefc5331c4cd1d9450adc187e9d79` | 1 vCPU shared, 1024 MB |
+| API | `sha256:ddccfcfc71d9fa701f5563966d86d3c649aa4c59116f2c4101be924781dddf8b` | `sha256:c65cfdb65ddcb4534810ef713fade9ee479852bedaf139638159beb4c9a00b4d` | 1 vCPU shared, 2048 MB |
+| Worker | `sha256:ddccfcfc71d9fa701f5563966d86d3c649aa4c59116f2c4101be924781dddf8b` | `sha256:c65cfdb65ddcb4534810ef713fade9ee479852bedaf139638159beb4c9a00b4d` | 2 vCPU shared, 4096 MB |
+| Worker PDF | `sha256:ddccfcfc71d9fa701f5563966d86d3c649aa4c59116f2c4101be924781dddf8b` | `sha256:c65cfdb65ddcb4534810ef713fade9ee479852bedaf139638159beb4c9a00b4d` | 1 vCPU shared, 1024 MB |
+| Generador PDF | `sha256:202cccf50639fc390b06535e98f322daba0f09dbbf7a4b6691f567eea23130bc` | `sha256:202cccf50639fc390b06535e98f322daba0f09dbbf7a4b6691f567eea23130bc` | 1 vCPU shared, 1024 MB |
+| Copiador | `sha256:d7fea1e72a9742a8f33df5296983be41ac30012dafbd878361b9fd737a8ef258` | `sha256:d7fea1e72a9742a8f33df5296983be41ac30012dafbd878361b9fd737a8ef258` | 1 vCPU shared, 512 MB |
+
+Para revertir, usar las imágenes anteriores de web, API y workers de `2ade86eb0`. Mantener la columna opcional y la tabla de plantillas. La versión anterior no utiliza esos datos. Verificar salud, accesos y respaldo después del cambio.
+
 ## 2026-12-14 — Prioridades de taller en PDF desde Planificación
 
 La web, la API y los dos workers ejecutan `2ade86eb07f46b191b1a06fe44ece3f5bf8c4684` del [PR #149](https://github.com/studiocamaleon/gdi/pull/149). Las imágenes se compilaron en remoto con comprobación de tipos. Se mantuvo el controlador de reposo de staging. [Abrir Planificación](https://staging.grafoprint.com.ar/produccion/planificacion).
