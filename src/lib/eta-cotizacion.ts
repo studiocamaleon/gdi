@@ -1,3 +1,4 @@
+import { marcaLoteOT } from "../../apps/api/src/ordenes-trabajo/lote-orden";
 import { demandaDesdeTiempo, combinarDemandas, leerDemandaHumana } from "./demanda-humana";
 import type { ItemHipotetico, PasoHipotetico } from "./flujo-produccion";
 
@@ -24,6 +25,49 @@ export function itemHipoteticoDesdeCotizacion(
   cotizacion: unknown,
   elecciones: readonly { nodoClave: string; empleadoIds: string[] }[] = [],
 ): ItemHipotetico {
+  return proyectarReceta(id, cotizacion, elecciones).receta;
+}
+
+export type DetallePasoPrevisto = {
+  componente?: string;
+  compartido?: string[];
+  internas: string[];
+  tiempos: { nombre: string; minutos: number }[];
+  nivel: string | null;
+  manual: boolean;
+  opcional: boolean;
+  requeridoPor: string | null;
+  proveedor: string | null;
+  maquina: string | null;
+};
+
+/** Los bloques explican el total del paso, nunca lo incrementan. */
+function tiemposCotizados(t: Registro) {
+  const bloques: { nombre: string; minutos: number }[] = [];
+  const agregar = (nombre: string, valor: unknown) => {
+    const min = minutos(valor);
+    if (min) bloques.push({ nombre, minutos: min });
+  };
+  agregar("Preparación", t.setupMin);
+  agregar("Tiempo fijo", t.tiempoFijoMin);
+  agregar("Ejecución", t.runMin);
+  agregar("Limpieza", t.cleanupMin);
+  const extras = lista(t.tiemposExtra);
+  if (!extras.length) agregar("Tiempo extra", t.extraMin);
+  for (const extra of extras) agregar(texto(extra.etiqueta) ?? "Tiempo extra", extra.minutos);
+  const suma = bloques.reduce((n, b) => n + b.minutos, 0);
+  return bloques.length > 1 && Math.abs(suma - (minutos(t.totalMin) ?? 0)) < 0.01 ? bloques : [];
+}
+
+/** La vista y el motor comparten la identidad de cada operación, incluso
+ * en ramas anidadas y trabajos compartidos. Sólo la receta viaja al worker. */
+export function proyectarReceta(
+  id: string,
+  cotizacion: unknown,
+  elecciones: readonly { nodoClave: string; empleadoIds: string[] }[] = [],
+  jobContext?: unknown,
+): { receta: ItemHipotetico; detalles: Map<string, DetallePasoPrevisto> } {
+  const detalles = new Map<string, DetallePasoPrevisto>();
   const eleccionesAplicadas = new Set<string>();
   const nodos = new Map<string, Set<string>>();
   const activos = new Map<string, PasoHipotetico>();
@@ -103,6 +147,27 @@ export function itemHipoteticoDesdeCotizacion(
       indiceActivo++;
       const eleccion = profundidad === 0 ? elecciones.find(e => e.nodoClave === claveEleccion) : undefined;
       if (eleccion) eleccionesAplicadas.add(eleccion.nodoClave);
+      const contexto = registro(profundidad ? a.jobContext : jobContext);
+      const opcionales = registro(contexto.opcionalesActivados);
+      const esOpcional = (op: Registro) =>
+        op.esOpcional === true || [texto(op.configPasoId), texto(op.rutaPasoId)].some(
+          (codigo) => codigo && opcionales[codigo] === true,
+        );
+      const internas = lista(p.operacionesInternas).filter((op) => op.activada === true);
+      detalles.set(k, {
+        componente: profundidad ? texto(a.nombre) ?? texto(a.codigo) ?? undefined : undefined,
+        internas: [...internas, ...lista(p.operacionesIncorporacion)].map((op) => {
+          const nombre = texto(op.nombre) ?? texto(op.familiaCodigo) ?? "Operación";
+          return esOpcional(op) ? nombre + " (opcional)" : nombre;
+        }),
+        tiempos: tiemposCotizados(t),
+        nivel: texto(registro(p.nivelAplicado).nombre),
+        manual: t.origenTiempo === "manual_comercial",
+        opcional: esOpcional(p) || opciones[0]?.startsWith("extra:") === true,
+        requeridoPor: texto(registro(p.activadoPorDependencia).requeridoPorNombre),
+        proveedor: texto(p.proveedorNombre),
+        maquina: texto(t.maquinaNombre) ?? texto(p.maquinaNombre),
+      });
       activos.set(k, {
         personalFijo: eleccion ? { empleadoIds: [...eleccion.empleadoIds] } : undefined,
         clave: k,
@@ -111,6 +176,7 @@ export function itemHipoteticoDesdeCotizacion(
         plantillaCodigo: texto(p.plantillaCodigo),
         tecnologia: texto(registro(p.nestingResult).tecnologia),
         maquinaId: texto(t.maquinaId),
+        estacionManualId: texto(p.estacionManualId),
         requiereMaquina: p.requiereMaquina === true,
         centroCostoId: texto(t.centroCostoId),
         duracionMin: minutos(t.totalMin),
@@ -170,7 +236,13 @@ export function itemHipoteticoDesdeCotizacion(
   }
   try {
     exigir(cotizacion, "Falta la cotización para estimar la fecha.");
-    visitar(registro(cotizacion), "producto", 0);
+    const raiz = visitar(registro(cotizacion), "producto", 0);
+    const marca = marcaLoteOT(cotizacion);
+    if (marca) {
+      const clave = raiz.porRuta.get(marca.rutaPasoId);
+      exigir(clave && activos.has(clave), "Falta el paso del aprovechamiento compartido.");
+      activos.get(clave)!.loteOrdenId = marca.id;
+    }
     // Primero deriva dependencias a través de opcionales omitidos. Un nodo
     // omitido puede habilitar componentes o recibirlos antes de otro nodo activo.
     const mem = new Map<string, Set<string>>(),
@@ -192,6 +264,11 @@ export function itemHipoteticoDesdeCotizacion(
     nodos.forEach((_, k) => anteriores(k));
     const alias = new Map<string, string>();
     for (const f of fusiones) {
+      detalles.get(f.operativa)!.compartido = f.claves.map(
+        (k) => detalles.get(k)!.componente ?? "Componente",
+      );
+      // La duración consolidada reemplaza a la de cada pieza.
+      detalles.get(f.operativa)!.tiempos = [];
       f.claves.forEach((k) => {
         exigir(
           !alias.has(k),
@@ -231,9 +308,9 @@ export function itemHipoteticoDesdeCotizacion(
       pendientes.delete(k);
     }
     exigir(elecciones.every(e => eleccionesAplicadas.has(e.nodoClave)), "Cambió un paso con operador elegido. Revisá los operadores del trabajo.");
-    return { id, pasos };
+    return { receta: { id, pasos }, detalles };
   } catch (error) {
     if (!(error instanceof ProyeccionIncompleta)) throw error;
-    return { id, pasos: [], motivoSinEstimar: error.message };
+    return { receta: { id, pasos: [], motivoSinEstimar: error.message }, detalles: new Map() };
   }
 }

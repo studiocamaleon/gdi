@@ -199,6 +199,7 @@ export type VistaPlanEntrega = {
     margenDiasHabiles: number | null;
     recomendadaId: string | null;
     economicaId: string | null;
+    secuenciaElegida?: import("../../apps/api/src/planificacion-entregas/secuencia-tipos").SecuenciaElegida | null;
     alternativas: AlternativaEntrega[];
     desactualizado: boolean;
     motivoDesactualizado: string | null;

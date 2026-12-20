@@ -2,3 +2,35 @@
   justify-self: stretch;
   text-align: center;
 }
+
+.detalle > summary {
+  cursor: pointer;
+  padding: 10px 0;
+  color: var(--muted-text);
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.contenido {
+  container: costos / inline-size;
+}
+
+.contenido :global(.otc-kpi) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.contenido :global(.otc-kpi-val) {
+  font-size: clamp(15px, 2.1cqi, 19px);
+}
+
+@container costos (max-width: 755px) {
+  .contenido :global(.otc-kpis) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container costos (max-width: 309px) {
+  .contenido :global(.otc-kpis) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

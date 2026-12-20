@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { productoDiseno } from "@/components/comercial/__fixtures__/orden-diseno";
 import {
+  ajusteNetoPorUnidad,
   calcularResumenOrden,
   descuentoMontoDeItem,
   formatCantidadItem,
@@ -115,4 +116,24 @@ describe("importes de presentación de la orden", () => {
     item.unidadMedida = "metro_lineal";
     expect(formatCantidadItem(item)).toBe("2,75");
   });
+});
+
+it("separa el redondeo unitario del descuento de una tirada de 500 tarjetas", () => {
+  const tarjetas = conDesglose();
+  tarjetas.cantidad = 500;
+  tarjetas.subtotal = 29320;
+  tarjetas.total = 35480;
+  tarjetas.impuestoMonto = 6160;
+  Object.assign(tarjetas.cotizacion.desglosePrecio!.descuento!, { netoListaTotal: 32580, montoTotal: 3258 });
+  expect(ajusteNetoPorUnidad(tarjetas)).toBe(-2);
+  expect(descuentoMontoDeItem(tarjetas)).toBe(3258);
+});
+
+it("conserva los centavos para el saldo y respeta el neto sin comprobante", () => {
+  const p = conDesglose();
+  p.subtotal = 1000.1;
+  p.impuestoMonto = 210.02;
+  p.total = 1210.12;
+  expect(getItemOrderVisibleAmounts(p)).toEqual({ subtotal: 1000.1, impuestos: 210.02, total: 1210.12 });
+  expect(getItemOrderVisibleAmounts(p, true)).toEqual({ subtotal: 1000.1, impuestos: 0, total: 1000.1 });
 });

@@ -15,7 +15,7 @@ class WorkerDoble {
   postMessage = vi.fn();
   terminate = vi.fn();
   constructor() { WorkerDoble.todos.push(this); }
-  responder(resultado = resultadoA) { this.onmessage?.({ data: { resultado } }); }
+  responder(resultado = resultadoA) { this.onmessage?.({ data: { resultado, horarios: new Map([["a", new Map()]]) } }); }
 }
 const contexto = { enCola: [], estaciones: [], medianas: new Map(), ahora: new Date("2026-11-16T12:00:00Z"), noLaborables: new Set(["2026-11-20"]) };
 const receta: ItemHipotetico[] = [{ id: "a", pasos: [{ familiaCodigo: "corte", centroCostoId: null, duracionMin: 60 }] }];
@@ -72,8 +72,10 @@ it("cancela y descarta respuestas de una cantidad anterior aunque lleguen despuÃ
 it("una nueva carga del taller renueva la entrega sin publicar la estimaciÃ³n anterior", async () => {
   await act(async () => root.render(<Panel />));
   await act(async () => WorkerDoble.todos[0].responder());
+  expect(vista.horarios?.has("a")).toBe(true);
   await act(async () => root.render(<Panel ctx={{ ...contexto, ahora: new Date("2026-11-17T12:00:00Z") }} />));
   expect(WorkerDoble.todos).toHaveLength(2);
+  expect(vista.horarios).toBeNull();
   expect(vista.porItem).toBeNull();
   expect(vista.calculando).toBe(true);
 });

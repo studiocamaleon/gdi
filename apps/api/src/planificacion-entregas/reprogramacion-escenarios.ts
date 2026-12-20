@@ -1,3 +1,5 @@
+import { gruposCompromiso } from './grupos-compromiso';
+export { gruposCompromiso } from './grupos-compromiso';
 import { margenEntregaProducto } from '../produccion/margen-entrega-producto';
 import type { AtencionPlanificada } from '../eta/motor/agenda-atencion';
 import { createHash } from 'node:crypto';
@@ -72,29 +74,6 @@ export function diasHabilesEntre(
     if (d !== 'sab' && d !== 'dom' && !noLaborables.has(f)) n++;
   }
   return n;
-}
-
-export function gruposCompromiso(items: TableroItemData[]) {
-  const porId = new Map(items.map((i) => [i.id, i]));
-  const grupos = new Map<string, TableroItemData[]>();
-  for (const item of items) {
-    let raiz = item;
-    const vistos = new Set([item.id]);
-    while (
-      raiz.parentItemId &&
-      porId.has(raiz.parentItemId) &&
-      !vistos.has(raiz.parentItemId)
-    ) {
-      const padre = porId.get(raiz.parentItemId)!;
-      if (item.loteEntregaId && padre.loteEntregaId !== item.loteEntregaId)
-        break;
-      raiz = padre;
-      vistos.add(raiz.id);
-    }
-    const clave = item.loteEntregaId ?? raiz.id;
-    grupos.set(clave, [...(grupos.get(clave) ?? []), item]);
-  }
-  return [...grupos.values()];
 }
 
 export function ordenarReprogramaciones(opciones: AlternativaReprogramada[]) {

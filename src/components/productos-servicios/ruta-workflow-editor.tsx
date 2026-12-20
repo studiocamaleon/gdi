@@ -51,6 +51,7 @@ import type {
   RutaWorkflow,
   TipoNodoRutaWorkflow,
 } from "@/lib/productos-servicios";
+import { LienzoRutaProduccion } from "./lienzo-ruta-produccion";
 import styles from "./ruta-workflow-editor.module.css";
 import { descripcionPasoParaUsuario } from "@/lib/pasos-presentacion";
 
@@ -334,15 +335,7 @@ export function RutaWorkflowEditor({
         </div>
       </header>
 
-      <div className={styles.viewport}>
-        <div
-          className={styles.canvas}
-          style={{ transform: `scale(${zoom / 100})` }}
-        >
-          <div className={styles.endpoint}>
-            <span />
-            <b>INICIO</b>
-          </div>
+      <LienzoRutaProduccion zoom={zoom}>
           {columnas.length === 0 ? (
             <Button
               variant="ghost"
@@ -532,12 +525,7 @@ export function RutaWorkflowEditor({
               <PlusIcon />
             </DropButton>
           ) : null}
-          <div className={`${styles.endpoint} ${styles.end}`}>
-            <span />
-            <b>FIN</b>
-          </div>
-        </div>
-      </div>
+      </LienzoRutaProduccion>
 
       <div className={styles.canvasFooter}>
         <span>

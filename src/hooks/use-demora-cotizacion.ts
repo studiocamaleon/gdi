@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import type { estimarDemoraNuevos, ItemHipotetico, SimulacionItem } from "@/lib/flujo-produccion";
+import type { estimarDemoraNuevos, HorariosPrevistos, ItemHipotetico, SimulacionItem } from "@/lib/flujo-produccion";
 
 export type EntradaDemora = Parameters<typeof estimarDemoraNuevos>[0];
-export type RespuestaDemora = { resultado: Map<string, SimulacionItem> } | { error: string };
+type Prevision = { resultado: Map<string, SimulacionItem>; horarios?: HorariosPrevistos };
+export type RespuestaDemora = Prevision | { error: string };
 const ERROR = "No se pudo estimar la entrega. Volvé a intentar o fijá la fecha del producto.";
 
 /** La receta proyectada sólo contiene datos JSON, sin precios ni geometría.
@@ -21,10 +22,7 @@ export function useDemoraCotizacion(
   const entrada = useMemo(() => habilitado && contexto && receta.length
     ? { ...contexto, nuevos: receta }
     : null, [habilitado, contexto, receta]);
-  const [completada, setCompletada] = useState<{
-    entrada: EntradaDemora;
-    resultado: Map<string, SimulacionItem>;
-  } | null>(null);
+  const [completada, setCompletada] = useState<(Prevision & { entrada: EntradaDemora }) | null>(null);
 
   useEffect(() => {
     if (!entrada) return;
@@ -49,7 +47,7 @@ export function useDemoraCotizacion(
       worker.onmessage = (evento: MessageEvent<RespuestaDemora>) => {
         if (!vigente) return;
         if ("resultado" in evento.data) {
-          setCompletada({ entrada, resultado: evento.data.resultado });
+          setCompletada({ entrada, resultado: evento.data.resultado, horarios: evento.data.horarios });
           vigente = false;
           terminar();
         } else fallar();
@@ -70,6 +68,7 @@ export function useDemoraCotizacion(
 
   return {
     porItem: entrada && completada?.entrada === entrada ? completada.resultado : null,
+    horarios: entrada && completada?.entrada === entrada ? completada.horarios ?? null : null,
     calculando: Boolean(entrada && completada?.entrada !== entrada),
   };
 }

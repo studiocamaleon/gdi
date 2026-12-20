@@ -26,6 +26,7 @@ export type PasoProduccionPropuesta = {
 };
 
 export type PropuestaItem = {
+  grupoComercial?: string | null;
   listoEnMostrador?: boolean;
   listoEnMostradorEl?: string | null;
   listoEnMostradorPorNombre?: string | null;

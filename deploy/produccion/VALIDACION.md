@@ -1,5 +1,55 @@
 # Validación de producción
 
+## 2026-12-20 — Nueva OT, trabajos a medida y clientes
+
+La web, la API y ambos workers ejecutan `19b62bb2cdcc1451e117582624acdf1d9e567d29` del [PR #150](https://github.com/studiocamaleon/gdi/pull/150). El lote autorizado reúne los cambios de Nueva OT, trabajos a medida y clientes. [Nueva OT](https://app.grafoprint.com.ar/comercial/crear-propuesta) incluye búsqueda por teléfono, controles de emisión, costos, materiales, grupos, plantillas y planificación. [Resumen](https://app.grafoprint.com.ar/reportes/resumen) identifica a los clientes recurrentes que superan el plazo sin compras.
+
+En local pasaron 665 pruebas de interfaz y 408 de API. La revisión pasó [permisos y separación de empresas](https://github.com/studiocamaleon/gdi/actions/runs/50649039798), [contenedores](https://github.com/studiocamaleon/gdi/actions/runs/50649039717), [análisis completo](https://github.com/studiocamaleon/gdi/actions/runs/50649039847) y el [control de alertas de CodeQL](https://github.com/studiocamaleon/gdi/runs/156286322673) sin hallazgos nuevos. La prueba del resumen financiero usa el texto del DOM. La vista previa de Vercel pasó. No cambiaron marketing ni Grafo3D.
+
+Se aplicó la migración `20261214163000_grupos_ot_plantillas_medida` una vez. Las 328 migraciones están completas. Se comprobó la columna opcional de agrupación de ítems y el acceso de la aplicación y del lector de respaldo a las plantillas. Las órdenes anteriores conservan su comportamiento.
+
+Se promovieron por digest las imágenes comprobadas en staging. Se cotejaron los manifiestos de origen y destino. Se conservaron la configuración, la capacidad de las máquinas y el generador de PDF.
+
+Se comprobó la revisión de los cuatro procesos y la salud de la web, la API y la base. Se verificaron la búsqueda y el resumen con datos ficticios, el cálculo de horas y soporte sin duplicarlos y la lectura de grupos y plantillas. Se comprobó la presencia de los cambios en la web compilada. Sin sesión, Nueva OT y Resumen redirigieron al ingreso, el proxy devolvió 401 y la API directa devolvió 403. Las pruebas no incluyeron emitir una orden ni registrar un cobro en este entorno.
+
+Se archivaron las fuentes con cifrado propio y retención de 31 días. Se actualizó el inventario del copiador. Se verificaron la firma del comprobante y la integridad del manifiesto y del cierre cifrados antes y después de la publicación. El comprobante posterior es del 2026-12-20T17:16:50.536Z. No se hizo una restauración en este ciclo.
+
+| Servicio | Imagen publicada | Imagen anterior | Recursos |
+|---|---|---|---|
+| Web | `sha256:c1c52a72b381f13a90c9319cc219c0d4cb203cce6c11b3442d347cde87ad14db` | `sha256:9aa8d4f3ac807c3d27f0bb61e6718794487fefc5331c4cd1d9450adc187e9d79` | 1 vCPU shared, 1024 MB |
+| API | `sha256:ddccfcfc71d9fa701f5563966d86d3c649aa4c59116f2c4101be924781dddf8b` | `sha256:c65cfdb65ddcb4534810ef713fade9ee479852bedaf139638159beb4c9a00b4d` | 1 vCPU performance, 2048 MB |
+| Worker | `sha256:ddccfcfc71d9fa701f5563966d86d3c649aa4c59116f2c4101be924781dddf8b` | `sha256:c65cfdb65ddcb4534810ef713fade9ee479852bedaf139638159beb4c9a00b4d` | 2 vCPU shared, 4096 MB |
+| Worker PDF | `sha256:ddccfcfc71d9fa701f5563966d86d3c649aa4c59116f2c4101be924781dddf8b` | `sha256:c65cfdb65ddcb4534810ef713fade9ee479852bedaf139638159beb4c9a00b4d` | 1 vCPU shared, 1024 MB |
+| Generador PDF | `sha256:202cccf50639fc390b06535e98f322daba0f09dbbf7a4b6691f567eea23130bc` | `sha256:202cccf50639fc390b06535e98f322daba0f09dbbf7a4b6691f567eea23130bc` | 1 vCPU shared, 1024 MB |
+| Copiador | `sha256:d7fea1e72a9742a8f33df5296983be41ac30012dafbd878361b9fd737a8ef258` | `sha256:d7fea1e72a9742a8f33df5296983be41ac30012dafbd878361b9fd737a8ef258` | 1 vCPU shared, 512 MB |
+
+Para revertir, usar las imágenes anteriores de web, API y workers de `2ade86eb0`. Mantener la columna opcional y la tabla de plantillas. La versión anterior no utiliza esos datos. Verificar salud, accesos y respaldo después del cambio.
+
+## 2026-12-14 — Prioridades de taller en PDF desde Planificación
+
+La web, la API y los dos workers ejecutan `2ade86eb07f46b191b1a06fe44ece3f5bf8c4684` del [PR #149](https://github.com/studiocamaleon/gdi/pull/149). Se promovieron las imágenes de staging sin recompilar y se verificó que sus identificadores coincidieran. [Abrir Planificación](https://app.grafoprint.com.ar/produccion/planificacion).
+
+El botón **PDF de prioridades** incluye todas las OT pendientes y en producción de la empresa, independientemente del período y los filtros del calendario. Las ordena por entrega y deja al final las OT sin fecha. Cada producto muestra cantidad, entrega, avance, estado y paso actual o siguiente.
+
+Se comprobó la descarga desde el botón con una sesión de producción en Chrome. También se generó un PDF en memoria y se comprobó el formato A4 de todas las páginas. Los totales de OT y de productos comerciales coincidieron con consultas independientes en la misma transacción de solo lectura. Se verificaron el orden de entrega y los estados de los ítems. La rama mantuvo sin cambios marketing y Grafo3D. Antes de promover las imágenes, la vista previa de Vercel ya había fallado y el sitio comercial respondió HTTP 402. La aplicación y su API en Fly respondieron correctamente.
+
+La revisión ejecutada pasó los controles de [permisos y separación entre empresas](https://github.com/studiocamaleon/gdi/actions/runs/49325166010), [contenedores](https://github.com/studiocamaleon/gdi/actions/runs/49325166078) y [análisis de código](https://github.com/studiocamaleon/gdi/actions/runs/49325160242). CodeQL no detectó alertas nuevas. Las 327 migraciones coincidieron con el repositorio. Se conservaron los recursos y el esquema de datos.
+
+La web y la API respondieron HTTP 200 en sus controles de salud. Se comprobó la conexión a la base, la revisión de los cuatro procesos actualizados y la presencia del botón y la ruta de descarga en la web compilada. Sin sesión, Planificación redirigió al ingreso, el proxy rechazó la descarga con 401 y la API directa con 403.
+
+Se guardaron las fuentes cifradas con retención de 31 días. Se verificaron la firma del comprobante previo y la integridad del manifiesto y del cierre cifrados. El [cierre del PR #149](https://github.com/studiocamaleon/gdi/pull/149) registra el inventario actualizado del copiador y la comprobación posterior. Esta comprobación no incluyó una restauración.
+
+| Servicio | Imagen publicada | Imagen anterior | Recursos |
+|---|---|---|---|
+| Web | `sha256:9aa8d4f3ac807c3d27f0bb61e6718794487fefc5331c4cd1d9450adc187e9d79` | `sha256:9dcfc85a46f9b916f53767705a484e5e144a5c5e552d575304eec1feeb69453b` | 1 vCPU shared, 1024 MB |
+| API | `sha256:c65cfdb65ddcb4534810ef713fade9ee479852bedaf139638159beb4c9a00b4d` | `sha256:786030c2cde42776180ed2923f39f94bf101a1ab98056103267705b1666a50d6` | 1 vCPU performance, 2048 MB |
+| Worker | `sha256:c65cfdb65ddcb4534810ef713fade9ee479852bedaf139638159beb4c9a00b4d` | `sha256:786030c2cde42776180ed2923f39f94bf101a1ab98056103267705b1666a50d6` | 2 vCPU shared, 4096 MB |
+| Worker PDF | `sha256:c65cfdb65ddcb4534810ef713fade9ee479852bedaf139638159beb4c9a00b4d` | `sha256:786030c2cde42776180ed2923f39f94bf101a1ab98056103267705b1666a50d6` | 1 vCPU shared, 1024 MB |
+| Generador PDF | `sha256:202cccf50639fc390b06535e98f322daba0f09dbbf7a4b6691f567eea23130bc` | `sha256:202cccf50639fc390b06535e98f322daba0f09dbbf7a4b6691f567eea23130bc` | 1 vCPU shared, 1024 MB |
+| Copiador | `sha256:d7fea1e72a9742a8f33df5296983be41ac30012dafbd878361b9fd737a8ef258` | `sha256:d7fea1e72a9742a8f33df5296983be41ac30012dafbd878361b9fd737a8ef258` | 1 vCPU shared, 512 MB |
+
+Para revertir, volver a las imágenes anteriores de la web, la API y ambos workers de `4075525e7`. No se requieren cambios de base de datos.
+
 ## 2026-12-04 — Ventas por canal, categoría y producto e historial de precios
 
 La web, la API y los dos workers ejecutan `4075525e7348a4590242f717de375d091f74eb91` del [PR #147](https://github.com/studiocamaleon/gdi/pull/147), con las imágenes verificadas en staging. [Abrir Comercial](https://app.grafoprint.com.ar/reportes/comercial#ventas-por-canal).

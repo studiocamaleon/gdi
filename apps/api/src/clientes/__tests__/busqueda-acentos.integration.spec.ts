@@ -74,6 +74,26 @@ describe('Búsqueda de clientes sin acentos y paginada (PostgreSQL)', () => {
         },
       },
     });
+    for (const [empresa, activo] of [[tenantId, true], [tenantId, false], [ajeno, true]] as const) {
+      await db.cliente.create({
+        data: {
+          tenantId: empresa,
+          activo,
+          nombre: activo ? 'Zeta teléfonos' : 'Zeta inactivo',
+          telefonoCodigo: '54',
+          telefonoNumero: '93415551840',
+          paisCodigo: 'AR',
+          contactos: {
+            create: {
+              tenantId: empresa,
+              nombre: 'Contacto secundario',
+              telefonoCodigo: '+1',
+              telefonoNumero: '(415) 555-2671',
+            },
+          },
+        },
+      });
+    }
   });
   afterAll(async () => {
     await db.tenant.deleteMany({ where: { id: { in: [tenantId, ajeno] } } });
@@ -105,6 +125,25 @@ describe('Búsqueda de clientes sin acentos y paginada (PostgreSQL)', () => {
     expect(primera.data[0].nombre).toBe('María Núñez');
     expect(segunda.data[0].nombre).toBe('María Zeta');
     expect((await buscar('maria', { page: 3 })).data).toEqual([]);
+  });
+  it.each([
+    '5551840',
+    '341 555-1840',
+    '0341 15 555-1840',
+    '+54 9 (341) 555-1840',
+    '\u202a+54 9 341 555‑1840\u202c',
+    '0054 9 341 555 1840',
+    '54 341 555 1840',
+    '+1 415 555 2671',
+    '555-2671',
+  ])('encuentra %s antes de paginar, sin inactivos ni otras empresas', async (q) => {
+    const resultado = await buscar(q);
+    expect(resultado.total).toBe(1);
+    expect(resultado.data[0].nombre).toBe('Zeta teléfonos');
+    expect((await buscar(q, { incluirInactivos: 'true' })).total).toBe(2);
+  });
+  it('no trata como teléfono los dígitos dentro de una búsqueda de texto', async () => {
+    expect((await buscar('Empresa 5551840')).total).toBe(0);
   });
   it.each([
     ['nunez', 'María Núñez'],

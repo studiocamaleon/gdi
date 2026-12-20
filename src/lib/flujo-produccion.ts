@@ -1,4 +1,5 @@
 import { MINUTOS_VENTANA_PERSONAL } from "./capacidad-personal";
+import { resumenOperacionPlan } from "./planificacion-geometria";
 import { precedenciasTanda, type TandaSimulada } from "./precedencias-tanda";
 import {
   contextoAtencion,
@@ -310,6 +311,7 @@ export function simularFlujo({
   items,
   tandas = [],
   incluirTraza = true,
+  trazaDeItems,
   estaciones,
   medianas,
   ahora = new Date(),
@@ -320,8 +322,9 @@ export function simularFlujo({
   items: TableroItemData[];
   /** Sólo escenarios internos de preparación; no publica cambios. */
   tandas?: TandaSimulada[];
-  /** La promesa comercial sólo necesita las fechas finales de los items. */
   incluirTraza?: boolean;
+  /** En la previsión comercial sólo se anotan los productos de esta ficha. */
+  trazaDeItems?: ReadonlySet<string>;
   estaciones: Estacion[];
   medianas: Map<string, number>;
   ahora?: Date;
@@ -1048,7 +1051,7 @@ export function simularFlujo({
     pendientes.delete(paso.id);
     finTrabajo.set(paso.id, fin);
     disponibleDesde.set(paso.id, finSeparado);
-    if (incluirTraza) {
+    if (incluirTraza && (!trazaDeItems || trazaDeItems.has(item.id))) {
       anotar({
         itemId: item.id,
         pasoId: paso.id,
@@ -1188,6 +1191,9 @@ function ocupar(est: EstacionSim, fin: Date) {
 // ── Fase 3: demora sugerida para trabajo NUEVO (cotizador) ───────────────
 
 export type PasoHipotetico = {
+  loteOrdenId?: string;
+  predecesorasExternas?: string[];
+  estacionManualId?: string | null;
   personalFijo?: { empleadoIds: string[] };
   /** Piso de inicio de una simulación comercial; no persiste una reserva. */
   planificadoDesde?: string | null;
@@ -1222,18 +1228,19 @@ export type ItemHipotetico = {
  * trabajo ya comprometido (promesa conservadora, D9 del doc). Devuelve la
  * estimación de los hipotéticos, por id.
  */
-export function estimarDemoraNuevos({
-  nuevos,
-  enCola,
-  estaciones,
-  medianas,
-  ahora = new Date(),
-  noLaborables = new Set<string>(),
-  zona = ZONA_DEFAULT,
-  tiempoEntrePasosMin = 0,
-}: {
+export function estimarDemoraNuevos(entrada: EntradaPrevision) {
+  return proyectarDemoraNuevos(entrada, false).resultado;
+}
+
+/** Datos mínimos para la ficha. No enviar trabajos de la cola ni reservas
+ * completas, información comercial de terceros o configuraciones de agenda. */
+export type HorarioPrevisto = Pick<PasoProgramado,
+  "estacionKey" | "inicio" | "fin" | "duracionMin" | "esperaMin" | "parcial" | "preparacionMin"
+> & { empleadoIds: string[]; fases: ReturnType<typeof resumenOperacionPlan> };
+export type HorariosPrevistos = Map<string, Map<number, HorarioPrevisto>>;
+
+type EntradaPrevision = {
   nuevos: ItemHipotetico[];
-  /** Items vivos del tablero (las colas reales de hoy). */
   enCola: TableroItemData[];
   estaciones: Estacion[];
   medianas: Map<string, number>;
@@ -1241,8 +1248,11 @@ export function estimarDemoraNuevos({
   noLaborables?: Set<string>;
   zona?: string;
   tiempoEntrePasosMin?: number;
-}): Map<string, SimulacionItem> {
-  const hipoteticos: TableroItemData[] = nuevos
+};
+
+/** La demora comercial y las simulaciones deben usar las mismas rutas y recursos. */
+export function itemsDePrevision(nuevos: ItemHipotetico[]): TableroItemData[] {
+  return nuevos
     .filter((nuevo) => nuevo.pasos.length > 0)
     .map((nuevo) => ({
       id: nuevo.id,
@@ -1268,8 +1278,12 @@ export function estimarDemoraNuevos({
           : `${nuevo.id}-paso-${indice}`,
         indice,
         nodoClave: paso.clave,
-        predecesorPasoIds: paso.predecesoras?.map((k) => `${nuevo.id}:${k}`),
+        predecesorPasoIds: [
+          ...(paso.predecesoras ?? []).map((k) => `${nuevo.id}:${k}`),
+          ...(paso.predecesorasExternas ?? []),
+        ],
         maquinaId: paso.maquinaId,
+        estacionManualId: paso.estacionManualId,
         requiereMaquina: paso.requiereMaquina,
         plantillaCodigo: paso.plantillaCodigo,
         tecnologia: paso.tecnologia,
@@ -1303,22 +1317,48 @@ export function estimarDemoraNuevos({
         estadoCompra: null,
       })),
     }));
+}
+
+export function proyectarDemoraNuevos({
+  nuevos,
+  enCola,
+  estaciones,
+  medianas,
+  ahora = new Date(),
+  noLaborables = new Set<string>(),
+  zona = ZONA_DEFAULT,
+  tiempoEntrePasosMin = 0,
+}: EntradaPrevision, conHorarios = true) {
+  const hipoteticos = itemsDePrevision(nuevos);
 
   // Mientras se consulta el material puede no haber ninguna receta estimable.
   // En ese caso sólo devolvemos sus motivos; simular el taller entero no aporta ETA.
-  const porItem = hipoteticos.length ? simularFlujo({
+  const simulacion = hipoteticos.length ? simularFlujo({
     items: [...enCola, ...hipoteticos],
-    incluirTraza: false,
+    incluirTraza: conHorarios,
+    trazaDeItems: conHorarios ? new Set(hipoteticos.map((item) => item.id)) : undefined,
     estaciones,
     medianas,
     ahora,
     noLaborables,
     zona,
     tiempoEntrePasosMin,
-  }).porItem : new Map<string, SimulacionItem>();
+  }) : null;
+  const horarios: HorariosPrevistos = new Map();
+  for (const paso of simulacion?.traza ?? []) {
+    const porPaso = horarios.get(paso.itemId) ?? new Map<number, HorarioPrevisto>();
+    porPaso.set(paso.pasoIndice, {
+      estacionKey: paso.estacionKey, inicio: paso.inicio, fin: paso.fin,
+      duracionMin: paso.duracionMin, esperaMin: paso.esperaMin,
+      preparacionMin: paso.preparacionMin, parcial: paso.parcial,
+      fases: resumenOperacionPlan(paso.tramosOperacion),
+      empleadoIds: [...new Set(paso.reservasHumanas?.flatMap((r) => r.empleadoIds ?? []))],
+    });
+    horarios.set(paso.itemId, porPaso);
+  }
   const resultado = new Map<string, SimulacionItem>();
   for (const nuevo of nuevos) {
-    const eta = porItem.get(nuevo.id);
+    const eta = simulacion?.porItem.get(nuevo.id);
     if (nuevo.motivoSinEstimar)
       resultado.set(nuevo.id, {
         finEstimado: null,
@@ -1329,7 +1369,7 @@ export function estimarDemoraNuevos({
       });
     else if (eta) resultado.set(nuevo.id, eta);
   }
-  return resultado;
+  return { resultado, horarios };
 }
 
 /**

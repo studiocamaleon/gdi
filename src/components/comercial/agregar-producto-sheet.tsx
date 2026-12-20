@@ -120,7 +120,7 @@ import {
   type PropuestaItem,
   type UnidadPropuesta,
 } from "@/lib/propuestas";
-import { resolverCantidadTrabajo } from "@/lib/cantidad-trabajo";
+import { aplicarPiezasRectangulares, describirPiezas, resolverCantidadTrabajo } from "@/lib/cantidad-trabajo";
 import { useConfigRegional } from "@/components/navigation/config-regional-provider";
 import {
   type AnalisisSvgFabricacion,
@@ -3617,32 +3617,7 @@ export function buildJobContext(
           : [];
 
   if (piezasContexto.length > 0) {
-    ctx.piezas = piezasContexto.map((pieza) => ({
-      cantidad: pieza.cantidad,
-      anchoMm: pieza.anchoMm,
-      altoMm: pieza.altoMm,
-    }));
-    ctx.piezaAnchoMaxMm = Math.max(
-      ...piezasContexto.map((pieza) => pieza.anchoMm),
-    );
-    ctx.piezaAltoMaxMm = Math.max(
-      ...piezasContexto.map((pieza) => pieza.altoMm),
-    );
-    ctx.piezaAreaTotalM2 = piezasContexto.reduce(
-      (total, pieza) =>
-        total + (pieza.cantidad * pieza.anchoMm * pieza.altoMm) / 1_000_000,
-      0,
-    );
-    ctx.piezaPerimetroTotalM = piezasContexto.reduce((total, pieza) => {
-      const perimetroMm = 2 * (pieza.anchoMm + pieza.altoMm);
-      return total + (pieza.cantidad * perimetroMm) / 1000;
-    }, 0);
-    if (piezasContexto.length === 1) {
-      ctx.medidaCustomMm = {
-        anchoMm: piezasContexto[0].anchoMm,
-        altoMm: piezasContexto[0].altoMm,
-      };
-    }
+    aplicarPiezasRectangulares(ctx, piezasContexto);
     if (medidaPredefinida) {
       ctx.medidaPredefinidaId = medidaPredefinida.id;
       ctx.medidaPredefinidaNombre = medidaLabel(medidaPredefinida);
@@ -4244,22 +4219,7 @@ function buildPresentableSpecs(
     setSpec("medidas", medidas);
     setSpec("formato_medidas", medidas);
   } else if (usaMedidasPersonalizadas) {
-    // Agrupamos por medida sumando cantidades para mostrar "N u. × ancho x alto".
-    // Sin esto, dos piezas del mismo tamaño (frecuente al leer varios PDF)
-    // colapsaban a una sola línea perdiendo la cantidad. La cantidad lleva
-    // "u." para que no se lea como una dimensión más ("100 × 2 × 2 cm").
-    const grupos = new Map<string, number>();
-    for (const pieza of config.piezas) {
-      const medida = formatMedidasCm(pieza.anchoMm, pieza.altoMm);
-      const cantidad = Number.isFinite(pieza.cantidad) ? pieza.cantidad : 0;
-      grupos.set(medida, (grupos.get(medida) ?? 0) + cantidad);
-    }
-    const medidas = Array.from(grupos.entries())
-      .map(
-        ([medida, cantidad]) =>
-          `${cantidad.toLocaleString("es-AR")} u. × ${medida}`,
-      )
-      .join("\n");
+    const medidas = describirPiezas(config.piezas);
     setSpec("medidas", medidas);
     setSpec("formato_medidas", medidas);
     setSpec("m2_medidas_instaladas", medidas);

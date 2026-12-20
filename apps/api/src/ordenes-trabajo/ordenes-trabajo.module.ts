@@ -1,3 +1,5 @@
+import { PrioridadesTallerController } from './prioridades-taller.controller';
+import { PrioridadesTallerService } from './prioridades-taller.service';
 import { ReprogramacionController } from './reprogramacion.controller';
 import { ReprogramacionService } from './reprogramacion.service';
 import { CapacidadesEmpresaModule } from '../suscripciones/capacidades-empresa.module';
@@ -33,10 +35,17 @@ import { DesarrolloDocumentalModule } from '../desarrollo-documental/desarrollo-
     RecorridosVectorialesModule,
     DesarrolloDocumentalModule,
   ],
-  controllers: [ReprogramacionController, AsignacionPersonalController, OrdenesTrabajoController, AccionesColaController],
+  controllers: [
+    PrioridadesTallerController,
+    ReprogramacionController,
+    AsignacionPersonalController,
+    OrdenesTrabajoController,
+    AccionesColaController,
+  ],
   providers: [
     OrdenesTrabajoService,
     ReprogramacionService,
+    PrioridadesTallerService,
     EntregaService,
     AsignacionPersonalService,
     MaterialesOrdenService,

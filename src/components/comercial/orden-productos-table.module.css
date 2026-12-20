@@ -123,6 +123,26 @@
   font-size: 13px;
   line-height: 1.6;
 }
+.table > tbody > tr.grupo > td {
+  padding: 10px 14px;
+  background: var(--surface-secondary, var(--background));
+}
+.grupo > td > div {
+  display: flex;
+  width: 100%;
+  gap: 8px 14px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.grupo span {
+  color: var(--muted-text);
+  font-size: 12px;
+}
+.grupo strong:last-child { margin-left: auto; }
+.tools .reutilizar { grid-column: 1 / -1; }
+
 .tools {
   display: flex;
   align-items: center;

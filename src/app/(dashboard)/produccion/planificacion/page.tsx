@@ -7,17 +7,42 @@ import { DesignSystemProvider } from "@/components/design-system/appearance";
 
 export const dynamic = "force-dynamic";
 
-export default async function PlanificacionProduccionPage() {
+export default async function PlanificacionProduccionPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ paso?: string | string[] }>;
+}) {
   if (!(await tieneCapacidad("planificacion_avanzada")))
     return <FuncionNoIncluida />;
-  const [datos, puedeReprogramar, puedeCambiarEntrega] = await Promise.all([
-    cargarDatosTableroProduccion(),
-    tienePermiso("produccion.supervisar", { exigirConfirmacion: true }),
-    tienePermiso("comercial.ordenes.gestionar", { exigirConfirmacion: true }),
-  ]);
+  const [datos, puedeReprogramar, puedeCambiarEntrega, puedeVerPlan, tienePdf] =
+    await Promise.all([
+      cargarDatosTableroProduccion(),
+      tienePermiso("produccion.supervisar", { exigirConfirmacion: true }),
+      tienePermiso("comercial.ordenes.gestionar", { exigirConfirmacion: true }),
+      tienePermiso("produccion.planificacion.ver", {
+        exigirConfirmacion: true,
+      }),
+      tieneCapacidad("documentos_pdf"),
+    ]);
+  const paso = (await searchParams).paso;
+  const pasoInicial =
+    puedeVerPlan &&
+    typeof paso === "string" &&
+    datos.initialItems.some((i) =>
+      i.pasos.some((p) => p.id === paso && p.estado !== "hecho"),
+    )
+      ? paso
+      : undefined;
   return (
     <DesignSystemProvider theme="brand" appearance="light">
-      <PlanificacionView puedeReprogramar={puedeReprogramar} puedeCambiarEntrega={puedeCambiarEntrega} {...datos} consultadoEl={new Date().toISOString()} />
+      <PlanificacionView
+        {...datos}
+        pasoInicial={pasoInicial}
+        puedeReprogramar={puedeReprogramar}
+        puedeCambiarEntrega={puedeCambiarEntrega}
+        puedeDescargarPrioridades={puedeVerPlan && tienePdf}
+        consultadoEl={new Date().toISOString()}
+      />
     </DesignSystemProvider>
   );
 }

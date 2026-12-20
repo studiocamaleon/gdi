@@ -32,78 +32,8 @@ export class RutasProduccionService {
     ),
   ) {}
 
-  async listarRutas(tenantId: string, incluirInactivas = false) {
-    const rutas = await this.prisma.ruta.findMany({
-      // Las rutas de sistema (plantilla del centro de copiado) no se listan.
-      where: {
-        tenantId,
-        sistemaCodigo: null,
-        ...(incluirInactivas ? {} : { activo: true }),
-      },
-      orderBy: { nombre: 'asc' },
-      include: {
-        _count: { select: { productosAlternativas: true } },
-      },
-    });
-
-    if (rutas.length === 0) return [];
-
-    // Traer SOLO los pasos de la versión actual de cada ruta (antes se cargaban
-    // los pasos de TODAS las versiones y se filtraba en memoria, creciendo sin
-    // límite con cada versión guardada).
-    const [pasos, versiones] = await Promise.all([
-      this.prisma.rutaPaso.findMany({
-        where: {
-          tenantId,
-          OR: rutas.map((ruta) => ({
-            rutaId: ruta.id,
-            version: ruta.versionActual,
-          })),
-        },
-        orderBy: { orden: 'asc' },
-        select: {
-          id: true,
-          rutaId: true,
-          version: true,
-          orden: true,
-          familiaCodigo: true,
-          nombreVisible: true,
-          icono: true,
-        },
-      }),
-      this.prisma.rutaVersion.findMany({
-        where: {
-          tenantId,
-          OR: rutas.map((ruta) => ({
-            rutaId: ruta.id,
-            version: ruta.versionActual,
-          })),
-        },
-        select: { rutaId: true, snapshotJson: true },
-      }),
-    ]);
-
-    const pasosPorRuta = new Map<string, typeof pasos>();
-    for (const paso of pasos) {
-      const lista = pasosPorRuta.get(paso.rutaId) ?? [];
-      lista.push(paso);
-      pasosPorRuta.set(paso.rutaId, lista);
-    }
-
-    const snapshotPorRuta = new Map(
-      versiones.map((version) => [version.rutaId, version.snapshotJson]),
-    );
-    return rutas.map((ruta) => {
-      const pasosRuta = pasosPorRuta.get(ruta.id) ?? [];
-      return {
-        ...ruta,
-        pasos: pasosRuta.map(({ rutaId, ...paso }) => {
-          void rutaId;
-          return paso;
-        }),
-        workflow: leerWorkflowRuta(snapshotPorRuta.get(ruta.id), pasosRuta),
-      };
-    });
+  listarRutas(tenantId: string, incluirInactivas = false) {
+    return listarRutasProduccion(this.prisma, tenantId, incluirInactivas);
   }
 
   async crearRuta(tenantId: string, dto: CrearRutaDto) {
@@ -899,4 +829,78 @@ export class RutasProduccionService {
       );
     }
   }
+}
+
+export async function listarRutasProduccion(prisma: PrismaService, tenantId: string, incluirInactivas = false) {
+  const rutas = await prisma.ruta.findMany({
+    // Las rutas de sistema (plantilla del centro de copiado) no se listan.
+    where: {
+      tenantId,
+      sistemaCodigo: null,
+      ...(incluirInactivas ? {} : { activo: true }),
+    },
+    orderBy: { nombre: 'asc' },
+    include: {
+      _count: { select: { productosAlternativas: true } },
+    },
+  });
+
+  if (rutas.length === 0) return [];
+
+  // Traer SOLO los pasos de la versión actual de cada ruta (antes se cargaban
+  // los pasos de TODAS las versiones y se filtraba en memoria, creciendo sin
+  // límite con cada versión guardada).
+  const [pasos, versiones] = await Promise.all([
+    prisma.rutaPaso.findMany({
+      where: {
+        tenantId,
+        OR: rutas.map((ruta) => ({
+          rutaId: ruta.id,
+          version: ruta.versionActual,
+        })),
+      },
+      orderBy: { orden: 'asc' },
+      select: {
+        id: true,
+        rutaId: true,
+        version: true,
+        orden: true,
+        familiaCodigo: true,
+        nombreVisible: true,
+        icono: true,
+      },
+    }),
+    prisma.rutaVersion.findMany({
+      where: {
+        tenantId,
+        OR: rutas.map((ruta) => ({
+          rutaId: ruta.id,
+          version: ruta.versionActual,
+        })),
+      },
+      select: { rutaId: true, snapshotJson: true },
+    }),
+  ]);
+
+  const pasosPorRuta = new Map<string, typeof pasos>();
+  for (const paso of pasos) {
+    const lista = pasosPorRuta.get(paso.rutaId) ?? [];
+    lista.push(paso);
+    pasosPorRuta.set(paso.rutaId, lista);
+  }
+
+  const snapshotPorRuta = new Map(
+    versiones.map((version) => [version.rutaId, version.snapshotJson]),
+  );
+  return rutas.map((ruta) => {
+    const pasosRuta = pasosPorRuta.get(ruta.id) ?? [];
+    return {
+      ...ruta,
+      pasos: pasosRuta.map(({ rutaId, ...paso }) => {
+        void rutaId;
+        return paso;
+      }),
+      workflow: leerWorkflowRuta(snapshotPorRuta.get(ruta.id), pasosRuta),
+    };
+  });
 }

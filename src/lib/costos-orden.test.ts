@@ -785,3 +785,9 @@ describe("calcularCostoItem con descuento aplicado", () => {
     expect(r.margenPct).toBeLessThan(0);
   });
 });
+
+it("conserva el costo real de un producto bonificado al 100%", () => {
+  const bonificado = item({ precioUnitario: 0, subtotal: 0, total: 0 });
+  bonificado.cotizacion.desglosePrecio!.descuento!.montoTotal = 1000;
+  expect(consolidarCostosOrden([bonificado], []).costoItems).toBe(400);
+});

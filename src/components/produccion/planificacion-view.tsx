@@ -31,11 +31,12 @@ import { type DatosPlanificacion, usePlanificacion } from "./use-planificacion";
 import styles from "./planificacion-view.module.css";
 import header from "./planificacion-header.module.css";
 
+import { BotonPrioridadesTaller } from "./boton-prioridades-taller";
 import { ReprogramacionSheet } from "./reprogramacion-sheet";
 
 const NIVELES_ZOOM = [25, 50, 75, 100, 150, 200, 300, 400];
 
-export function PlanificacionView(inicial: DatosPlanificacion & { puedeReprogramar?: boolean; puedeCambiarEntrega?: boolean }) {
+export function PlanificacionView(inicial: DatosPlanificacion & { pasoInicial?: string; puedeReprogramar?: boolean; puedeCambiarEntrega?: boolean; puedeDescargarPrioridades?: boolean }) {
   const scope = useDesignScope();
   const designTheme = useDesignTheme();
   const { className: legacyTheme, ...legacyScope } = useLegacyDesignScope();
@@ -48,9 +49,9 @@ export function PlanificacionView(inicial: DatosPlanificacion & { puedeReprogram
   const zoomLabelId = useId();
   const [volverAlInicio, setVolverAlInicio] = useState(0);
   const [abiertos, setAbiertos] = useState<Record<string, boolean>>({});
-  const [seleccionId, setSeleccionId] = useState<string | null>(null);
+  const [seleccionId, setSeleccionId] = useState<string | null>(inicial.pasoInicial ?? null);
   const [edicionFecha, setEdicionFecha] = useState<"produccion" | "entrega" | null>(null);
-  const [panelAbierto, setPanelAbierto] = useState(false);
+  const [panelAbierto, setPanelAbierto] = useState(!!inicial.pasoInicial);
   const [verPendientes, setVerPendientes] = useState(false);
   const [mostrarDependencias, setMostrarDependencias] = useState(true);
   const [focoRecorrido, setFocoRecorrido] = useState(false);
@@ -278,6 +279,7 @@ export function PlanificacionView(inicial: DatosPlanificacion & { puedeReprogram
           </SearchField.Group>
         </SearchField>
         <div className={header.toolbarActions}>
+          {inicial.puedeDescargarPrioridades && <BotonPrioridadesTaller />}
           <Popover>
             <PopoverTrigger render={<Button variant="outline" />} aria-label="Opciones de vista"><SlidersHorizontal size={15} aria-hidden /><span className={header.optionsLabel}>Opciones de vista</span></PopoverTrigger>
             <PopoverContent align="end" className={`${designTheme} ${header.optionsPopover}`}>

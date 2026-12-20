@@ -5,6 +5,11 @@ import type { Moneda } from "./moneda";
 
 export type OperacionMedida = {
   clave: string;
+  origen?: "TALLER" | "RUTA" | "PRODUCTO";
+  pasoOrigenId?: string;
+  elegido?: boolean;
+  nivelCodigo?: string;
+  cargosElegidos?: string[];
   estacionId?: string | null;
   nombre: string;
   familiaCodigo: string;
@@ -13,6 +18,7 @@ export type OperacionMedida = {
   horas?: number | null;
 };
 export type TrabajoMedidaInput = {
+  formato?: import("../../apps/api/src/trabajos-medida/piezas-medida").FormatoMedida;
   nombre: string;
   descripcion: string;
   cantidad: number;
@@ -30,6 +36,7 @@ export type TrabajoMedidaInput = {
   };
   produccion: boolean;
   operaciones: OperacionMedida[];
+  recetaRevisionId?: string | null;
   rutaOrigenId?: string | null;
   tipoCambioId?: string;
   periodo?: string;
@@ -39,6 +46,32 @@ export type TrabajoMedidaInput = {
   huellaCalculo?: string;
   descuento?: { tipo: "PORCENTAJE" | "MONTO"; valor: number } | null;
 };
+export type PasoMedida = {
+  id: string;
+  nombre: string;
+  familiaCodigo: string;
+  modoActivacion?: string;
+  condicionActivacionJson?: unknown;
+  requiereRutaPasoIds?: string[];
+  centroCostoId?: string | null;
+  maquinaId?: string | null;
+  horas?: number | null;
+  niveles?: Array<{ codigo: string; nombre: string; esDefault: boolean }>;
+  cargos?: Array<{
+    id: string;
+    nombre: string;
+    modo: string;
+    nivel: string | null;
+  }>;
+};
+export type RutaMedida = {
+  id: string;
+  nombre: string;
+  pasos: PasoMedida[];
+  lineal?: boolean;
+};
+export const recetaTrabajoMedida = (id: string) =>
+  apiRequest<RutaMedida>(`/trabajos-medida/recetas/${encodeURIComponent(id)}`);
 export type OpcionesMedida = {
   moneda: Moneda;
   periodo: string;
@@ -50,11 +83,9 @@ export type OpcionesMedida = {
     estacionId: string | null;
   }>;
   estaciones: Array<{ id: string; nombre: string }>;
-  rutas: Array<{
-    id: string;
-    nombre: string;
-    pasos: Array<{ id: string; nombre: string; familiaCodigo: string }>;
-  }>;
+  rutas: RutaMedida[];
+  taller?: PasoMedida[];
+  recetas?: Array<{ id: string; nombre: string }>;
 };
 export type CalculoMedida = {
   result: CotizarResponse & {
@@ -102,6 +133,10 @@ export function itemDesdeTrabajoMedida(
   const cotizacion = calculo.result.cotizacion;
   const input = cotizacion.trabajoMedida!;
   const precio = cotizacion.desglosePrecio!;
+  const mm = (n: number) => n.toLocaleString("es-AR", { maximumFractionDigits: 6 });
+  const medidas = input.formato?.piezas
+    .map((p) => `${p.cantidad} × ${mm(p.anchoMm)} × ${mm(p.altoMm)} mm`)
+    .join(" · ");
   return {
     ...anterior,
     id: anterior?.id ?? crypto.randomUUID(),
@@ -123,7 +158,7 @@ export function itemDesdeTrabajoMedida(
       : 0,
     impuestoMonto: precio.precioBrutoTotal - precio.precioNetoTotal,
     total: precio.precioBrutoTotal,
-    especificaciones: { descripcion: input.descripcion },
+    especificaciones: { descripcion: input.descripcion, ...(medidas ? { medidas } : {}) },
     atributosSchema: [
       {
         key: "descripcion",
@@ -132,6 +167,13 @@ export function itemDesdeTrabajoMedida(
         visible: true,
         orden: 0,
       },
+      ...(medidas ? [{
+        key: "medidas",
+        label: "Piezas × ancho × alto",
+        tipo: "text" as const,
+        visible: true,
+        orden: 1,
+      }] : []),
     ],
     cotizacion,
     pasos: input.produccion
@@ -142,7 +184,7 @@ export function itemDesdeTrabajoMedida(
           origen: "manual" as const,
         }))
       : [],
-    adicionales: [],
+    adicionales: cotizacion.opcionalesIncluidos ?? [],
     notaProduccion: input.descripcion,
     jobContext: {
       cantidad: input.cantidad,
@@ -175,7 +217,8 @@ export async function persistirTrabajoMedida(
     Math.abs(calculo.resumen.total - item.total) > 0.005 ||
     Math.abs(calculo.resumen.neto - item.subtotal) > 0.005 ||
     (item.cotizacion?.costos?.total != null &&
-      Math.abs(calculo.resumen.costoTotal - item.cotizacion.costos.total) > 0.005)
+      Math.abs(calculo.resumen.costoTotal - item.cotizacion.costos.total) >
+        0.005)
   )
     throw new Error(
       `El cálculo de «${item.productoNombre}» cambió. Abrí el trabajo y revisá los importes antes de guardar.`,

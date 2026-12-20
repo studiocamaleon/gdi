@@ -1,7 +1,7 @@
 import { PRODUCTO_CON_IVA_SQL } from './importes-referencia-sql';
 import { opcionesRendimiento, participacionProductos, rendimientoProducto } from './rendimiento-producto';
 import { Injectable } from '@nestjs/common';
-import { PASOS_ECONOMICOS_SQL, COSTO_VARIABLE_PASO_SQL } from './costos-snapshot-sql';
+import { COSTO_ITEM_OT_SQL, PASOS_ECONOMICOS_SQL, COSTO_VARIABLE_PASO_SQL } from './costos-snapshot-sql';
 import { PrismaService } from '../prisma/prisma.service';
 import { finExclusivo, granularidad, type Granularidad, type Rango } from './periodo';
 
@@ -304,7 +304,7 @@ export class ProductoService {
       SELECT ${dimensionSql} AS nombre,
              COALESCE(SUM(oti.subtotal), 0)::float8 AS ventas,
              COALESCE(SUM(${PRODUCTO_CON_IVA_SQL}), 0)::float8 AS "ventasConIva",
-             COALESCE(SUM(ci."costoTotal"), 0)::float8 AS costo,
+             COALESCE(SUM(${COSTO_ITEM_OT_SQL}), 0)::float8 AS costo,
              COALESCE(SUM(v.variables), 0)::float8 AS variables,
              COUNT(*)::int AS items
       FROM "OrdenTrabajoItem" oti

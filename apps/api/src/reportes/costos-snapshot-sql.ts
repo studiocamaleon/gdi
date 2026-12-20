@@ -1,9 +1,15 @@
 /** Fragmentos internos, sin texto del usuario. El árbol económico se recorre
  * desde cada raíz comercial: nunca se suman además los hijos de la OT ni los
  * totales de lote, cuyo costo ya está repartido entre los participantes. */
+export const COSTO_ITEM_OT_SQL = `COALESCE(
+  CASE WHEN oti."trazabilidadSnapshotJson"->'loteOrden' IS NOT NULL
+    THEN (oti."trazabilidadSnapshotJson"#>>'{costos,total}')::numeric END,
+  ci."costoTotal")`;
+
 export const PASOS_ECONOMICOS_SQL = `
   WITH RECURSIVE arbol(nodo) AS (
-    SELECT COALESCE(ci."trazabilidadJson", '{}'::jsonb)
+    SELECT COALESCE(CASE WHEN oti."trazabilidadSnapshotJson"->'loteOrden' IS NOT NULL
+      THEN oti."trazabilidadSnapshotJson" END, ci."trazabilidadJson", '{}'::jsonb)
     UNION ALL
     SELECT hijo FROM arbol
     CROSS JOIN LATERAL jsonb_array_elements(
@@ -20,6 +26,9 @@ export const PASOS_ECONOMICOS_SQL = `
   UNION ALL
   SELECT jsonb_build_object('costosVariablesMedida',
     COALESCE((ci."trazabilidadJson"->'trabajoMedida'->>'costoDirecto')::numeric, 0)
+    - CASE WHEN oti."trazabilidadSnapshotJson"->'loteOrden' IS NOT NULL
+      THEN COALESCE((ci."snapshotJson"#>>'{ejecucion,costos,materialesTotal}')::numeric, 0)
+      ELSE 0 END
     + ROUND(COALESCE((SELECT SUM((i->>'porcentaje')::numeric / 100 *
         CASE WHEN i->>'baseCalculo' = 'BRUTO_COBRADO' THEN ci."precioTotal" ELSE ci."precioNetoTotal" END)
       FROM jsonb_array_elements(COALESCE(NULLIF(ci."impuestosSnapshotJson", 'null'::jsonb), '[]'::jsonb)) i
