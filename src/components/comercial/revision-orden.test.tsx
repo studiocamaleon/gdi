@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { PropuestaItem } from "@/lib/propuestas";
@@ -222,6 +223,17 @@ describe("revisión antes de emitir", () => {
   });
 });
 
+function textoDelResumen(html: string) {
+  return new DOMParser().parseFromString(html, "text/html").body.textContent;
+}
+
+it("lee el texto del resumen sin confundir una comparación con etiquetas o atributos", () => {
+  const html = renderToStaticMarkup(
+    <span title="Tamaño > mínimo">{"Cartel < 2 m & vinilo"}</span>,
+  );
+  expect(textoDelResumen(html)).toBe("Cartel < 2 m & vinilo");
+});
+
 it("desglosa la lista, el descuento real y el ajuste unitario de la OT mixta", () => {
   function descontado(
     id: string,
@@ -244,14 +256,15 @@ it("desglosa la lista, el descuento real y el ajuste unitario de la OT mixta", (
     descontado("Cartel", 1, 100000, 90000),
     descontado("Tarjetas", 500, 32580, 29320),
   ];
-  const texto = renderToStaticMarkup(
+  const html = renderToStaticMarkup(
     <ResumenBar
       layout="sidebar"
       items={items}
       cargosOrden={[]}
       sinComprobante
     />,
-  ).replace(/<[^>]*>/g, "");
+  );
+  const texto = textoDelResumen(html);
   expect(texto).toContain("Subtotal de lista$ 132.580,00");
   expect(texto).toContain("Descuento$ -13.258,00");
   expect(texto).toContain("Redondeo por unidad$ -2,00");
