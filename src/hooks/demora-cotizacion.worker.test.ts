@@ -28,8 +28,12 @@ it.each(["America/Argentina/Rio_Gallegos", "America/Santiago"])("conserva exacta
   vi.resetModules();
   await import("./demora-cotizacion.worker");
   scope.onmessage({ data: structuredClone(entrada) } as MessageEvent<EntradaDemora>);
-  expect(respuesta).toEqual({ resultado: esperado });
   if (!respuesta || !("resultado" in respuesta)) throw new Error("Sin resultado");
+  expect(respuesta.resultado).toEqual(esperado);
+  expect(respuesta.horarios?.get("nuevo-a")?.get(1)?.fin).toEqual(esperado.get("nuevo-a")!.finEstimado);
+  expect(respuesta.horarios?.get("nuevo-a")?.get(0)?.inicio).toBeInstanceOf(Date);
+  expect([...respuesta.horarios!.keys()].every((id) => entrada.nuevos.some((i) => i.id === id))).toBe(true);
+  expect(respuesta.horarios?.has("material-pendiente")).toBe(false);
   for (const [id, eta] of respuesta.resultado) {
     expect(fechaRecomendadaEta(eta, { zona, margenDias: 2, noLaborables: entrada.noLaborables }))
       .toBe(fechaRecomendadaEta(esperado.get(id), { zona, margenDias: 2, noLaborables: entrada.noLaborables }));

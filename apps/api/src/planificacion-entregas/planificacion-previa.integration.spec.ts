@@ -525,6 +525,16 @@ it('la primera creación de OT conserva las cuatro entregas y la elección en el
     estado: 'LISTA',
     desactualizado: false,
   });
+  const secuencia = desdeOt.plan!.secuenciaElegida!;
+  expect(secuencia.terminales).toHaveLength(4);
+  const claves = new Set(secuencia.pasos.map(paso => paso.clave));
+  for (const entrega of secuencia.terminales) {
+    expect(entrega.pasos.length).toBeGreaterThan(0);
+    expect(entrega.pasos.every(id => claves.has(id))).toBe(true);
+  }
+  const alternativa = desdeOt.plan!.alternativas.find(a => a.id === p.recomendadaId)!;
+  expect(secuencia.pasos.map(paso => paso.duracionMin)).toEqual(alternativa.lotes.map(l => l.minutos));
+  expect(JSON.stringify(secuencia)).not.toMatch(/"(?:costo|precio|fuente|archivo|agenda|geometr)\w*":/i);
   expect(desdeOt.plan!.entregas.map((e) => e.cantidad)).toEqual([
     50, 50, 50, 50,
   ]);

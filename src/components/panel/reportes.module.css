@@ -503,6 +503,31 @@
   font-size: 12px;
   line-height: 1.6;
 }
+.inactiveClients {
+  margin-top: 10px;
+  text-wrap: wrap;
+}
+.inactiveClients li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 16px;
+  padding: 7px 0;
+  border-top: 1px solid var(--border);
+}
+.inactiveClients strong {
+  color: var(--foreground);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.toggleClients {
+  padding: 4px 0;
+  font-weight: 500;
+  color: var(--foreground);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
 .allClear {
   display: flex;
   align-items: center;

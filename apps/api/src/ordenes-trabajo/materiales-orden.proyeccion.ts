@@ -10,6 +10,8 @@ import {
   type MaterialUnitContext,
 } from '../inventario/material-units';
 
+import { marcaLoteOT } from './lote-orden';
+
 type Registro = Record<string, unknown>;
 const registro = (value: unknown): Registro | null =>
   value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -188,11 +190,26 @@ export function proyectarMaterialesOrden(
   const necesidades = new Map<string, NecesidadMaterialOrden>();
   let desgastesExcluidos = 0;
   const loteKey = (item: ItemMaterialesSnapshot, loteId: string) =>
-    `${item.parentItemId ?? item.id}:${loteId}`;
+    !item.parentItemId && loteId.startsWith('ot-') &&
+    marcaLoteOT(item.trazabilidadSnapshotJson)?.id === loteId
+      ? `orden:${ordenId}:${loteId}`
+      : `${item.parentItemId ?? item.id}:${loteId}`;
+
+  const vinculo = (item: ItemMaterialesSnapshot, ruta: unknown) => {
+    const marca = marcaLoteOT(item.trazabilidadSnapshotJson);
+    if (!marca || item.parentItemId || marca.rutaPasoId !== ruta) return null;
+    return {
+      nestingLoteId: marca.id,
+      nestingLoteRol: marca.operativo ? 'OPERATIVO' : 'PARTICIPANTE',
+      nestingLoteSnapshotJson: marca.lote ?? null,
+    };
+  };
   const lotes = new Map<string, Registro[]>();
   const lotesContados = new Set<string>();
   for (const item of items.filter((i) => !i.contieneLotesEntrega)) {
-    for (const paso of item.pasos) {
+    const marca = marcaLoteOT(item.trazabilidadSnapshotJson);
+    const borrador = !item.pasos.length && marca && vinculo(item, marca.rutaPasoId);
+    for (const paso of borrador ? [borrador] : item.pasos) {
       const lote = registro(paso.nestingLoteSnapshotJson);
       if (paso.nestingLoteRol === 'OPERATIVO' && paso.nestingLoteId && lote) {
         const key = loteKey(item, paso.nestingLoteId);
@@ -249,6 +266,7 @@ export function proyectarMaterialesOrden(
           nestingLoteId: null,
           nestingLoteRol: null,
           nestingLoteSnapshotJson: null,
+          ...vinculo(item, p.rutaPasoId),
         }));
     for (const paso of pasos) {
       const matches = snapshots.filter(

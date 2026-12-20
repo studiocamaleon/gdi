@@ -1,4 +1,5 @@
 "use client";
+import { PlanoLoteOrden } from "./plano-lote-orden";
 import { DistintivoDespacho } from "./distintivo-despacho";
 import { DescargarArchivosButton } from "@/components/archivos/descargar-archivos-button";
 import { useCapacidad, useImpresionDirecta } from "@/components/navigation/capacidades-provider";
@@ -509,6 +510,7 @@ function DetailRuta({
                 </div>
               ) : null}
 
+              {paso.nestingLote?.id?.startsWith("ot-") && <PlanoLoteOrden snapshot={paso.nestingLote.snapshot} />}
               {step.status === "blocked" && paso.motivoBloqueo ? (
                 <div className="ds-blocked-detail">{paso.motivoBloqueo}</div>
               ) : null}

@@ -555,3 +555,36 @@
     width: 100%;
   }
 }
+
+.viewport[data-compacto] {
+  min-height: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.viewport[data-compacto] .canvas {
+  min-height: 0;
+  padding: 18px 12px;
+  gap: 6px;
+}
+.viewport[data-compacto] .moment {
+  width: 210px;
+  min-width: 210px;
+}
+.viewport[data-compacto] .momentHead {
+  min-height: 32px;
+}
+.viewport[data-compacto] .node {
+  min-height: 58px;
+  padding: 8px;
+  text-align: left;
+  cursor: pointer;
+}
+.viewport[data-compacto] .node[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+.conector {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--muted-text);
+}

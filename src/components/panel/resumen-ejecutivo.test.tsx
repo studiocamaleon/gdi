@@ -55,6 +55,31 @@ const render = (
   );
 
 describe("Resumen ejecutivo", () => {
+  it("identifica a los clientes de la alerta y enlaza las fichas sólo con acceso al CRM", () => {
+    const d: ResumenData = {
+      ...datos,
+      alertas: [{
+        id: "clientes-dormidos",
+        titulo: "2 clientes recurrentes sin comprar",
+        detalle: "Más de 60 días sin comprar.",
+        reporte: "comercial",
+        severidad: "atencion",
+        clientesDormidos: [
+          { clienteId: "sur", cliente: "Taller Sur", ultimaCompra: "2026-06-10", diasSinComprar: 98, historico: 2 },
+          { clienteId: "norte", cliente: "Taller Norte", ultimaCompra: "2026-06-15", diasSinComprar: 93, historico: 4 },
+        ],
+      }],
+    };
+    const html = render(d);
+    expect(html).toContain("Taller Sur");
+    expect(html).toContain("Taller Norte");
+    expect(html).toContain("98 días");
+    expect(html).toContain('dateTime="2026-06-15"');
+    expect(html).not.toContain("/crm/clientes/");
+    const conAcceso = render(d, ["reportes.resumen.ver", "crm.clientes.ver"]);
+    expect(conAcceso).toContain('href="/crm/clientes/sur"');
+    expect(conAcceso).toContain('href="/crm/clientes/norte"');
+  });
   it("la referencia con IVA no cambia la pérdida ni el margen de la serie", () => {
     const html = render({
       ...datos,

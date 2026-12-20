@@ -1,6 +1,10 @@
 import {
   Body,
   Controller,
+  Delete,
+  Put,
+  Query,
+  ParseIntPipe,
   Get,
   Param,
   ParseUUIDPipe,
@@ -9,7 +13,11 @@ import {
 import { CurrentSession } from '../auth/current-auth.decorator';
 import type { CurrentAuth } from '../auth/auth.types';
 import { Permiso, RequiereVista } from '../auth/permiso.decorator';
-import { TrabajoMedidaDto } from './trabajo-medida.dto';
+import {
+  TrabajoMedidaDto,
+  GuardarPlantillaMedidaDto,
+  ActualizarPlantillaMedidaDto,
+} from './trabajo-medida.dto';
 import { TrabajosMedidaService } from './trabajos-medida.service';
 import { PERMISO_TRABAJO_MEDIDA } from './trabajo-medida.permiso';
 
@@ -23,6 +31,46 @@ export class TrabajosMedidaController {
   constructor(private readonly trabajos: TrabajosMedidaService) {}
   @Get('opciones') opciones(@CurrentSession() auth: CurrentAuth) {
     return this.trabajos.opciones(auth);
+  }
+  @Get('plantillas')
+  plantillas(@CurrentSession() auth: CurrentAuth) {
+    return this.trabajos.plantillas(auth);
+  }
+
+  @Post('plantillas')
+  crearPlantilla(
+    @CurrentSession() auth: CurrentAuth,
+    @Body() dto: GuardarPlantillaMedidaDto,
+  ) {
+    return this.trabajos.guardarPlantilla(auth, dto);
+  }
+
+  @Put('plantillas/:id')
+  actualizarPlantilla(
+    @CurrentSession() auth: CurrentAuth,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ActualizarPlantillaMedidaDto,
+  ) {
+    return this.trabajos.guardarPlantilla(auth, dto, {
+      id,
+      version: dto.version,
+    });
+  }
+
+  @Delete('plantillas/:id')
+  quitarPlantilla(
+    @CurrentSession() auth: CurrentAuth,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query('version', ParseIntPipe) version: number,
+  ) {
+    return this.trabajos.quitarPlantilla(auth, id, version);
+  }
+
+  @Get('recetas/:id') receta(
+    @CurrentSession() auth: CurrentAuth,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.trabajos.receta(auth, id);
   }
   @Get(':id') obtener(
     @CurrentSession() auth: CurrentAuth,

@@ -16,6 +16,7 @@ import {
   HistoryIcon,
   BoxesIcon,
 } from "lucide-react";
+import type { AvisoOrden } from "./revision-orden";
 import { OrdenCampoLabel } from "./orden-workspace";
 
 export type OrdenTab =
@@ -70,6 +71,7 @@ export function OrdenTabs({
   mostrarPagos = true,
   mostrarMateriales = false,
   materialesFaltantesCount = 0,
+  avisos = [],
 }: {
   count: number;
   clientePendiente: boolean;
@@ -84,6 +86,7 @@ export function OrdenTabs({
   mostrarPagos?: boolean;
   mostrarMateriales?: boolean;
   materialesFaltantesCount?: number;
+  avisos?: AvisoOrden[];
 }) {
   const tabs: Array<{
     key: OrdenTab;
@@ -154,14 +157,14 @@ export function OrdenTabs({
         id: key,
         ...item,
         count: item.count || undefined,
-        warning:
+        warning: avisos.find(a => a.tab === key && a.nivel !== "info")?.texto ?? (
           key === "datos" && clientePendiente
             ? "Falta seleccionar un cliente"
             : key === "archivos" && archivosPendientesCount > 0
               ? `${archivosPendientesCount} controles de archivos pendientes`
               : key === "materiales" && materialesFaltantesCount > 0
                 ? `${materialesFaltantesCount} ${materialesFaltantesCount === 1 ? "material con faltante" : "materiales con faltantes"}`
-                : undefined,
+                : undefined),
         description: {
           datos: "Cliente y entrega",
           productos: "Ítems y cantidades",

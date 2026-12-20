@@ -7,6 +7,8 @@ import { Chip } from "@heroui/react";
 import { ActionButton as Button } from "@/components/design-system/action-button";
 import {
   Upload,
+  Ellipsis,
+  CopyPlus,
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
@@ -26,9 +28,11 @@ import {
   type PropuestaItem,
 } from "@/lib/propuestas";
 import {
+  ajusteNetoPorUnidad,
   formatCantidadItem,
   getItemOrderVisibleAmounts,
 } from "@/lib/orden-productos-presentacion";
+import { itemSinCostear } from "@/lib/costos-orden";
 import { useOrdenProductosTable } from "./use-orden-productos-table";
 import { OrdenProductosIllustration } from "./orden-productos-illustration";
 import { ProductoCatalogoGlyph } from "./producto-catalogo-glyph";
@@ -42,6 +46,7 @@ type Props = {
   expandedIds: Set<string>;
   onToggle: (id: string) => void;
   recotizandoIds: Set<string>;
+  onHerramientas?: (item?:PropuestaItem) => void;
   onAdd?: () => void;
   onPrint?: () => void;
   getTomo: (item: PropuestaItem) => {
@@ -64,6 +69,7 @@ export function OrdenProductosTable({
   expandedIds,
   onToggle,
   recotizandoIds,
+  onHerramientas,
   onAdd,
   onPrint,
   getTomo,
@@ -74,7 +80,17 @@ export function OrdenProductosTable({
   "use no memo"; // TanStack Table v8 expone una instancia mutable.
   const { moneda } = useConfigRegional();
   const table = useOrdenProductosTable(items, sinComprobante);
-  const rows = table.getRowModel().rows;
+  const ordenadas = table.getRowModel().rows;
+  // Sólo agrupar la vista. La posición real sigue vinculada a lotes, entregas y archivos.
+  const grupos = new Map<string, typeof ordenadas>();
+  if (items.some(i => i.grupoComercial)) {
+    for (const row of ordenadas) {
+      const nombre = row.original.grupoComercial || "";
+      if (!grupos.has(nombre)) grupos.set(nombre, []);
+      grupos.get(nombre)!.push(row);
+    }
+  }
+  const rows = grupos.size ? Array.from(grupos.values()).flat() : ordenadas;
   const tableId = React.useId();
   const catalogoPorId = React.useMemo(
     () => new Map(catalogo?.map((producto) => [producto.id, producto])),
@@ -83,9 +99,16 @@ export function OrdenProductosTable({
   const fmt = (n: number) => formatCurrency(n, moneda);
   return (
     <section className={s.card} aria-label="Productos de la orden">
-      {(onPrint || onAdd) && (
+      {(onPrint || onAdd || onHerramientas) && (
         <header className={s.header}>
           <div className={s.tools}>
+            {onHerramientas && (
+              <Button variant="outline" size="md" onPress={() => onHerramientas()}
+                className={s.reutilizar} isDisabled={recotizandoIds.size > 0}
+                title="Importar, repetir pedidos, usar plantillas o agrupar">
+                <CopyPlus /> Reutilizar y agrupar
+              </Button>
+            )}
             {onPrint && (
               <Button
                 variant="outline"
@@ -201,18 +224,31 @@ export function OrdenProductosTable({
               {rows.map((row) => {
                 const item = row.original;
                 const productoCatalogo = catalogoPorId.get(item.motorCodigo);
-                const amount = getItemOrderVisibleAmounts(item);
+                const amount = getItemOrderVisibleAmounts(item, sinComprobante);
                 const total = sinComprobante ? amount.subtotal : amount.total;
-                const pending = item.precioUnitario === 0 && item.total === 0;
+                const pending = itemSinCostear(item);
                 const special =
                   !!item.cotizacion.desglosePrecio?.precioEspecialCliente;
                 const discount = item.cotizacion.desglosePrecio?.descuento;
                 const open = expandedIds.has(item.id);
                 const actions = getActions(item);
+                const grupo = grupos.get(item.grupoComercial || "");
                 const tomo = getTomo(item);
                 const detailId = `${tableId}-${item.id}`;
                 return (
                   <React.Fragment key={row.id}>
+                    {grupo?.[0] === row && (
+                      <tr role="row" className={s.grupo}>
+                        <td role="cell" colSpan={table.getVisibleLeafColumns().length}>
+                          <div>
+                            <strong>{item.grupoComercial || "Sin grupo"}</strong>
+                            <span>{grupo.length} {grupo.length === 1 ? "producto" : "productos"}</span>
+                            <strong>{grupo.some(r => itemSinCostear(r.original)) ? "A cotizar" :
+                              fmt(grupo.reduce((suma, r) => suma + getItemOrderVisibleAmounts(r.original, sinComprobante).total, 0))}</strong>
+                          </div>
+                        </td>
+                      </tr>
+                    )}
                     <tr
                       role="row"
                       ref={(node) => rowRef(item.id, node)}
@@ -310,8 +346,7 @@ export function OrdenProductosTable({
                             {discount?.aplicado && (
                               <span className="text-xs text-muted-foreground line-through">
                                 {fmt(
-                                  amount.subtotal +
-                                    Math.round(discount.montoTotal),
+                                  amount.subtotal + discount.montoTotal - ajusteNetoPorUnidad(item),
                                 )}
                               </span>
                             )}
@@ -351,6 +386,15 @@ export function OrdenProductosTable({
                       </td>
                       <td role="cell" data-label="Acciones">
                         <div className="flex justify-end gap-1">
+                          {onHerramientas && (
+                            <Button variant="ghost" size="sm" isIconOnly
+                              isDisabled={recotizandoIds.size > 0}
+                              onPress={() => onHerramientas(item)}
+                              title="Duplicar, comparar o agrupar"
+                              aria-label={`Opciones de ${item.productoNombre}`}>
+                              <Ellipsis />
+                            </Button>
+                          )}
                           {actions.onVerPrecios && (
                             <Button
                               variant="ghost"

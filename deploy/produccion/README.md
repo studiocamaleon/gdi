@@ -1,6 +1,8 @@
 # Producción de Grafoprint
 
-> **Estado vigente al 14/12/2026.** La web, la API y los dos workers ejecutan `2ade86eb0` del [PR #149](https://github.com/studiocamaleon/gdi/pull/149). Planificación permite descargar las prioridades de taller en A4 por fecha de entrega, con estados y avance por OT e ítem. [Pruebas, imágenes y reversión](VALIDACION.md).
+> **Estado vigente al 20/12/2026.** La web, la API y ambos workers ejecutan `19b62bb2c` del [PR #150](https://github.com/studiocamaleon/gdi/pull/150). [Nueva OT](https://app.grafoprint.com.ar/comercial/crear-propuesta) incluye búsqueda por teléfono, controles de emisión, costos, materiales, grupos, plantillas y planificación. [Resumen](https://app.grafoprint.com.ar/reportes/resumen) identifica a los clientes recurrentes que superan el plazo sin compras. [Pruebas, imágenes y reversión](VALIDACION.md).
+
+> **Publicación anterior del 14/12/2026.** La web, la API y los dos workers ejecutan `2ade86eb0` del [PR #149](https://github.com/studiocamaleon/gdi/pull/149). Planificación permite descargar las prioridades de taller en A4 por fecha de entrega, con estados y avance por OT e ítem. [Pruebas, imágenes y reversión](VALIDACION.md).
 
 > **Publicación anterior del 04/12/2026.** La web, la API y los dos workers ejecutan `4075525e7` del [PR #147](https://github.com/studiocamaleon/gdi/pull/147). Comercial muestra la participación por canal, categoría y producto. Rendimiento de productos incluye las marcas de precio y Finanzas muestra el día de equilibrio mensual. [Pruebas, imágenes y reversión](VALIDACION.md).
 

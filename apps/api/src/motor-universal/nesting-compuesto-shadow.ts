@@ -1,3 +1,4 @@
+import { asignarMonto } from './reparto-nesting';
 import { materialesDeCotizaciones } from '../ordenes-trabajo/materiales-cotizacion.proyeccion';
 import { contextoStockCotizacion, necesidadesDePasos } from './disponibilidad-materiales';
 import { materialUnitConversion } from '../inventario/material-units';
@@ -288,29 +289,6 @@ function esEstrategiaCosteo(value: string): value is CostingStrategyKind {
   return ['simple', 'm2-exact', 'consumed-length', 'plate-segments'].includes(
     value,
   );
-}
-
-function asignarMonto(total: number, pesos: number[], decimales = 6) {
-  const suma = pesos.reduce((acc, peso) => acc + Math.max(0, peso), 0);
-  if (pesos.length === 0) return [];
-  if (suma <= 0) {
-    return asignarMonto(
-      total,
-      pesos.map(() => 1),
-      decimales,
-    );
-  }
-  const asignaciones: number[] = [];
-  let acumulado = 0;
-  for (let index = 0; index < pesos.length; index++) {
-    const valor =
-      index === pesos.length - 1
-        ? redondear(total - acumulado, decimales)
-        : redondear((total * Math.max(0, pesos[index])) / suma, decimales);
-    asignaciones.push(valor);
-    acumulado = redondear(acumulado + valor, decimales);
-  }
-  return asignaciones;
 }
 
 function costoPreparacion(candidato: Candidato) {

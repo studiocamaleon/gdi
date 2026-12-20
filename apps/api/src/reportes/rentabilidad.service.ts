@@ -1,7 +1,7 @@
 import { PRODUCTO_CON_IVA_SQL } from './importes-referencia-sql';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { PASOS_ECONOMICOS_SQL, COSTO_VARIABLE_PASO_SQL } from './costos-snapshot-sql';
+import { COSTO_ITEM_OT_SQL, PASOS_ECONOMICOS_SQL, COSTO_VARIABLE_PASO_SQL } from './costos-snapshot-sql';
 import { equilibrioMensual } from './equilibrio-mensual';
 import { PrismaService } from '../prisma/prisma.service';
 import { finExclusivo, fraccionMesEnRango, mesesDelRango, type Rango } from './periodo';
@@ -51,7 +51,7 @@ export class RentabilidadService {
       >`
         SELECT COALESCE(SUM(oti.subtotal), 0)::float8 AS ventas,
                COALESCE(SUM(${Prisma.raw(PRODUCTO_CON_IVA_SQL)}), 0)::float8 AS "ventasConIva",
-               COALESCE(SUM(ci."costoTotal"), 0)::float8 AS costo,
+               COALESCE(SUM(${Prisma.raw(COSTO_ITEM_OT_SQL)}), 0)::float8 AS costo,
                COUNT(*) FILTER (WHERE ci.id IS NULL)::int AS items_sin_costo,
                COUNT(*) FILTER (WHERE ci."origen" = 'TRABAJO_MEDIDA')::int AS estimados,
                COUNT(*) FILTER (WHERE ci."trazabilidadJson"->'trabajoMedida'->>'estimacionParcial' = 'true')::int AS parciales

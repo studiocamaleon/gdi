@@ -131,18 +131,8 @@ export function materialEquivalences(
   );
 }
 
-function resolveGraph(context: MaterialUnitContext, includeManual: boolean) {
-  const graph: UnitGraph = new Map();
-  const add = (a: string, b: string, factor: number, origen: Edge['origen']) =>
-    addRelation(graph, a, b, factor, origen);
-  // Misma unidad física; conservamos el término elegido para mostrarlo.
-  add('hoja', 'placa', 1, 'fisica');
-  for (const [a, [dimension, factor]] of Object.entries(PHYSICAL)) {
-    for (const [b, [otherDimension, otherFactor]] of Object.entries(PHYSICAL)) {
-      if (a < b && dimension === otherDimension)
-        add(a, b, factor / otherFactor, 'fisica');
-    }
-  }
+/** Dimensiones físicas en metros según la plantilla o sus alias históricos. */
+export function dimensionesMaterial(context: MaterialUnitContext) {
   const attrs = context.atributos ?? {};
   const geometry = GEOMETRY[context.templateId ?? ''];
   const dimension = (key: 'ancho' | 'alto' | 'largo', aliases: string[]) => {
@@ -160,6 +150,23 @@ function resolveGraph(context: MaterialUnitContext, includeManual: boolean) {
   const height = dimension('alto', ['altoMm', 'largoMm']);
   const isRoll =
     geometry?.largo !== undefined || positive(attrs.largoRolloMm) !== null;
+  return { width, height, length, isRoll };
+}
+
+function resolveGraph(context: MaterialUnitContext, includeManual: boolean) {
+  const graph: UnitGraph = new Map();
+  const add = (a: string, b: string, factor: number, origen: Edge['origen']) =>
+    addRelation(graph, a, b, factor, origen);
+  // Misma unidad física; conservamos el término elegido para mostrarlo.
+  add('hoja', 'placa', 1, 'fisica');
+  for (const [a, [dimension, factor]] of Object.entries(PHYSICAL)) {
+    for (const [b, [otherDimension, otherFactor]] of Object.entries(PHYSICAL)) {
+      if (a < b && dimension === otherDimension)
+        add(a, b, factor / otherFactor, 'fisica');
+    }
+  }
+  const { width, height, length, isRoll } = dimensionesMaterial(context);
+  const attrs = context.atributos ?? {};
   if (isRoll) {
     if (length) add('rollo', 'metro_lineal', length, 'medidas');
     if (width) add('metro_lineal', 'm2', width, 'medidas');
@@ -271,8 +278,16 @@ export function materialUnitConversion(
 export function validateMaterialUnits(
   context: MaterialUnitContext,
 ): string | null {
-  if ([context.unidadCompra, context.unidadStock, context.unidadUso, context.unidadPrecio].some((u) => u && normalizeMaterialUnit(u) === 'barra') &&
-      (context.templateId !== 'perfil_estructural_v1' || !positive(context.atributos?.largoBarra)))
+  if (
+    [
+      context.unidadCompra,
+      context.unidadStock,
+      context.unidadUso,
+      context.unidadPrecio,
+    ].some((u) => u && normalizeMaterialUnit(u) === 'barra') &&
+    (context.templateId !== 'perfil_estructural_v1' ||
+      !positive(context.atributos?.largoBarra))
+  )
     return 'Para usar barras, indicá su largo comercial en metros en la variante del perfil.';
   const graph = resolveGraph(context, false);
   const relations = materialEquivalences(context);

@@ -150,3 +150,10 @@
     gap: 12px;
   }
 }
+.incluirMedida {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+  cursor: pointer;
+}
