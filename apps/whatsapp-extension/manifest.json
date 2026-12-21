@@ -12,14 +12,12 @@
     "http://127.0.0.1/*"
   ],
   "action": {
+    "default_state": "disabled",
     "default_title": "Abrir Grafo junto a WhatsApp"
   },
   "background": {
     "service_worker": "src/background.js",
     "type": "module"
-  },
-  "side_panel": {
-    "default_path": "sidepanel.html"
   },
   "content_scripts": [
     {
