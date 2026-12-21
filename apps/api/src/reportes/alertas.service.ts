@@ -1,3 +1,4 @@
+import { alertasEmision, type OrdenEnEspera } from './alertas-emision';
 import { claveFechaEnZona } from '../common/zona';
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
@@ -40,6 +41,7 @@ export type Alerta = {
   /** Tab del Panel que fundamenta la alerta. */
   reporte: 'finanzas' | 'comercial' | 'produccion' | 'producto';
   clientesDormidos?: ClienteDormido[];
+  ordenesEnEspera?: OrdenEnEspera[];
 };
 
 export type Umbrales = {
@@ -123,10 +125,12 @@ export class AlertasService {
     hoy: Date = new Date(),
     rentabilidadCalculada?: RentabilidadPeriodo | Promise<RentabilidadPeriodo>,
     incluirRentabilidad = true,
+    permisos?: ReadonlySet<string>,
   ): Promise<Alerta[]> {
     const umbrales = await this.getUmbrales(tenantId);
     const hoyLocal = claveFechaEnZona(hoy, rango.zona);
     const grupos = await Promise.all([
+      alertasEmision(this.prisma, tenantId, permisos),
       this.deudaVencida(tenantId, rango, umbrales, hoyLocal),
       this.clientesDormidos(tenantId, umbrales, hoyLocal, rango.zona),
       this.concentracion(tenantId, rango, umbrales),

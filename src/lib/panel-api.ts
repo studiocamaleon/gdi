@@ -166,6 +166,7 @@ export type AlertaPanel = {
   detalle: string;
   reporte: "finanzas" | "comercial" | "produccion" | "producto";
   clientesDormidos?: ClienteDormidoPanel[];
+  ordenesEnEspera?: { ordenId: string; numero: string; detalle: string }[];
 };
 export type UmbralesPanel = {
   diasClienteDormido: number;

@@ -107,6 +107,8 @@ export class ReportesController {
         rango,
         new Date(),
         rentabilidadPromise.then((resultado) => resultado.actual),
+        true,
+        auth.permisos,
       ),
       this.ventas.serie(auth.tenantId, rango),
     ]);
@@ -135,7 +137,7 @@ export class ReportesController {
       serie,
       topClientes,
       topProductos,
-      alertas: alertas.slice(0, 5),
+      alertas,
     };
   }
 
@@ -285,6 +287,7 @@ export class ReportesController {
       new Date(),
       undefined,
       Boolean(auth.permisos?.has('finanzas.ver_margenes')),
+      auth.permisos,
     );
     return {
       meta: this.service.metaBase(

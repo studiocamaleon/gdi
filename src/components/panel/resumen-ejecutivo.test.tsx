@@ -55,6 +55,27 @@ const render = (
   );
 
 describe("Resumen ejecutivo", () => {
+  it("muestra qué órdenes esperan materiales y ofrece sólo acciones autorizadas", () => {
+    const alerta: ResumenData["alertas"][number] = {
+      id: "emision-materiales", severidad: "atencion", reporte: "produccion",
+      titulo: "3 órdenes esperan confirmación de materiales",
+      detalle: "Faltan 6 placas de PVC ficticio.",
+      ordenesEnEspera: ["A", "B", "C"].map((letra) => ({
+        ordenId: letra, numero: "OT-" + letra, detalle: "2 placas de PVC ficticio",
+      })),
+    };
+    const d = { ...datos, alertas: [alerta] };
+    const html = render(d, ["comercial.ordenes.ver", "inventario.materiales.ver"]);
+    for (const letra of ["A", "B", "C"]) expect(html).toContain(`href="/produccion/ordenes/${letra}"`);
+    expect(html).toContain("Faltan 6 placas");
+    expect(html).toContain('href="/inventario/materias-primas"');
+    expect(render(d, ["comercial.ordenes.ver"])).not.toContain("Revisar inventario");
+    expect(render(d)).not.toContain("/produccion/ordenes/");
+    alerta.id = "emision-revision";
+    expect(render(d, ["comercial.ordenes.ver"])).not.toContain("Reintentar");
+    expect(render(d, ["comercial.ordenes.ver", "comercial.ordenes.gestionar"])).toContain("Reintentar procesamiento de OT-A");
+  });
+
   it("identifica a los clientes de la alerta y enlaza las fichas sólo con acceso al CRM", () => {
     const d: ResumenData = {
       ...datos,

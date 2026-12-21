@@ -119,6 +119,7 @@ jobs:
             src/archivos/__tests__/cajas-recibos.spec.ts \
             src/productos-servicios/__tests__/producto-cotizacion-publico.spec.ts \
             src/ordenes-trabajo/__tests__/emision-reservas.integration.spec.ts \
+            src/reportes/__tests__/alertas-emision.integration.spec.ts \
             src/ordenes-trabajo/__tests__/entrega-pago-completo.spec.ts \
             src/ordenes-trabajo/__tests__/entrega-permisos.spec.ts \
             src/administracion/__tests__/cobros-permisos-orden.spec.ts \
@@ -199,6 +200,7 @@ jobs:
             src/components/clientes/registro-cliente-publico.test.tsx \
             src/components/clientes/registro-cliente-chile.test.tsx \
             src/components/clientes/cliente-rut.test.tsx \
+            src/components/panel/resumen-ejecutivo.test.tsx \
             src/lib/staging-access.test.ts \
             src/lib/request-origin.test.ts \
             'src/app/api/session/route.test.ts' \
