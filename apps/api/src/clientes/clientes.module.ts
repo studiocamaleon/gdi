@@ -1,3 +1,5 @@
+import { CopilotoWhatsappController } from './copiloto-whatsapp.controller';
+import { CopilotoWhatsappService } from './copiloto-whatsapp.service';
 import {
   SolicitudesAltaController,
   RegistroClientesPublicoController,
@@ -15,10 +17,16 @@ import { WhatsappContextoService } from './whatsapp-contexto.service';
   controllers: [
     ClientesController,
     WhatsappContextoController,
+    CopilotoWhatsappController,
     SolicitudesAltaController,
     RegistroClientesPublicoController,
   ],
-  providers: [ClientesService, WhatsappContextoService, SolicitudesAltaService],
+  providers: [
+    CopilotoWhatsappService,
+    ClientesService,
+    WhatsappContextoService,
+    SolicitudesAltaService,
+  ],
   exports: [WhatsappContextoService],
 })
 export class ClientesModule {}
