@@ -4164,6 +4164,10 @@ model TrabajoEmisionOt {
   disponibleEl  DateTime @default(now()) @db.Timestamptz(6)
   turno         String? @db.Uuid
   intentos      Int @default(0)
+  /// Una espera no ocupa el worker. Un cambio de datos o la revisión manual la reactiva.
+  espera        String? @db.VarChar(16)
+  faltantes     Json?
+  revisar       Boolean @default(false)
   orden         OrdenTrabajo @relation(fields: [tenantId, ordenId], references: [tenantId, id], onDelete: Cascade)
 
   @@index([disponibleEl])

@@ -1,5 +1,26 @@
 # Validación de producción
 
+## 2026-12-20 — Seguridad y espera de materiales en las OT
+
+La web, la API y ambos workers ejecutan `0abc9edceaf28eca526935934b68a3c352d83755` con Node 24.24.0. El lote autorizado incluye las dependencias de seguridad y la espera de materiales de los [PR #151](https://github.com/studiocamaleon/gdi/pull/151) y [PR #152](https://github.com/studiocamaleon/gdi/pull/152). La integración `8d81c7ab4` conserva la revisión ejecutada. Sólo difieren los registros operativos. Pasaron [permisos y aislamiento](https://github.com/studiocamaleon/gdi/actions/runs/50710048640/job/156478298727), [contenedores](https://github.com/studiocamaleon/gdi/actions/runs/50710048667/job/156478298567), [Grafo3D](https://github.com/studiocamaleon/gdi/actions/runs/50710048640/job/156478298445), [CodeQL](https://github.com/studiocamaleon/gdi/runs/156478451186) y [Vercel](https://vercel.com/camaleon/grafoprint-web/rEKwv6fxhMkNMxs1soFdtEgGuadv).
+
+Se promovieron por digest las dos imágenes [comprobadas en staging](../staging/VALIDACION.md), sin recompilarlas. Se mantuvieron la configuración de producción, los recursos y los servicios de PDF y respaldo. Se aplicó una vez `20261221001000_espera_emision_ot`. Hay 329 migraciones completas y 13 disparadores de reactivación. Se verificaron los permisos de la aplicación y del lector de respaldo.
+
+GitHub confirmó la corrección de las 93 alertas previstas, incluidas las 13 críticas. Quedaron 12 moderadas fuera del lote. La web comercial y Grafo3D respondieron HTTP 200. En Fly se comprobaron las versiones de Node y paquetes, la conexión a la base, el acceso al login y la protección del proxy y la API directa. Se verificaron las rutas de Nueva OT y Resumen, la búsqueda por teléfono, costos y plantillas, SVG y PDF en memoria. La consulta de alertas de cada empresa coincidió con su cola en modo de sólo lectura. En el momento de la revisión había 0 OT en alerta y 0 fallos técnicos en espera. Las pruebas de reactivación se realizaron únicamente en staging. No se emitieron órdenes, mensajes ni cobros de prueba en producción.
+
+Se custodiaron las fuentes cifradas de forma independiente por 31 días. Antes de publicar se verificaron la firma y la integridad del manifiesto y el cierre cifrados de la copia de 2026-12-21T01:27:28.892Z. La copia horaria iniciada durante la publicación conserva el inventario anterior. El [cierre del PR #152](https://github.com/studiocamaleon/gdi/pull/152) registra la actualización del inventario y la hora de la primera copia verificada con la nueva revisión. La comprobación de integridad no incluye una restauración.
+
+| Servicio | Imagen verificada | Imagen anterior | Recursos |
+|---|---|---|---|
+| Web | `sha256:7b81499588aa121fb08ca5b47fa173454f03b569ac890ca5f7f30c1d416bb32b` | `sha256:c1c52a72b381f13a90c9319cc219c0d4cb203cce6c11b3442d347cde87ad14db` | 1 vCPU shared, 1024 MB |
+| API | `sha256:51e021a123a82575e29ad4472c7a296316716608c42149a764642d4679fd21cb` | `sha256:ddccfcfc71d9fa701f5563966d86d3c649aa4c59116f2c4101be924781dddf8b` | 1 vCPU performance, 2048 MB |
+| Worker | `sha256:51e021a123a82575e29ad4472c7a296316716608c42149a764642d4679fd21cb` | `sha256:ddccfcfc71d9fa701f5563966d86d3c649aa4c59116f2c4101be924781dddf8b` | 2 vCPU shared, 4096 MB |
+| Worker PDF | `sha256:51e021a123a82575e29ad4472c7a296316716608c42149a764642d4679fd21cb` | `sha256:ddccfcfc71d9fa701f5563966d86d3c649aa4c59116f2c4101be924781dddf8b` | 1 vCPU shared, 1024 MB |
+| Generador PDF | `sha256:202cccf50639fc390b06535e98f322daba0f09dbbf7a4b6691f567eea23130bc` | `sha256:202cccf50639fc390b06535e98f322daba0f09dbbf7a4b6691f567eea23130bc` | 1 vCPU shared, 1024 MB |
+| Copiador | `sha256:d7fea1e72a9742a8f33df5296983be41ac30012dafbd878361b9fd737a8ef258` | `sha256:d7fea1e72a9742a8f33df5296983be41ac30012dafbd878361b9fd737a8ef258` | 1 vCPU shared, 512 MB |
+
+Para revertir, restaurar las imágenes anteriores de web, API y ambos workers de `19b62bb2c`. Conservar las columnas aditivas, los disparadores y la cola. La versión anterior puede volver a reintentar indefinidamente. Revisar ocupación, salud, permisos e inventario de respaldo al terminar.
+
 ## 2026-12-20 — Nueva OT, trabajos a medida y clientes
 
 La web, la API y ambos workers ejecutan `19b62bb2cdcc1451e117582624acdf1d9e567d29` del [PR #150](https://github.com/studiocamaleon/gdi/pull/150). El lote autorizado reúne los cambios de Nueva OT, trabajos a medida y clientes. [Nueva OT](https://app.grafoprint.com.ar/comercial/crear-propuesta) incluye búsqueda por teléfono, controles de emisión, costos, materiales, grupos, plantillas y planificación. [Resumen](https://app.grafoprint.com.ar/reportes/resumen) identifica a los clientes recurrentes que superan el plazo sin compras.

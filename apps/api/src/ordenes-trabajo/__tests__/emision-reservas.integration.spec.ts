@@ -4,7 +4,7 @@ import { acomodarRectangulos } from '../../trabajos-medida/acomodo-rectangular';
 import { ArchivosService } from '../../archivos/archivos.service';
 import { EventosSistemaService } from '../../eventos-sistema/eventos-sistema.service';
 import { EmisionWorker } from '../emision.worker';
-import { reclamarEmisiones } from '../trabajos-emision';
+import { esperarMateriales, MAX_INTENTOS_EMISION, reclamarEmisiones, reprogramarEmision } from '../trabajos-emision';
 import { NotificacionesOrdenesService } from '../../integraciones/notificaciones/notificaciones-ordenes.service';
 import { ReporteProduccionService } from '../../reportes/produccion.service';
 import { FacturacionOrdenesService } from '../../administracion/facturacion-ordenes.service';
@@ -904,13 +904,47 @@ describe('Emisión OT → reservas y necesidades de compras', () => {
     await worker.procesarSiguiente(auth.tenantId);
     expect(encolar).not.toHaveBeenCalled();
     expect((await db.ordenTrabajo.findUniqueOrThrow({ where: { id: recibo.id } })).fechaEntrega).toBeNull();
+    expect(await worker.procesarSiguiente(auth.tenantId)).toBe(false);
+    expect(await db.trabajoEmisionOt.findUnique({ where: { ordenId: recibo.id } }))
+      .toMatchObject({ espera: 'materiales', turno: null, intentos: 0 });
     const pactada = new Date('2099-11-16T00:00:00Z');
     await db.ordenTrabajo.update({ where: { id: recibo.id }, data: { fechaEntrega: pactada } });
-    await db.$executeRaw`UPDATE "TrabajoEmisionOt" SET "disponibleEl" = now() WHERE "ordenId" = ${recibo.id}::uuid`;
-    await worker.procesarSiguiente(auth.tenantId);
+    expect(await worker.procesarSiguiente(auth.tenantId)).toBe(true);
     expect(encolar).toHaveBeenCalledTimes(1);
     expect(encolar.mock.calls[0][0].parametros[2]).toBe('16/11/2099');
     expect((await db.ordenTrabajo.findUniqueOrThrow({ where: { id: recibo.id } })).fechaEntrega).toEqual(pactada);
+  });
+
+  it('no pierde un ingreso de material concurrente ni acepta un turno vencido', async () => {
+    simularPlan(2);
+    const { id } = await ordenes.emitir(auth, { ...payload, fechaEntrega: undefined, diferirFechaEntrega: true });
+    const [trabajo] = await reclamarEmisiones(db, auth.tenantId);
+    await inventario.registrarMovimiento(auth, {
+      varianteId, ubicacionId, tipo: 'ingreso', origen: 'compra', cantidad: 5, costoUnitario: 2,
+    } as never);
+    await esperarMateriales(db, trabajo, []);
+    const [siguiente] = await reclamarEmisiones(db, auth.tenantId);
+    expect(siguiente.ordenId).toBe(id);
+    await esperarMateriales(db, trabajo, []);
+    expect(await db.trabajoEmisionOt.findUnique({ where: { ordenId: id } }))
+      .toMatchObject({ espera: null, turno: siguiente.turno });
+  });
+
+  it('limita errores técnicos y permite un solo reintento explícito en la misma empresa', async () => {
+    const { id } = await ordenes.emitir(auth, payload);
+    for (let i = 0; i < MAX_INTENTOS_EMISION; i++) {
+      const [trabajo] = await reclamarEmisiones(db, auth.tenantId);
+      await reprogramarEmision(db, trabajo);
+      expect(await reclamarEmisiones(db, auth.tenantId)).toEqual([]);
+      await db.trabajoEmisionOt.update({ where: { ordenId: id }, data: { disponibleEl: new Date(0) } });
+    }
+    expect(await reclamarEmisiones(db, auth.tenantId)).toEqual([]);
+    expect(await db.trabajoEmisionOt.findUnique({ where: { ordenId: id } }))
+      .toMatchObject({ espera: 'error', intentos: MAX_INTENTOS_EMISION });
+    await expect(ordenes.reintentarEmision({ ...auth, tenantId: randomUUID() }, id)).rejects.toThrow();
+    await expect(ordenes.reintentarEmision(auth, id)).resolves.toEqual({ reactivada: true });
+    await expect(ordenes.reintentarEmision(auth, id)).rejects.toThrow('reintento pendiente');
+    expect(await reclamarEmisiones(db, auth.tenantId)).toMatchObject([{ ordenId: id, intentos: 0 }]);
   });
 
   it('convierte y emite todos los ítems juntos, recalcula con cola actual y cierra el presupuesto atómicamente', async () => {
@@ -1007,6 +1041,81 @@ describe('Emisión OT → reservas y necesidades de compras', () => {
     expect(ot.fechaEntrega).toBeNull();
     expect((await reservas.consultar(auth.tenantId, ot.id)).control.materiales)
       .toMatchObject([{ reservada: 10, faltante: 5 }]);
+  });
+
+  it.each(['stock', 'plazo', 'compra', 'cancelación'])('pausa una conversión sin PVC y la reactiva por %s', async (caso) => {
+    const opciones = await prepararConversion(1);
+    const material = pasoPvc();
+    material.materiales[0].cantidad = 15;
+    await db.cotizacionItem.update({
+      where: { id: payload.items[0].cotizacionItemId },
+      data: { trazabilidadJson: { pasos: [material] } },
+    });
+    const ot = await ordenes.create(auth, payload, opciones);
+    await db.trabajoEmisionOt.update({ where: { ordenId: ot.id }, data: { intentos: 1839 } });
+    const encolar = jest.fn();
+    const worker = new EmisionWorker(db, eta, capacidades, prevision,
+      new NotificacionesOrdenesService(db, { encolar } as never),
+      { asegurarParaItem: jest.fn() } as never, new EventosSistemaService(db));
+    await worker.procesarSiguiente(auth.tenantId);
+    expect(await db.trabajoEmisionOt.findUnique({ where: { ordenId: ot.id } })).toMatchObject({
+      espera: 'materiales', intentos: 1839, turno: null,
+      faltantes: [{ varianteId, faltante: 5 }],
+    });
+    expect(await worker.procesarSiguiente(auth.tenantId)).toBe(false);
+    expect(encolar).not.toHaveBeenCalled();
+    if (caso === 'stock') {
+      await inventario.registrarMovimiento(auth, {
+        varianteId, ubicacionId, tipo: 'ingreso', origen: 'compra', cantidad: 5, costoUnitario: 2,
+      } as never);
+    } else if (caso === 'compra') {
+      const tenantId = auth.tenantId;
+      const proveedor = await db.proveedor.create({ data: {
+        tenantId, nombre: 'Proveedor de placas', emailPrincipal: '',
+        telefonoCodigo: '', telefonoNumero: '', paisCodigo: 'AR',
+      } });
+      const compra = await db.ordenCompra.create({ data: {
+        tenantId, numero: 1, proveedorId: proveedor.id, proveedorNombre: proveedor.nombre,
+        ubicacionId, moneda: 'ARS', monedaStock: 'ARS', tipoCambio: 1,
+        fechaPedido: new Date('2099-09-21'), creadoPor: 'Operador ficticio',
+      } });
+      try {
+        await db.lineaOrdenCompra.create({ data: {
+          tenantId, ordenId: compra.id, varianteId, posicion: 1, nombre: 'PVC de prueba',
+          unidadCompra: 'HOJA', unidadStock: 'HOJA', factorStock: 1, cantidad: 5, precio: 2,
+          fechaConfirmada: new Date('2099-09-26'), ofertaSnapshot: {},
+        } });
+        await worker.procesarSiguiente(tenantId);
+        expect(await worker.procesarSiguiente(tenantId)).toBe(false);
+        await db.ordenCompra.update({ where: { id: compra.id }, data: { estado: 'EMITIDA' } });
+        expect(await worker.procesarSiguiente(tenantId)).toBe(true);
+        expect((await db.ordenTrabajo.findUniqueOrThrow({ where: { id: ot.id } })).fechaEntrega!.getTime())
+          .toBeGreaterThan(new Date('2099-09-26').getTime());
+        expect(encolar).toHaveBeenCalledTimes(1);
+        return;
+      } finally {
+        await db.lineaOrdenCompra.deleteMany({ where: { tenantId, ordenId: compra.id } });
+        await db.ordenCompra.delete({ where: { id: compra.id } });
+      }
+    } else if (caso === 'plazo') {
+      const proveedor = await db.proveedor.create({ data: {
+        tenantId: auth.tenantId, nombre: 'Proveedor ficticio', emailPrincipal: '',
+        telefonoCodigo: '', telefonoNumero: '', paisCodigo: 'AR', reposicionDias: null,
+      } });
+      await db.materiaPrimaVariante.update({ where: { id: varianteId }, data: { proveedorReferenciaId: proveedor.id } });
+      expect(await worker.procesarSiguiente(auth.tenantId)).toBe(true);
+      expect(await worker.procesarSiguiente(auth.tenantId)).toBe(false);
+      await db.proveedor.update({ where: { id: proveedor.id }, data: { reposicionDias: 3 } });
+    } else {
+      await db.ordenTrabajo.update({ where: { id: ot.id }, data: { estado: 'cancelada' } });
+    }
+    expect(await worker.procesarSiguiente(auth.tenantId)).toBe(true);
+    expect(await worker.procesarSiguiente(auth.tenantId)).toBe(false);
+    expect(await db.trabajoEmisionOt.findUnique({ where: { ordenId: ot.id } })).toBeNull();
+    if (caso !== 'cancelación') {
+      expect((await db.ordenTrabajo.findUniqueOrThrow({ where: { id: ot.id } })).fechaEntrega).toBeInstanceOf(Date);
+      expect(encolar).toHaveBeenCalledTimes(1);
+    } else expect(encolar).not.toHaveBeenCalled();
   });
 
   it.each(['impresión', 'corte'])('mantiene la exigencia de máquina para %s real', async (operacion) => {

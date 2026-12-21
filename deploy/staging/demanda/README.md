@@ -10,6 +10,11 @@ controlador consulta las colas Redis y los pendientes de PostgreSQL. Las comprob
 de salud `/api/health` no renuevan ese plazo. Una pestaña abierta con eventos en vivo
 o consultas periódicas cuenta como uso: cerrar las pestañas al terminar las pruebas.
 
+Las OT en espera de materiales o de revisión tras agotar los reintentos se
+conservan en la base pero no impiden el reposo. El ingreso de stock, una fecha
+o una revisión manual vuelven a activar el trabajo. Un turno en curso o un
+reintento técnico programado sí mantienen el entorno encendido.
+
 Sólo si no hay trabajos pendientes drena los workers con SIGTERM, vuelve a consultar
 las colas, detiene Gotenberg y API, y termina la web con código cero. Fly conserva
 las máquinas y vuelve a iniciar la web ante la siguiente visita. Una visita durante

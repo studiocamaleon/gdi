@@ -26,7 +26,8 @@ import { abreviarMoneda, formatearMoneda } from "@/lib/moneda";
 import { leerPeriodo, leerRangoPersonalizado } from "@/lib/panel-periodo";
 import { fechaDelReporte, serieDelResumen } from "@/lib/reporte-resumen";
 import { cn } from "@/lib/utils";
-import type { ClienteDormidoPanel, ResumenData } from "@/lib/panel-api";
+import { apiRequest } from "@/lib/api";
+import type { AlertaPanel, ClienteDormidoPanel, ResumenData } from "@/lib/panel-api";
 import { TremorBarChart, TremorSparkAreaChart } from "./charts/tremor-charts";
 import { ReportCard, Metric, NoData, ReportSource, IvaReference, SalesScopeNote } from "./reportes-ui";
 import styles from "./reportes.module.css";
@@ -72,6 +73,69 @@ function ClientesSinComprar({ clientes }: { clientes: ClienteDormidoPanel[] }) {
           {ampliado ? "Ver menos" : `Ver los ${clientes.length} clientes`}
         </button>
       )}
+    </>
+  );
+}
+
+function ReintentarEmision({ id, numero }: { id: string; numero: string }) {
+  const [estado, cambiar] = useState<"inicial" | "enviando" | "enviado" | "fallo">("inicial");
+  async function reintentar() {
+    cambiar("enviando");
+    try {
+      await apiRequest(`/ordenes-trabajo/${id}/reintentar-emision`, { method: "POST" });
+      cambiar("enviado");
+    } catch {
+      cambiar("fallo");
+    }
+  }
+  return (
+    <span aria-live="polite">
+      {estado === "enviado" ? "Reintento solicitado" : (
+        <button type="button" className={styles.toggleClients}
+          disabled={estado === "enviando"} onClick={reintentar}
+          aria-label={`Reintentar procesamiento de ${numero}`}>
+          {estado === "enviando" ? "Solicitando…" : "Reintentar"}
+        </button>
+      )}
+      {estado === "fallo" && " No se pudo confirmar. Actualizá el resumen."}
+    </span>
+  );
+}
+
+function OrdenesEnEspera({ alerta }: { alerta: AlertaPanel }) {
+  const puede = usePuedeFn();
+  const [ampliado, ampliar] = useState(false);
+  const ordenes = alerta.ordenesEnEspera ?? [];
+  const inventario = puede("inventario.materiales.ver") ? "/inventario/materias-primas"
+    : puede("inventario.stock.ver") ? "/inventario/centro-stock" : null;
+  if (!ordenes.length || !puede("comercial.ordenes.ver")) return null;
+  return (
+    <>
+      <ul className={styles.inactiveClients}>
+        {(ampliado ? ordenes : ordenes.slice(0, 5)).map(({ ordenId, numero, detalle }) => (
+          <li key={ordenId}>
+            <strong>
+              <Link href={`/produccion/ordenes/${ordenId}`} prefetch={false}>
+                {numero} <ArrowUpRightIcon aria-hidden="true" size={13} className="inline" />
+              </Link>
+            </strong>
+            {inventario && detalle && <span>{detalle}</span>}
+            {alerta.id === "emision-revision" && puede("comercial.ordenes.gestionar") &&
+              <ReintentarEmision id={ordenId} numero={numero} />}
+          </li>
+        ))}
+      </ul>
+      <div className="flex flex-wrap items-center gap-x-4">
+        {ordenes.length > 5 && (
+          <button type="button" className={styles.toggleClients} aria-expanded={ampliado}
+            onClick={() => ampliar(!ampliado)}>
+            {ampliado ? "Ver menos" : `Ver las ${ordenes.length} órdenes`}
+          </button>
+        )}
+        {alerta.id === "emision-materiales" && inventario && (
+          <Link className={styles.toggleClients} href={inventario} prefetch={false}>Revisar inventario</Link>
+        )}
+      </div>
     </>
   );
 }
@@ -506,6 +570,7 @@ export function ResumenEjecutivo({ d }: { d: ResumenData }) {
                 <AlertTitle>{a.titulo}</AlertTitle>
                 <AlertDescription>
                   {a.detalle}
+                  {a.ordenesEnEspera?.length ? <OrdenesEnEspera alerta={a} /> : null}
                   {a.clientesDormidos?.length ? (
                     <ClientesSinComprar clientes={a.clientesDormidos} />
                   ) : null}

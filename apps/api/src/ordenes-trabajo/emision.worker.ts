@@ -20,6 +20,8 @@ import { NotificacionesOrdenesService } from '../integraciones/notificaciones/no
 import { actualizarFechaFinalOrden } from '../planificacion-entregas/resumen-entregas';
 import { leerMaterialesOrden } from './materiales-orden.consulta';
 import {
+  esperarMateriales,
+  type FaltanteEmision,
   reclamarEmisiones,
   reprogramarEmision,
   type TrabajoEmision,
@@ -106,7 +108,7 @@ export class EmisionWorker
     );
     let contexto: Contexto | undefined;
     let simulacion: Simulacion | undefined;
-    const sinMaterial = new Set<string>();
+    const sinMaterial = new Map<string, FaltanteEmision[]>();
     const fallidas = new Set<string>();
     try {
       if (planificables.length) {
@@ -120,19 +122,21 @@ export class EmisionWorker
             (t) => t.fechasDiferidas && !activas.get(t.ordenId)?.fechaEntrega,
           )) {
             try {
-              if (!(await this.aplicarDisponibilidad(contexto, t)))
-                sinMaterial.add(t.ordenId);
+              const faltantes = await this.aplicarDisponibilidad(contexto, t);
+              if (faltantes) sinMaterial.set(t.ordenId, faltantes);
             } catch (error) {
               this.logger.error(textoErrorLog(error));
               fallidas.add(t.ordenId);
             }
           }
-          simulacion = await this.eta.correr(
-            tenantId,
-            false,
-            contexto,
-            (entrada) => simularRepartoProgramado(entrada, 120_000),
-          );
+          if (planificables.some((t) => !sinMaterial.has(t.ordenId))) {
+            simulacion = await this.eta.correr(
+              tenantId,
+              false,
+              contexto,
+              (entrada) => simularRepartoProgramado(entrada, 120_000),
+            );
+          }
         }
       }
     } catch (error) {
@@ -142,13 +146,18 @@ export class EmisionWorker
     for (const t of trabajos) {
       try {
         const activa = activas.get(t.ordenId);
+        const faltantes = sinMaterial.get(t.ordenId);
+        if (faltantes) {
+          if (t.preparar) await this.prepararRecorridos(t);
+          await esperarMateriales(this.db, t, faltantes);
+          continue;
+        }
         let esperar = false;
         if (activa && t.planificar && !fallidas.has(t.ordenId)) {
           if (t.fechasDiferidas && !activa.fechaEntrega) {
             esperar =
               !contexto ||
               !simulacion ||
-              sinMaterial.has(t.ordenId) ||
               !(await this.completarFechas(
                 t,
                 activa.updatedAt,
@@ -187,7 +196,7 @@ export class EmisionWorker
   private async aplicarDisponibilidad(
     contexto: Contexto,
     { tenantId, ordenId }: TrabajoEmision,
-  ) {
+  ): Promise<FaltanteEmision[] | null> {
     const { materiales } = await leerMaterialesOrden(
       this.db,
       tenantId,
@@ -200,9 +209,15 @@ export class EmisionWorker
       undefined,
       ordenId,
     );
-    if (stock.estado === 'por_confirmar') return false;
-    if (stock.estado === 'requiere_compra') {
-      if (!stock.disponibleDesde) return false;
+    if (stock.estado === 'por_confirmar' ||
+        (stock.estado === 'requiere_compra' && !stock.disponibleDesde)) {
+      return stock.materiales
+        .filter((m) => !m.disponibleDesde)
+        .map(({ varianteId, nombre, unidad, faltante, libre, motivo }) => ({
+          varianteId, nombre, unidad, faltante, libre, motivo,
+        }));
+    }
+    if (stock.estado === 'requiere_compra' && stock.disponibleDesde) {
       const desde = instanteDe(
         sumarDiasAClave(stock.disponibleDesde, 1),
         '00:00',
@@ -213,7 +228,7 @@ export class EmisionWorker
           if (!paso.planificadoDesde || paso.planificadoDesde < desde)
             paso.planificadoDesde = desde;
     }
-    return true;
+    return null;
   }
 
   private completarFechas(
