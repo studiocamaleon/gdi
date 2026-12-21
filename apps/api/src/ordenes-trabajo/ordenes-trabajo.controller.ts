@@ -260,6 +260,13 @@ export class OrdenesTrabajoController {
   }
 
   @Permiso("comercial.ordenes.gestionar")
+  @RequiereVista('comercial.ordenes.ver')
+  @Post(':id/reintentar-emision')
+  reintentarEmision(@CurrentSession() auth: CurrentAuth, @Param('id', ParseUUIDPipe) id: string) {
+    return this.ordenesTrabajoService.reintentarEmision(auth, id);
+  }
+
+  @Permiso("comercial.ordenes.gestionar")
   @Post('emitir')
   emitir(@CurrentSession() auth: CurrentAuth, @Body() payload: CrearOrdenTrabajoDto) {
     return this.ordenesTrabajoService.emitir(auth, payload);

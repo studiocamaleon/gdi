@@ -835,6 +835,19 @@ export class OrdenesTrabajoService {
     private readonly previsionMateriales: PrevisionMaterialesService = new PrevisionMaterialesService(prisma, capacidades),
   ) {}
 
+  // Sólo se reactiva el trabajo pendiente. No vuelve a emitir, cobrar ni crear la OT.
+  async reintentarEmision(auth: CurrentAuth, ordenId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      await this.capacidades.exigirOperacionTx(tx, auth.tenantId, ['cotizacion']);
+      const cantidad = await tx.$executeRaw`UPDATE "TrabajoEmisionOt"
+        SET espera = NULL, faltantes = NULL, intentos = 0, "disponibleEl" = now()
+        WHERE "tenantId" = ${auth.tenantId}::uuid AND "ordenId" = ${ordenId}::uuid
+          AND turno IS NULL AND espera = 'error'`;
+      if (!cantidad) throw new ConflictException('La orden no tiene un reintento pendiente.');
+      return { reactivada: true };
+    });
+  }
+
   async exigirCopiadoEmitibleTx(tx: Prisma.TransactionClient, auth: CurrentAuth, contexto: ContextoEmisionCopiado) {
     return new CentroCopiadoEmisionService(this.prisma).exigirEmitibleTx(tx, auth, contexto);
   }

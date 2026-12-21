@@ -39,7 +39,7 @@ export function reclamarEmisiones(db: PrismaService, soloTenant?: string) {
     const [candidata] = await tx.$queryRaw<Array<{ tenantId: string }>>`
       SELECT t."tenantId" FROM "TrabajoEmisionOt" t
       LEFT JOIN "TurnoEmisionOt" ultimo ON ultimo."tenantId" = t."tenantId"
-      WHERE t."disponibleEl" <= now()
+      WHERE t.espera IS NULL AND t."disponibleEl" <= now()
         ${soloTenant ? Prisma.sql`AND t."tenantId" = ${soloTenant}::uuid` : Prisma.empty}
         AND NOT EXISTS (
         SELECT 1 FROM "TrabajoEmisionOt" otra WHERE otra."tenantId" = t."tenantId"
@@ -51,9 +51,9 @@ export function reclamarEmisiones(db: PrismaService, soloTenant?: string) {
       SELECT pg_try_advisory_xact_lock(hashtextextended(${tenantId}, 139)) AS ok`;
     if (!lock.ok) return [];
     const trabajos = await tx.$queryRaw<TrabajoEmision[]>`
-      UPDATE "TrabajoEmisionOt" SET turno = ${randomUUID()}::uuid, "disponibleEl" = now() + interval '3 minutes'
+      UPDATE "TrabajoEmisionOt" SET revisar = false, turno = ${randomUUID()}::uuid, "disponibleEl" = now() + interval '3 minutes'
       WHERE "ordenId" IN (SELECT "ordenId" FROM "TrabajoEmisionOt"
-        WHERE "tenantId" = ${tenantId}::uuid AND "disponibleEl" <= now()
+        WHERE "tenantId" = ${tenantId}::uuid AND espera IS NULL AND "disponibleEl" <= now()
         AND NOT EXISTS (SELECT 1 FROM "TrabajoEmisionOt" WHERE "tenantId" = ${tenantId}::uuid
           AND turno IS NOT NULL AND "disponibleEl" > now())
         ORDER BY "disponibleEl", "ordenId" LIMIT 8 FOR UPDATE SKIP LOCKED)
@@ -66,11 +66,37 @@ export function reclamarEmisiones(db: PrismaService, soloTenant?: string) {
   });
 }
 
+export type FaltanteEmision = {
+  varianteId: string;
+  nombre: string;
+  unidad: string | null;
+  faltante: number | null;
+  libre: number;
+  motivo: string | null;
+};
+
+export async function esperarMateriales(
+  db: PrismaService,
+  t: TrabajoEmision,
+  faltantes: FaltanteEmision[],
+) {
+  // Un cambio durante el cálculo invalida la lectura. En espera se conserva
+  // el contador histórico, sin incrementar ni ocupar el turno.
+  await db.$executeRaw`UPDATE "TrabajoEmisionOt" SET turno = NULL,
+    espera = CASE WHEN revisar THEN NULL ELSE 'materiales' END,
+    faltantes = CASE WHEN revisar THEN NULL ELSE ${JSON.stringify(faltantes)}::jsonb END,
+    "disponibleEl" = now(), revisar = false
+    WHERE "tenantId" = ${t.tenantId}::uuid AND "ordenId" = ${t.ordenId}::uuid AND turno = ${t.turno}::uuid`;
+}
+
+export const MAX_INTENTOS_EMISION = 8;
+
 export async function reprogramarEmision(
   db: PrismaService,
   trabajo: TrabajoEmision,
 ) {
   await db.$executeRaw`UPDATE "TrabajoEmisionOt" SET turno = NULL, intentos = intentos + 1,
+    espera = CASE WHEN intentos + 1 >= ${MAX_INTENTOS_EMISION} THEN 'error' ELSE NULL END,
     "disponibleEl" = now() + make_interval(secs => least(900, 5 * (1 << least(intentos, 8))))
-    WHERE "ordenId" = ${trabajo.ordenId}::uuid AND turno = ${trabajo.turno}::uuid`;
+    WHERE "tenantId" = ${trabajo.tenantId}::uuid AND "ordenId" = ${trabajo.ordenId}::uuid AND turno = ${trabajo.turno}::uuid`;
 }

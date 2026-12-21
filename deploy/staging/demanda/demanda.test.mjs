@@ -87,7 +87,7 @@ test('visitas concurrentes comparten un solo arranque', async () => {
 });
 test('control de ocupación descubre colas adicionales y considera PostgreSQL', async () => {
   const redis = { scan: async () => ['0', ['bull:cola-ficticia:meta']], llen: async (k) => k === 'bull:cola-ficticia:active' ? 1 : 0, zcard: async () => 0 };
-  const db = { $queryRawUnsafe: async (q) => { assert.ok(q.startsWith('SELECT')); return [{ pendientes: 2 }]; } };
+  const db = { $queryRawUnsafe: async (q) => { assert.ok(q.startsWith('SELECT')); assert.match(q, /FROM "TrabajoEmisionOt" WHERE espera IS NULL/); return [{ pendientes: 2 }]; } };
   assert.deepEqual(await medir(redis, db), { version: 1, redisPendientes: 1, postgresPendientes: 2, libre: false });
   redis.llen = async () => 0; db.$queryRawUnsafe = async () => [{ pendientes: 0 }];
   assert.equal((await medir(redis, db)).libre, true);
