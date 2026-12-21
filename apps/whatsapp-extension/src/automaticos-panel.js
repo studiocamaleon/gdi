@@ -31,7 +31,7 @@ export function installAutomaticosPanel() {
     $("auto-pause").hidden = state?.modo !== "WHATSAPP_WEB";
     $("auto-wati").hidden = state?.modo !== "WHATSAPP_WEB";
     $("auto-account").textContent = state?.numero
-      ? `Número emisor: +${state.numero}${state.pausado ? " · Avisos pausados en Grafo" : ""}`
+      ? `Número emisor: +${state.numero}${state.pausado ? " · Avisos pausados en Grafoprint" : ""}`
       : "";
     const list = $("auto-log");
     list.replaceChildren();

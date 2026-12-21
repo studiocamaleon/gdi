@@ -1,6 +1,8 @@
 # Preparación de staging de Grafoprint
 
-> **Estado vigente al 21/12/2026.** La web, la API y ambos workers ejecutan `5439efc00` del [PR #154](https://github.com/studiocamaleon/gdi/pull/154). La extensión de WhatsApp 0.4.0 consulta saldos, presupuestos y avance por OT. [Pruebas, imágenes y reversión](VALIDACION.md).
+> **Estado vigente al 21/12/2026.** La web, la API y ambos workers ejecutan `8efc85bb0` del [PR #157](https://github.com/studiocamaleon/gdi/pull/157). WhatsApp 0.7.1 permite crear órdenes con el canal WhatsApp y registrar cobros en ventanas flotantes. [Pruebas, imágenes y reversión](VALIDACION.md).
+
+> **Publicación anterior del 21/12/2026.** La web, la API y ambos workers ejecutan `5439efc00` del [PR #154](https://github.com/studiocamaleon/gdi/pull/154). La extensión de WhatsApp 0.4.0 consulta saldos, presupuestos y avance por OT. [Pruebas, imágenes y reversión](VALIDACION.md).
 
 > **Publicación anterior del 20/12/2026.** La web, la API y los dos workers ejecutan `0abc9edce` con Node 24.24.0 de los [PR #151](https://github.com/studiocamaleon/gdi/pull/151) y [PR #152](https://github.com/studiocamaleon/gdi/pull/152). [Resumen](https://staging.grafoprint.com.ar/reportes/resumen) identifica las OT que esperan materiales y las que requieren revisión tras ocho fallos técnicos. [Pruebas, imágenes y reversión](VALIDACION.md).
 
@@ -213,6 +215,14 @@ Desde Fly ya se comprobaron login HTTP, cookies Secure, IP observada, rechazo de
 El [piloto interno de WhatsApp](../../docs/meta-cloud-piloto.md) ya tiene código y configuración en staging: envío de una plantilla de prueba, webhooks firmados y estados por empresa. El ensayo real desde Grafo llegó a «Entregado», confirmado por webhook de Meta. El Inbox ya funciona con el canal oficial de prueba y plantillas aprobadas. Embedded Signup con un número de cliente, coexistencia e importación de historial todavía requieren ensayo real; las notificaciones automáticas necesitan su propia validación. Las credenciales de WATI u otros servicios reales no se copian automáticamente. El resultado de la revisión de Meta es una condición externa independiente del despliegue.
 
 La [recepción visible del piloto](../../docs/meta-recepcion-piloto.md) está preparada en el [PR #5](https://github.com/studiocamaleon/gdi/pull/5), dependiente del PR #4. Su migración ya forma parte del historial de staging. El Inbox del PR #7 amplía ese trabajo; consultar VALIDACION.md para distinguir los ensayos reales de los locales y los pendientes de coexistencia.
+
+### Prueba de la extensión de WhatsApp
+
+Usá un perfil aislado de Chrome y una carpeta exclusiva de ensayo. El paquete de producción apunta a la web de producción. Para ensayar, generá una copia de consulta y cambiá el origen de Grafoprint por `https://staging.grafoprint.com.ar` en el manifiesto y en el campo de conexión de esa copia. Conservá la política de seguridad y el alcance de permisos. Comprobá el destino antes de iniciar sesión.
+
+Autorizá en `GRAFO_WHATSAPP_EXTENSION_IDS` de la web de staging únicamente los ID aprobados para este entorno. El ID de una extensión descomprimida puede cambiar al mover su carpeta. Conservá los ID fuera de Git. La web y la API de producción requieren su propio despliegue y la web usa la lista de producción.
+
+Con una cuenta y un cliente ficticios, verificá la detección del chat, el cliente y el canal WhatsApp en **Crear OT**. Emití una orden de prueba sin facturar ni enviar mensajes. Registrá un cobro parcial de esa OT y otro desde la ficha. Contrastá los importes de la extensión con la orden y la cuenta corriente después de cada confirmación. El cambio de chat debe cerrar el formulario anterior. En producción limitá la comprobación a lecturas.
 
 ## Referencias consultadas
 

@@ -13,7 +13,12 @@ export function link(origin, path, text, className = "link-button") {
   node.rel = "noopener noreferrer";
   return node;
 }
-export function renderResults(root, data, origin, { selectClient, refresh }) {
+export function renderResults(
+  root,
+  data,
+  origin,
+  { selectClient, refresh, openForm },
+) {
   root.replaceChildren();
   if (data.estado === "seleccionar_cliente") {
     root.append(
@@ -38,11 +43,11 @@ export function renderResults(root, data, origin, { selectClient, refresh }) {
     root.append(
       element(
         "div",
-        "No encontramos este teléfono en los clientes ni en sus contactos de Grafo.",
+        "No encontramos este teléfono en los clientes ni en sus contactos de Grafoprint.",
         "card muted",
       ),
     );
-    root.append(link(origin, "/clientes", "Ver clientes en Grafo ↗"));
+    root.append(link(origin, "/clientes", "Ver clientes en Grafoprint ↗"));
     return;
   }
   const client = data.cliente;
@@ -63,7 +68,7 @@ export function renderResults(root, data, origin, { selectClient, refresh }) {
   );
   const title = element("div", undefined, "contact-title");
   title.append(
-    element("div", "CLIENTE EN GRAFO", "eyebrow"),
+    element("div", "Cliente en Grafoprint", "eyebrow"),
     element("h1", client.nombre),
   );
   if (client.razonSocial && client.razonSocial !== client.nombre)
@@ -74,7 +79,7 @@ export function renderResults(root, data, origin, { selectClient, refresh }) {
     "Ficha ↗",
     "profile",
   );
-  profile.setAttribute("aria-label", "Abrir ficha en Grafo");
+  profile.setAttribute("aria-label", "Abrir ficha en Grafoprint");
   heading.append(title, profile);
   card.append(heading);
   if (!client.activo) card.append(element("span", "Cliente inactivo", "badge"));
@@ -86,15 +91,29 @@ export function renderResults(root, data, origin, { selectClient, refresh }) {
     card.append(balance(data.saldo, money));
   if (client.activo) {
     const actions = element("div", undefined, "quick-actions");
-    const create = (tipo, label) => {
-      const params = new URLSearchParams({ tipo, clienteId: client.id });
+    if (data.permisos.crearOrden && openForm) {
+      const order = element("button", "Crear OT", "link-button");
+      order.addEventListener("click", () => openForm("orden"));
+      actions.append(order);
+    }
+    if (data.permisos.registrarPago && openForm) {
+      const payment = element("button", "Registrar pago", "link-button");
+      payment.addEventListener("click", () => openForm("pago"));
+      actions.append(payment);
+    }
+    if (data.permisos.crearPresupuesto) {
+      const params = new URLSearchParams({
+        tipo: "presupuesto",
+        clienteId: client.id,
+      });
       actions.append(
-        link(origin, `/comercial/crear-propuesta?${params}`, label),
+        link(
+          origin,
+          `/comercial/crear-propuesta?${params}`,
+          "Nuevo presupuesto ↗",
+        ),
       );
-    };
-    if (data.permisos.crearOrden) create("orden_trabajo", "Nueva OT ↗");
-    if (data.permisos.crearPresupuesto)
-      create("presupuesto", "Nuevo presupuesto ↗");
+    }
     if (actions.childElementCount) card.append(actions);
   }
   root.append(card);
@@ -158,6 +177,18 @@ export function renderResults(root, data, origin, { selectClient, refresh }) {
     orderCard.append(date);
     if (data.permisos.saldos && money && order.pagos)
       orderCard.append(payments(order.pagos, money));
+    if (
+      openForm &&
+      client.activo &&
+      order.registrarPago &&
+      !["borrador", "cancelada"].includes(order.estado) &&
+      (!order.pagos || order.pagos.pendiente > 0)
+    ) {
+      const pay = element("button", "Registrar pago", "order-pay");
+      pay.setAttribute("aria-label", "Registrar pago de " + order.numero);
+      pay.addEventListener("click", () => openForm("pago", order));
+      orderCard.append(pay);
+    }
     root.append(orderCard);
   }
 }
@@ -269,7 +300,7 @@ function renderQuotes(root, { pendientes, hayMas }, origin, money) {
   }
   if (hayMas)
     quotes.append(
-      link(origin, "/comercial/presupuestos", "Ver más en Grafo ↗"),
+      link(origin, "/comercial/presupuestos", "Ver más en Grafoprint ↗"),
     );
   root.append(quotes);
 }

@@ -41,6 +41,7 @@ function setup(candidatos = [candidato]) {
       funciones: {
         ordenes: true,
         cuentas_cobrar: true,
+        cobros: true,
         presupuestos: true,
         cotizacion: true,
       },
@@ -267,6 +268,64 @@ describe('Acceso al detalle de WhatsApp Web', () => {
       'comercial.presupuestos.gestionar',
     ]),
   };
+  const cobrador = {
+    ...comercial,
+    permisos: new Set([...comercial.permisos, 'administracion.cobrar']),
+  };
+
+  it('distingue el permiso de cobro del acceso a los datos y del estado de la ficha', async () => {
+    const { servicio, prisma } = setup();
+    const lector = await servicio.contexto(comercial, input, 'panel');
+    expect(lector.permisos).toMatchObject({ registrarPago: false });
+    expect(lector.ordenes[0]).not.toHaveProperty('registrarPago', true);
+    const habilitado = await servicio.contexto(cobrador, input, 'panel');
+    expect(habilitado.permisos).toMatchObject({ registrarPago: true });
+    expect(habilitado.ordenes[0]).toHaveProperty('registrarPago', true);
+    expect(habilitado.ordenes[0]).not.toHaveProperty('pagos');
+    expect(habilitado).not.toHaveProperty('saldo');
+    const [orden] = (await prisma.ordenTrabajo.findMany()) as [
+      { total: string },
+    ];
+    for (const cambio of [
+      { estado: 'cancelada' },
+      { estado: 'borrador' },
+      { cobradoTotal: orden.total },
+    ]) {
+      prisma.ordenTrabajo.findMany.mockResolvedValueOnce([
+        { ...orden, ...cambio },
+      ]);
+      const r = await servicio.contexto(cobrador, input, 'panel');
+      expect(r.ordenes[0]).not.toHaveProperty('registrarPago', true);
+    }
+    const inactivo = await setup([
+      { ...candidato, activo: false },
+    ]).servicio.contexto(cobrador, input, 'panel');
+    expect(inactivo.permisos).toMatchObject({ registrarPago: false });
+    expect(inactivo.ordenes[0]).not.toHaveProperty('registrarPago', true);
+  });
+
+  it('respeta el modo de consulta y la continuidad del cobro sólo para órdenes habilitadas', async () => {
+    const { servicio, actual, prisma } = setup();
+    const [orden] = (await prisma.ordenTrabajo.findMany()) as [
+      { total: string },
+    ];
+    prisma.ordenTrabajo.findMany.mockResolvedValue([
+      { ...orden, cobrosHabilitadosEmision: true },
+      { ...orden, cobrosHabilitadosEmision: false },
+    ]);
+    const contrato = {
+      funciones: { ordenes: true, identidad: true, cobros: false },
+    };
+    actual.mockResolvedValue({ contrato, acceso: { modo: 'operativo' } });
+    const r = await servicio.contexto(cobrador, input, 'panel');
+    expect(r.permisos).toMatchObject({ registrarPago: false });
+    expect(r.ordenes[0]).toHaveProperty('registrarPago', true);
+    expect(r.ordenes[1]).not.toHaveProperty('registrarPago', true);
+    actual.mockResolvedValue({ contrato, acceso: { modo: 'solo_lectura' } });
+    const soloLectura = await servicio.contexto(cobrador, input, 'panel');
+    expect(soloLectura.ordenes[0]).not.toHaveProperty('registrarPago', true);
+  });
+
   it('usa el avance ponderado del taller sin exponer pasos, cobros ni tokens', async () => {
     const { servicio, prisma } = setup();
     const result = await servicio.contexto(auth, input, 'panel');

@@ -1,6 +1,6 @@
 // Genera la variante de consulta sin incluir módulos de envío ni permisos de alarmas.
 import assert from "node:assert/strict";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseHTML } from "linkedom";
@@ -11,20 +11,20 @@ const host = "https://app.grafoprint.com.ar";
 
 export async function packageReadOnly(directory) {
   const manifest = JSON.parse(await read("manifest.json"));
-  manifest.name = "Grafo · WhatsApp (consulta)";
-  manifest.version_name = manifest.version + " · Producción · Solo lectura";
+  manifest.name = "Grafoprint · WhatsApp";
+  manifest.version_name = manifest.version + " · Producción · OT y cobros";
   manifest.permissions = ["sidePanel", "storage", "scripting"];
   assert.deepEqual(manifest.host_permissions, ["https://web.whatsapp.com/*"]);
   manifest.optional_host_permissions = [host + "/*"];
   manifest.content_security_policy.extension_pages +=
-    "; connect-src " + host + "; form-action 'none'";
+    "; connect-src " + host + "; frame-src " + host + "; form-action 'none'";
 
   const { document } = parseHTML(await read("sidepanel.html"));
   document.querySelector("#auto-settings").remove();
   document.querySelector(".brand small").textContent =
-    "Producción · Solo consulta";
+    "Producción · OT y cobros";
   document.querySelector("#settings p").textContent =
-    "Consultá la ficha del cliente sin enviar mensajes.";
+    "Consultá la ficha, creá órdenes y registrá pagos sin enviar mensajes.";
   const field = document.querySelector("#origin");
   field.removeAttribute("placeholder");
   field.setAttribute("readonly", "");
@@ -34,9 +34,13 @@ export async function packageReadOnly(directory) {
   const files = {
     "manifest.json": JSON.stringify(manifest, null, 2) + "\n",
     "sidepanel.html": document.toString(),
+    "formulario.html": await read("formulario.html"),
   };
   for (const name of [
     "content.js",
+    "formulario.js",
+    "ventana.js",
+    "abrir-ventana.js",
     "whatsapp-active-chat.js",
     "whatsapp-dom.js",
     "model.js",
@@ -60,6 +64,13 @@ export async function packageReadOnly(directory) {
   await mkdir(join(destination, "src"));
   for (const [path, content] of Object.entries(files))
     await writeFile(join(destination, path), content, { flag: "wx" });
+  await mkdir(join(destination, "assets"));
+  for (const path of [
+    ...Object.values(manifest.icons),
+    "assets/geist-latin.woff2",
+    "assets/OFL.txt",
+  ])
+    await copyFile(join(root, path), join(destination, path));
   return destination;
 }
 

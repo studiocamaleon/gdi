@@ -8,6 +8,7 @@
 // mismo comportamiento, otro nombre de archivo y de función.
 import { NextResponse, type NextRequest } from "next/server";
 
+import { origenPanelWhatsApp } from "@/lib/panel-whatsapp-server";
 import { SESSION_COOKIE_NAME } from "@/lib/session";
 import {
   cabecerasPrivadas,
@@ -185,6 +186,21 @@ function rutearSesion(request: NextRequest) {
 
   if (token && isAuthPath) {
     return NextResponse.redirect(new URL("/", request.url));
+  }
+
+  // El resto de la web conserva SAMEORIGIN y frame-ancestors 'self'.
+  // Cada respuesta sólo permite un origen de extensión validado por el servidor.
+  if (token && request.method === "GET" && pathname === "/panel-whatsapp") {
+    const ids = request.nextUrl.searchParams.getAll("extensionId");
+    const origen = ids.length === 1 && origenPanelWhatsApp(ids[0]);
+    if (origen) {
+      const response = cabecerasPrivadas(NextResponse.next());
+      response.headers.set(
+        "Content-Security-Policy",
+        "frame-ancestors " + origen + "; base-uri 'self'; form-action 'self'",
+      );
+      return response;
+    }
   }
 
   return limpiando(NextResponse.next(), cookieInservible);

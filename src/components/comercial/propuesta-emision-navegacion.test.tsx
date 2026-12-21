@@ -19,6 +19,7 @@ import { simularEscenarios, type EntradaEscenarios } from "@/lib/escenarios-ot";
 import { proyectarDemoraNuevos } from "@/lib/flujo-produccion";
 import type { EntradaDemora, RespuestaDemora } from "@/hooks/use-demora-cotizacion";
 import type { CanalPresupuesto } from "./presupuesto-correo-dialog";
+import { PanelWhatsApp } from "@/components/whatsapp/panel";
 import { PropuestaFicha } from "./propuesta-ficha";
 import { offsetDate } from "@/lib/propuestas";
 import { getMockOrdenDetalle } from "@/lib/ordenes-trabajo";
@@ -373,6 +374,7 @@ async function montar(
     "administracion.cobrar",
     ...(mocks.puedeEntregar ? ["produccion.tablero.gestionar"] : []),
   ],
+  desdePanel = false,
 ) {
   await act(async () =>
     root.render(
@@ -392,7 +394,14 @@ async function montar(
       >
         <PermisosProvider permisos={permisos}>
           <CargasOtProvider ambito="taller-ficticio/persona-ficticia">
-            <PropuestaFicha orden={orden} currentUser={currentUser} />
+            {desdePanel ? (
+              <PanelWhatsApp origen={"chrome-extension://" + "a".repeat(32)}>
+                <PropuestaFicha
+                  inicio={{clienteId:"cliente-ficticio", tipo:"orden_trabajo", canalVenta:"whatsapp"}}
+                  currentUser={currentUser}
+                />
+              </PanelWhatsApp>
+            ) : <PropuestaFicha orden={orden} currentUser={currentUser} />}
           </CargasOtProvider>
         </PermisosProvider>
       </CapacidadesProvider>,
@@ -1778,6 +1787,25 @@ async function prepararCopiadoFinalizado() {
   await seleccionarCliente("cliente-ficticio");
   await click("Agregar carga de copiado ficticia");
 }
+it("emite desde el panel con el cliente del chat y canal WhatsApp sin navegar al sistema", async () => {
+  mocks.finalizado = true;
+  mocks.revisarCopiado.mockImplementation(async ({ items }) => revisionTarifario(items));
+  await montar(undefined, undefined, undefined, true);
+  expect(container.textContent).toContain("WhatsApp");
+  expect(container.textContent).not.toContain("Canal de prueba");
+  await click("Agregar carga de copiado ficticia");
+  await verPagos();
+  await click("Pago completo ficticio");
+  await click("Emitir y entregar");
+  expect(mocks.crearOrden).toHaveBeenCalledOnce();
+  expect(mocks.crearOrden).toHaveBeenCalledWith(expect.objectContaining({
+    clienteId: "cliente-ficticio",
+    canalVenta: "whatsapp",
+  }));
+  expect(mocks.push).not.toHaveBeenCalled();
+  expect(container.textContent).toContain("Volver al chat");
+});
+
 it("exige el 100% antes de emitir y entregar; un centavo pendiente también bloquea", async () => {
   await prepararCopiadoFinalizado();
   const boton = () =>

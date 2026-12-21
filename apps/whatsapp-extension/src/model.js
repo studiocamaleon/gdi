@@ -4,7 +4,7 @@ export function grafoOrigin(value) {
     url = new URL(value);
   } catch {
     throw new Error(
-      "Ingresá una URL completa, por ejemplo https://tu-grafo.com.",
+      "Ingresá una URL completa, por ejemplo https://app.grafoprint.com.ar.",
     );
   }
   if (
@@ -15,7 +15,7 @@ export function grafoOrigin(value) {
     (url.pathname !== "/" && url.pathname !== "")
   ) {
     throw new Error(
-      "Usá sólo la dirección principal de Grafo, sin rutas ni credenciales.",
+      "Usá sólo la dirección principal de Grafoprint, sin rutas ni credenciales.",
     );
   }
   if (
@@ -30,7 +30,7 @@ export function grafoOrigin(value) {
     );
   }
   if (url.hostname === "web.whatsapp.com")
-    throw new Error("Ingresá la dirección de Grafo, no la de WhatsApp.");
+    throw new Error("Ingresá la dirección de Grafoprint, no la de WhatsApp.");
   return url.origin;
 }
 export function permissionPattern(origin) {
@@ -44,7 +44,7 @@ export function phoneInput(value) {
     !/^[1-9]\d{7,14}$/.test(text.replace(/\D/g, ""))
   ) {
     throw new Error(
-      "Ingresá el número completo con + y código de país. Ejemplo: +54 9 2966 123456.",
+      "Ingresá el número completo con + y código de país. Ejemplo: +54 9 11 5550 0001.",
     );
   }
   return `+${text.replace(/\D/g, "")}`;

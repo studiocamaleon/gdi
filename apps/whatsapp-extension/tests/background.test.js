@@ -8,25 +8,47 @@ const source = (
   await readFile(new URL("../src/background.js", import.meta.url), "utf8")
 ).replace(/^import .*;\n/gm, "");
 
-function background(execute) {
+function background(execute, tabs = []) {
   let listener;
   const calls = [];
-  const ignoredEvent = { addListener() {} };
+  const events = {};
+  const panels = new Map();
+  const actions = new Map();
+  const event = (name) => ({
+    addListener(fn) {
+      events[name] = fn;
+    },
+  });
   vm.runInNewContext(source, {
     URL,
     readWhatsAppActiveChat,
     installAutomaticos() {},
     chrome: {
-      sidePanel: { setPanelBehavior() {} },
+      sidePanel: {
+        setPanelBehavior() {},
+        async setOptions({ tabId, enabled, path }) {
+          panels.set(tabId, enabled ? path : null);
+        },
+      },
+      action: {
+        async enable(id) {
+          actions.set(id, true);
+        },
+        async disable(id) {
+          actions.set(id, false);
+        },
+      },
       tabs: {
-        onUpdated: ignoredEvent,
-        onActivated: ignoredEvent,
-        onRemoved: ignoredEvent,
+        query: async () => tabs,
+        onUpdated: event("updated"),
+        onActivated: event("activated"),
+        onRemoved: event("removed"),
       },
       runtime: {
         id: "grafo",
         getURL: (path) => `chrome-extension://grafo/${path}`,
-        onInstalled: ignoredEvent,
+        onInstalled: event("installed"),
+        onStartup: event("startup"),
         onMessage: {
           addListener: (callback) => {
             listener = callback;
@@ -41,7 +63,13 @@ function background(execute) {
       },
     },
   });
-  return { calls, send: (...args) => listener(...args) };
+  return {
+    calls,
+    events,
+    panels,
+    actions,
+    send: (...args) => listener(...args),
+  };
 }
 const request = { type: "grafo:read-active-chat", requestId: "request-1" };
 const sender = {
@@ -110,4 +138,47 @@ test("informa el fallo si el documento se cerró o Chrome rechaza la ejecución"
   );
   assert.equal(reply.result.status, "unavailable");
   assert.equal(reply.result.reason, "injection");
+});
+
+test("al instalar y al iniciar sólo habilita las pestañas de WhatsApp Web", async () => {
+  const tabs = [
+    { id: 1, url: "https://web.whatsapp.com/" },
+    { id: 2, url: "https://app.grafoprint.com.ar/" },
+    { id: 3 },
+    { id: 4, url: "https://web.whatsapp.com.ejemplo.test/" },
+    { id: 5, url: "https://web.whatsapp.com/chat" },
+    { id: 6, url: "blob:https://web.whatsapp.com/ejemplo" },
+  ];
+  for (const name of ["installed", "startup"]) {
+    const { events, panels, actions } = background(null, tabs);
+    await events[name]();
+    for (const { id } of tabs) {
+      const allowed = id === 1 || id === 5;
+      assert.equal(panels.get(id), allowed ? "sidepanel.html" : null);
+      assert.equal(actions.get(id), allowed);
+    }
+  }
+});
+
+test("al navegar pierde el panel aunque Chrome oculte la nueva URL", async () => {
+  const { events, panels, actions } = background(null);
+  const wa = "https://web.whatsapp.com/";
+  const update = (id, change, url) => events.updated(id, change, { id, url });
+  await update(7, { url: wa }, wa);
+  await update(8, { status: "complete" }, wa);
+  assert.equal(panels.get(7), "sidepanel.html");
+  await update(7, { status: "loading" }, undefined);
+  assert.equal(panels.get(7), null);
+  assert.equal(actions.get(7), false);
+  assert.equal(panels.get(8), "sidepanel.html");
+  assert.equal(actions.get(8), true);
+  await update(7, { status: "complete" }, wa);
+  assert.equal(actions.get(7), true);
+  await update(
+    7,
+    { url: "http://web.whatsapp.com/" },
+    "http://web.whatsapp.com/",
+  );
+  assert.equal(panels.get(7), null);
+  assert.equal(actions.get(7), false);
 });

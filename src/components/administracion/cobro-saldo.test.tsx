@@ -109,6 +109,7 @@ async function formulario(
 }
 it("no permite cobrar una OT saldada ni un importe superior al saldo", async () => {
   await formulario(100.25);
+  expect(el.textContent).toContain("Se imputa a la orden");
   await elegirMetodo();
   await monto("100,26");
   expect(boton().disabled).toBe(true);
@@ -163,6 +164,8 @@ it("reintentar una respuesta perdida usa la misma clave; editar el cobro crea ot
 it("el registro general de anticipos no queda limitado al saldo de una OT", async () => {
   const enviar = vi.fn();
   await formulario(0, enviar, false);
+  expect(el.textContent).toContain("Pago general del cliente");
+  expect(el.textContent).not.toContain("Se imputa a la orden");
   await elegirMetodo();
   await monto("200");
   await act(async () => boton().click());

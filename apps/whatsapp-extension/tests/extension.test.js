@@ -171,8 +171,10 @@ test("el manifiesto no expone datos a páginas ni pide cookies, historial o todo
   assert.deepEqual(manifest.host_permissions, ["https://web.whatsapp.com/*"]);
   assert.equal(manifest.externally_connectable, undefined);
   assert.equal(manifest.web_accessible_resources, undefined);
+  assert.equal(manifest.side_panel, undefined);
+  assert.equal(manifest.action.default_state, "disabled");
   for (const file of [
-    manifest.side_panel.default_path,
+    "sidepanel.html",
     manifest.background.service_worker,
     ...manifest.content_scripts.flatMap((script) => script.js),
   ]) {

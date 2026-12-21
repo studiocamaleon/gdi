@@ -1,5 +1,26 @@
 # Validación de producción
 
+## 2026-12-21 — OT y cobros desde WhatsApp Web
+
+La web, la API y ambos workers ejecutan `8efc85bb0fdf1fffb8bd30f5d18282e7599afa45` del [PR #157](https://github.com/studiocamaleon/gdi/pull/157), que incorpora los dos commits del [PR #155](https://github.com/studiocamaleon/gdi/pull/155). La extensión 0.7.1 abre ventanas centradas y ajustables para las órdenes y los cobros. La web permite incrustar únicamente la ruta privada `/panel-whatsapp` desde los ID autorizados para este entorno en `GRAFO_WHATSAPP_EXTENSION_IDS`. Los ID se mantienen fuera del repositorio. Al recrear la web, conservar la lista del entorno.
+
+Pasaron los diez controles de [la revisión comprobada](https://github.com/studiocamaleon/gdi/commit/1fc8a0ad319729b98976031816396b00bdebb218), incluidos [permisos](https://github.com/studiocamaleon/gdi/actions/runs/50879960631/job/157048857226), [contenedores](https://github.com/studiocamaleon/gdi/actions/runs/50879960553/job/157048865757) y [CodeQL](https://github.com/studiocamaleon/gdi/runs/157049205057). Sólo se agregó la guía de ensayo entre las imágenes y esa revisión. En local pasaron 44 pruebas de extensión, 157 de web y 17 de API. Se verificaron la salud de la web, la API y la base, las 329 migraciones sin pendientes, las colas y las versiones de los cuatro procesos. Sin sesión, el formulario redirigió al ingreso, las consultas de la extensión recibieron 401 y la API directa rechazó el acceso con 403.
+
+Se promovieron los mismos digest probados en [staging](../staging/VALIDACION.md), sin recompilar. Se comprobó la ruta privada en el servidor y la configuración exclusiva del origen de extensión de producción. Las verificaciones en este entorno fueron de lectura. Se recargó la instalación existente de Chrome y se comprobó la versión 0.7.1 en WhatsApp Web. El panel consultó el teléfono del chat abierto e indicó que faltaba su ficha de cliente.
+
+| Servicio | Imagen verificada | Imagen anterior | Recursos |
+|---|---|---|---|
+| Web | `sha256:5fe852c1e4ce345dda926c50a35c18c2d8cc28b9727806870f83ba1060fb1580` | `sha256:515f5143af97ea305d647c80a6019ae30b7eb3cc5c7b9b4807a96efd175e64d6` | 1 vCPU shared, 1024 MB |
+| API | `sha256:97344b315b6493ffa732e5c7738ec75c0ce10eb578f74f03fc3ddbb81a8bb563` | `sha256:ff67c10d9396b93c64514e33a19e50a7f180018331abe658ff83a8250f012fe9` | 1 vCPU performance, 2048 MB |
+| Worker | `sha256:97344b315b6493ffa732e5c7738ec75c0ce10eb578f74f03fc3ddbb81a8bb563` | `sha256:ff67c10d9396b93c64514e33a19e50a7f180018331abe658ff83a8250f012fe9` | 2 vCPU shared, 4096 MB |
+| Worker PDF | `sha256:97344b315b6493ffa732e5c7738ec75c0ce10eb578f74f03fc3ddbb81a8bb563` | `sha256:ff67c10d9396b93c64514e33a19e50a7f180018331abe658ff83a8250f012fe9` | 1 vCPU shared, 1024 MB |
+| Generador PDF | `sha256:202cccf50639fc390b06535e98f322daba0f09dbbf7a4b6691f567eea23130bc` | `sha256:202cccf50639fc390b06535e98f322daba0f09dbbf7a4b6691f567eea23130bc` | 1 vCPU shared, 1024 MB |
+| Copiador | `sha256:d7fea1e72a9742a8f33df5296983be41ac30012dafbd878361b9fd737a8ef258` | `sha256:d7fea1e72a9742a8f33df5296983be41ac30012dafbd878361b9fd737a8ef258` | 1 vCPU shared, 512 MB |
+
+Se comprobó la copia anterior de 2026-12-21T19:26:27.093Z. Se custodió la fuente cifrada por 31 días. El cierre del [PR #157](https://github.com/studiocamaleon/gdi/pull/157) registra el comprobante posterior firmado y su hora una vez actualizado el inventario del copiador. La verificación cubre la integridad de los archivos.
+
+Para revertir, recuperar el panel 0.5.0 en su carpeta original, recargar Chrome y volver a los digest anteriores de la web y del backend en la API y ambos workers. Restaurar la configuración anterior de la web y el inventario del copiador. No se modificó el esquema.
+
 ## 2026-12-21 — Consulta de clientes desde WhatsApp Web
 
 La web, la API y ambos workers ejecutan `5439efc0024e6e5b194c6137c2927a22e0d4a5a8` del [PR #154](https://github.com/studiocamaleon/gdi/pull/154). El panel 0.4.0 muestra el saldo de toda la cuenta corriente. Para cada OT emitida entre las últimas diez indica el total, lo pagado y lo que falta pagar. También incluye presupuestos pendientes, avance de producción y accesos a una nueva OT o presupuesto con el cliente seleccionado.

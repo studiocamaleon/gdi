@@ -1,0 +1,70 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  min-width: 0;
+  overflow: auto;
+}
+.panel :global(.arc-page) {
+  padding: 22px 28px 36px;
+}
+.panel :global(.arc-grid) {
+  grid-template-columns: minmax(0, 1fr) minmax(310px, 34%);
+}
+.panel :global(.arc-ot-ctx .blk) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.panel :global(.arc-ot-ctx .blk:last-child) {
+  flex-shrink: 0;
+}
+.panel :global(.arc-field) {
+  min-width: 0;
+}
+.panel :global(.arc-field select),
+.panel :global(.arc-field input) {
+  max-width: 100%;
+  min-width: 0;
+}
+@media (max-width: 899px) {
+  .panel :global(.arc-page) {
+    padding: 18px;
+  }
+  .panel :global(.arc-grid) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .panel :global(.arc-aside) {
+    position: static;
+  }
+  .panel :global(.arc-ot-ctx) {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 639px) {
+  .panel :global(.arc-page) {
+    padding: 16px 12px 24px;
+  }
+  .panel :global(.arc-grid),
+  .panel :global(.arc-frow),
+  .panel :global(.arc-frow3),
+  .panel :global(.arc-three) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .panel :global(.arc-ot-ctx),
+  .panel :global(.arc-sum-actions),
+  .panel :global(.arc-ret-line) {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .panel :global(.arc-ot-ctx .sep),
+  .panel :global(.arc-ot-ctx .spacer) {
+    display: none;
+  }
+  .panel :global(.arc-card-sec) {
+    padding: 14px;
+  }
+  .panel :global(.arc-head h1) {
+    font-size: 20px;
+  }
+}
