@@ -7,6 +7,7 @@ import {
 import { validate } from 'class-validator';
 import type { CurrentAuth } from '../auth/auth.types';
 import { PERMISO_KEY, SOLO_AUTENTICADO_KEY } from '../auth/permiso.decorator';
+import type { CapacidadesEmpresaService } from '../suscripciones/capacidades-empresa.service';
 import type { PrismaService } from '../prisma/prisma.service';
 import { WhatsappContextoDto } from './dto/whatsapp-contexto.dto';
 import { WhatsappContextoController } from './whatsapp-contexto.controller';
@@ -22,19 +23,30 @@ const auth: CurrentAuth = {
   sessionId: 'session',
   role: 'ADMINISTRADOR',
   email: 'prueba@example.invalid',
-  permisos: new Set(['crm.ver', 'produccion.ver']),
+  permisos: new Set(['crm.clientes.ver', 'produccion.tablero.ver']),
 };
 const candidato = {
   id: clienteId,
   nombre: 'Cliente de prueba',
   razonSocial: null,
   activo: true,
-  telefonoCodigo: '02966',
-  telefonoNumero: '15 123456',
+  telefonoCodigo: '011',
+  telefonoNumero: '15 23456789',
   paisCodigo: 'AR',
   contactoNombre: null as string | null,
 };
 function setup(candidatos = [candidato]) {
+  const actual = jest.fn().mockResolvedValue({
+    contrato: {
+      funciones: {
+        ordenes: true,
+        cuentas_cobrar: true,
+        presupuestos: true,
+        cotizacion: true,
+      },
+    },
+    acceso: { modo: 'operativo' },
+  });
   const prisma = {
     $queryRaw: jest.fn().mockResolvedValue(candidatos),
     tenant: {
@@ -48,6 +60,18 @@ function setup(candidatos = [candidato]) {
           id: 'orden',
           numero: 'OT-2026-0001',
           estado: 'produccion',
+          total: '100.50',
+          cobradoTotal: '25.10',
+          publicToken: 'secreto',
+          pasos: [
+            { estado: 'hecho', duracionEstimadaMin: 10 },
+            { estado: 'pendiente', duracionEstimadaMin: 30 },
+            {
+              estado: 'hecho',
+              duracionEstimadaMin: 120,
+              nestingLoteRol: 'PARTICIPANTE',
+            },
+          ],
           fechaEntrega: new Date('2026-09-08T00:00:00Z'),
           createdAt: new Date('2026-09-04T13:00:00Z'),
           items: [
@@ -63,7 +87,11 @@ function setup(candidatos = [candidato]) {
   };
   return {
     prisma,
-    servicio: new WhatsappContextoService(prisma as unknown as PrismaService),
+    actual,
+    servicio: new WhatsappContextoService(
+      prisma as unknown as PrismaService,
+      { actual } as unknown as CapacidadesEmpresaService,
+    ),
   };
 }
 
@@ -71,7 +99,7 @@ describe('Contexto de Grafo para WhatsApp', () => {
   it('vincula formatos argentinos y consulta sólo órdenes de ese cliente y tenant', async () => {
     const { servicio, prisma } = setup();
     const result = await servicio.contexto(auth, {
-      telefono: '+54 9 2966 123456',
+      telefono: '+54 9 11 2345 6789',
     });
     expect(result.estado).toBe('encontrado');
     expect(result.cliente?.id).toBe(clienteId);
@@ -93,10 +121,10 @@ describe('Contexto de Grafo para WhatsApp', () => {
     expect(sql).toContain('t."tenantId" = ?::uuid AND c."tenantId" = ?::uuid');
     expect(args.slice(1)).toEqual([
       tenantId,
-      '%123456',
+      '%456789',
       tenantId,
       tenantId,
-      '%123456',
+      '%456789',
     ]);
     const [query] = prisma.ordenTrabajo.findMany.mock.calls[0] as [
       {
@@ -110,10 +138,10 @@ describe('Contexto de Grafo para WhatsApp', () => {
 
   it('no confunde números con el mismo sufijo', async () => {
     const { servicio, prisma } = setup([
-      { ...candidato, telefonoCodigo: '011', telefonoNumero: '55123456' },
+      { ...candidato, telefonoCodigo: '011', telefonoNumero: '55456789' },
     ]);
     const result = await servicio.contexto(auth, {
-      telefono: '+54 9 2966 123456',
+      telefono: '+54 9 11 2345 6789',
     });
     expect(result.estado).toBe('sin_coincidencias');
     expect(result.cliente).toBeNull();
@@ -127,7 +155,7 @@ describe('Contexto de Grafo para WhatsApp', () => {
       { ...candidato, contactoNombre: 'María' },
     ]);
     const result = await servicio.contexto(auth, {
-      telefono: '+5492966123456',
+      telefono: '+5491123456789',
     });
     expect(result.coincidencias).toHaveLength(1);
     expect(result.cliente?.contactos).toEqual(['María']);
@@ -138,7 +166,7 @@ describe('Contexto de Grafo para WhatsApp', () => {
       candidato,
       { ...candidato, id: otroId, nombre: 'Otra ficha' },
     ]);
-    const input = { telefono: '+5492966123456' };
+    const input = { telefono: '+5491123456789' };
     expect((await servicio.contexto(auth, input)).estado).toBe(
       'seleccionar_cliente',
     );
@@ -155,18 +183,18 @@ describe('Contexto de Grafo para WhatsApp', () => {
     ).rejects.toThrow(NotFoundException);
   });
 
-  it('no consulta clientes sin crm.ver ni órdenes sin el permiso correspondiente', async () => {
+  it('no consulta clientes sin crm.clientes.ver ni órdenes sin el permiso correspondiente', async () => {
     const { servicio, prisma } = setup();
-    const input = { telefono: '+5492966123456' };
+    const input = { telefono: '+5491123456789' };
     await expect(
       servicio.contexto(
-        { ...auth, permisos: new Set(['produccion.ver']) },
+        { ...auth, permisos: new Set(['produccion.tablero.ver']) },
         input,
       ),
     ).rejects.toThrow(ForbiddenException);
     expect(prisma.$queryRaw).not.toHaveBeenCalled();
     const result = await servicio.contexto(
-      { ...auth, permisos: new Set(['crm.ver']) },
+      { ...auth, permisos: new Set(['crm.clientes.ver']) },
       input,
     );
     expect(result.cliente?.id).toBe(clienteId);
@@ -192,7 +220,7 @@ describe('Contexto de Grafo para WhatsApp', () => {
     expect(result.telefono).toBe('+34612345678');
   });
 
-  it.each(['123', '2966123456', '+54 12', '+5492966123456 OR 1=1'])(
+  it.each(['123', '2966123456', '+54 12', '+5491123456789 OR 1=1'])(
     'rechaza teléfono inválido: %s',
     async (telefono) => {
       const { servicio, prisma } = setup();
@@ -210,7 +238,7 @@ describe('Contexto de Grafo para WhatsApp', () => {
         // eslint-disable-next-line @typescript-eslint/unbound-method -- Se inspeccionan decoradores, no se invoca el método.
         WhatsappContextoController.prototype.contexto,
       ),
-    ).toEqual(['crm.ver']);
+    ).toEqual(['crm.clientes.ver']);
     expect(
       Reflect.getMetadata(
         SOLO_AUTENTICADO_KEY,
@@ -225,5 +253,94 @@ describe('Contexto de Grafo para WhatsApp', () => {
     expect(
       (await validate(invalid)).map((error) => error.property).sort(),
     ).toEqual(['clienteId', 'telefono']);
+  });
+});
+
+describe('Acceso al detalle de WhatsApp Web', () => {
+  const input = { telefono: '+5491123456789' };
+  const comercial = {
+    ...auth,
+    permisos: new Set([
+      'crm.clientes.ver',
+      'comercial.ordenes.ver',
+      'comercial.ordenes.gestionar',
+      'comercial.presupuestos.gestionar',
+    ]),
+  };
+  it('usa el avance ponderado del taller sin exponer pasos, cobros ni tokens', async () => {
+    const { servicio, prisma } = setup();
+    const result = await servicio.contexto(auth, input, 'panel');
+    expect(result.ordenes[0].avance).toEqual({
+      porcentaje: 25,
+      operaciones: 2,
+      completadas: 1,
+      base: 'tiempo_estimado',
+    });
+    for (const campo of [
+      'pasos',
+      'total',
+      'cobradoTotal',
+      'pagos',
+      'publicToken',
+    ])
+      expect(result.ordenes[0]).not.toHaveProperty(campo);
+    expect(result).not.toHaveProperty('saldo');
+    expect(result).not.toHaveProperty('presupuestos');
+    const [consulta] = prisma.ordenTrabajo.findMany.mock.calls[0] as [
+      { select: Record<string, unknown> },
+    ];
+    expect(consulta.select).not.toHaveProperty('total');
+    expect(consulta.select).not.toHaveProperty('cobradoTotal');
+  });
+
+  it('no amplía las consultas de otras bandejas ni revela datos antes de resolver un número compartido', async () => {
+    const { servicio, actual } = setup([
+      candidato,
+      { ...candidato, id: otroId },
+    ]);
+    const pendiente = await servicio.contexto(auth, input, 'panel');
+    expect(pendiente.estado).toBe('seleccionar_cliente');
+    expect(pendiente.ordenes).toEqual([]);
+    const inbox = await servicio.contexto(auth, { ...input, clienteId });
+    expect(inbox.ordenes[0]).not.toHaveProperty('avance');
+    expect(inbox.ordenes[0]).not.toHaveProperty('pagos');
+    expect(actual).not.toHaveBeenCalled();
+  });
+
+  it('muestra el avance de la ficha comercial y evita las altas en clientes inactivos', async () => {
+    const { servicio } = setup([{ ...candidato, activo: false }]);
+    const result = await servicio.contexto(comercial, input, 'panel');
+    expect(result.permisos).toMatchObject({
+      crearOrden: false,
+      crearPresupuesto: false,
+    });
+    expect(result.ordenes[0].avance?.porcentaje).toBe(25);
+  });
+
+  it('respeta el plan y el modo de consulta incluso con permisos personales de gestión', async () => {
+    const { servicio, actual } = setup();
+    actual.mockResolvedValue({
+      contrato: { funciones: { cotizacion: true, ordenes: true } },
+      acceso: { modo: 'solo_lectura' },
+    });
+    const permisos = new Set([
+      ...comercial.permisos,
+      'administracion.cobrar.ver',
+      'comercial.presupuestos.ver',
+    ]);
+    const result = await servicio.contexto(
+      { ...auth, permisos },
+      input,
+      'panel',
+    );
+    expect(result.permisos).toMatchObject({
+      ordenes: true,
+      crearOrden: false,
+      crearPresupuesto: false,
+      presupuestos: false,
+      saldos: false,
+    });
+    expect(result).not.toHaveProperty('saldo');
+    expect(result).not.toHaveProperty('presupuestos');
   });
 });

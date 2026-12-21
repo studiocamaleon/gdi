@@ -4,6 +4,21 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import {
+  deudaDe,
+  ESTADOS_OT_CON_CARGO,
+  saldoComercialCliente,
+} from '../administracion/saldo-comercial';
+import { progresoDeOrden } from '../common/progreso-produccion';
+import { regionalDelTenant } from '../common/regional';
+import { claveFechaEnZona } from '../common/zona';
+import { pasosProgresoSelect } from '../ordenes-trabajo/progreso-select';
+import { CapacidadesEmpresaService } from '../suscripciones/capacidades-empresa.service';
+import {
+  decisionCapacidad,
+  type ClaveCapacidad,
+} from '../suscripciones/evaluador-capacidades';
 import type { CurrentAuth } from '../auth/auth.types';
 import { aE164 } from '../integraciones/telefono';
 import { PrismaService } from '../prisma/prisma.service';
@@ -22,7 +37,12 @@ type CandidatoTelefono = {
 
 @Injectable()
 export class WhatsappContextoService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly capacidades: CapacidadesEmpresaService = new CapacidadesEmpresaService(
+      prisma,
+    ),
+  ) {}
 
   async sesion(auth: CurrentAuth) {
     const empresa = await this.prisma.tenant.findUniqueOrThrow({
@@ -43,7 +63,11 @@ export class WhatsappContextoService {
     };
   }
 
-  async contexto(auth: CurrentAuth, input: WhatsappContextoDto) {
+  async contexto(
+    auth: CurrentAuth,
+    input: WhatsappContextoDto,
+    vista: 'panel' | 'inbox' = 'inbox',
+  ) {
     if (!auth.permisos?.has('crm.clientes.ver'))
       throw new ForbiddenException('No tenés permiso para consultar clientes.');
     if (!/^\+[\d\s().-]{7,39}$/.test(input.telefono))
@@ -112,27 +136,21 @@ export class WhatsappContextoService {
         'Esa ficha no corresponde al teléfono consultado.',
       );
     const sesion = await this.sesion(auth);
-    const ordenes =
-      cliente && sesion.permisos.ordenes
-        ? await this.prisma.ordenTrabajo.findMany({
-            where: { tenantId: auth.tenantId, clienteId: cliente.id },
-            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-            take: 10,
-            select: {
-              id: true,
-              numero: true,
-              estado: true,
-              fechaEntrega: true,
-              createdAt: true,
-              items: {
-                where: { parentItemId: null },
-                orderBy: { ordenIndice: 'asc' },
-                take: 3,
-                select: { nombre: true, cantidad: true, cantidadUnidad: true },
-              },
-            },
-          })
-        : [];
+    // Sólo el controlador de la extensión solicita el detalle. Las bandejas
+    // de Meta siguen recibiendo el contexto básico sin datos contables.
+    const detalle =
+      cliente && vista === 'panel'
+        ? await this.panel(auth, cliente, sesion.permisos)
+        : {
+            ordenes:
+              cliente && sesion.permisos.ordenes
+                ? await this.ultimasOrdenes(
+                    this.prisma,
+                    auth.tenantId,
+                    cliente.id,
+                  )
+                : [],
+          };
     return {
       ...sesion,
       telefono: `+${numero.e164}`,
@@ -143,15 +161,178 @@ export class WhatsappContextoService {
           : 'sin_coincidencias',
       coincidencias,
       cliente: cliente ?? null,
-      ordenes: ordenes.map((orden) => ({
-        ...orden,
+      ...detalle,
+    };
+  }
+
+  private async panel(
+    auth: CurrentAuth,
+    cliente: { id: string; activo: boolean },
+    base: { clientes: boolean; ordenes: boolean },
+  ) {
+    const { tenantId } = auth;
+    const { contrato, acceso } = await this.capacidades.actual(tenantId);
+    const plan = (clave: ClaveCapacidad) =>
+      decisionCapacidad(contrato, clave, acceso);
+    const tiene = (permiso: string) => auth.permisos?.has(permiso) === true;
+    const crear = cliente.activo && plan('cotizacion').puedeOperar;
+    const permisos = {
+      ...base,
+      ordenes: base.ordenes && plan('ordenes').incluida,
+      saldos:
+        tiene('administracion.cobrar.ver') && plan('cuentas_cobrar').incluida,
+      presupuestos:
+        tiene('comercial.presupuestos.ver') && plan('presupuestos').incluida,
+      crearOrden:
+        crear &&
+        tiene('comercial.ordenes.gestionar') &&
+        plan('ordenes').puedeOperar,
+      crearPresupuesto:
+        crear &&
+        tiene('comercial.presupuestos.gestionar') &&
+        plan('presupuestos').puedeOperar,
+    };
+    const regional =
+      permisos.saldos || permisos.presupuestos
+        ? await regionalDelTenant(this.prisma, tenantId)
+        : null;
+    const consultar = async (db: Prisma.TransactionClient) => {
+      const ordenes = permisos.ordenes
+        ? await this.ultimasOrdenes(
+            db,
+            tenantId,
+            cliente.id,
+            permisos.saldos,
+            tiene('produccion.tablero.ver') || tiene('comercial.ordenes.ver'),
+          )
+        : [];
+      const saldo = permisos.saldos
+        ? await saldoComercialCliente(db, tenantId, cliente.id)
+        : undefined;
+      return { ordenes, ...(saldo !== undefined && { saldo }) };
+    };
+    // Un pago concurrente no debe aparecer en la OT y faltar en el saldo global.
+    const resumen = permisos.saldos
+      ? await this.prisma.$transaction(consultar, {
+          isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
+        })
+      : await consultar(this.prisma);
+    return {
+      permisos,
+      ...resumen,
+      ...(regional && {
+        moneda: {
+          codigo: regional.moneda.codigo,
+          decimales: regional.moneda.decimales,
+        },
+      }),
+      ...(permisos.presupuestos &&
+        regional && {
+          presupuestos: await this.pendientes(
+            tenantId,
+            cliente.id,
+            regional.zonaHoraria,
+          ),
+        }),
+    };
+  }
+
+  private async pendientes(tenantId: string, clienteId: string, zona: string) {
+    const presupuestos = await this.prisma.cotizacion.findMany({
+      where: {
+        tenantId,
+        clienteId,
+        numero: { not: null },
+        versionVigente: true,
+        convertidaOrdenId: null,
+        estado: { in: ['enviado', 'pendiente_aprobacion'] },
+        OR: [{ fechaValidez: null }, { fechaValidez: { gte: new Date() } }],
+      },
+      orderBy: [{ fechaValidez: 'asc' }, { createdAt: 'desc' }],
+      take: 11,
+      select: {
+        id: true,
+        numero: true,
+        estado: true,
+        fechaValidez: true,
+        total: true,
+      },
+    });
+    return {
+      hayMas: presupuestos.length > 10,
+      pendientes: presupuestos.slice(0, 10).map((p) => ({
+        id: p.id,
+        numero: p.numero,
+        estado: p.estado,
+        total: p.total == null ? null : Number(p.total),
+        fechaValidez: p.fechaValidez
+          ? claveFechaEnZona(p.fechaValidez, zona)
+          : null,
+      })),
+    };
+  }
+
+  private async ultimasOrdenes(
+    db: Prisma.TransactionClient,
+    tenantId: string,
+    clienteId: string,
+    saldos = false,
+    avance = false,
+  ) {
+    const ordenes = await db.ordenTrabajo.findMany({
+      where: { tenantId, clienteId },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: 10,
+      select: {
+        id: true,
+        numero: true,
+        estado: true,
+        fechaEntrega: true,
+        createdAt: true,
+        ...(saldos && { total: true, cobradoTotal: true }),
+        ...(avance && { pasos: { select: pasosProgresoSelect } }),
+        items: {
+          where: { parentItemId: null },
+          orderBy: { ordenIndice: 'asc' },
+          take: 3,
+          select: { nombre: true, cantidad: true, cantidadUnidad: true },
+        },
+      },
+    });
+    return ordenes.map((orden) => {
+      const progreso =
+        avance && ['pendiente', 'produccion'].includes(orden.estado)
+          ? progresoDeOrden(orden)
+          : null;
+      return {
+        id: orden.id,
+        numero: orden.numero,
+        estado: orden.estado,
         fechaEntrega: orden.fechaEntrega?.toISOString().slice(0, 10) ?? null,
         createdAt: orden.createdAt.toISOString(),
         items: orden.items.map((item) => ({
-          ...item,
+          nombre: item.nombre,
+          cantidadUnidad: item.cantidadUnidad,
           cantidad: Number(item.cantidad),
         })),
-      })),
-    };
+        ...(saldos &&
+          orden.total != null &&
+          ESTADOS_OT_CON_CARGO.includes(orden.estado) && {
+            pagos: {
+              total: Number(orden.total),
+              pagado: Number(orden.cobradoTotal),
+              pendiente: deudaDe(orden),
+            },
+          }),
+        ...(progreso && {
+          avance: {
+            porcentaje: progreso.porcentaje,
+            completadas: progreso.operacionesCompletadas,
+            operaciones: progreso.operacionesTotal,
+            base: progreso.base,
+          },
+        }),
+      };
+    });
   }
 }

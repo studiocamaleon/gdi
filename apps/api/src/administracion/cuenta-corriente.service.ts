@@ -5,6 +5,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { CurrentAuth } from '../auth/auth.types';
 import { PrismaService } from '../prisma/prisma.service';
 import {
+  deudaDe,
   disponibleComercial,
   ESTADOS_OT_CON_CARGO,
   HISTORICO_VIGENTE,
@@ -20,10 +21,6 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 // Mismo formato de fecha calendario que entrega Prisma para una columna DATE.
 const diaDelTaller = (d: Date, zona: string) => new Date(claveFechaEnZona(d, zona));
-
-/** La deuda comercial de una orden: lo vendido menos lo cobrado, piso 0. */
-const deudaDe = (o: { total: unknown; cobradoTotal: unknown }) =>
-  Math.max(0, r2(Number(o.total ?? 0) - Number(o.cobradoTotal ?? 0)));
 
 /**
  * Cuenta corriente de un cliente: el ledger cronológico con saldo corrido.
