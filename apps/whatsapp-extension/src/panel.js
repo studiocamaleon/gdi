@@ -1,3 +1,4 @@
+import { installForm } from "./formulario.js";
 import { installAutomaticosPanel } from "./automaticos-panel.js";
 import {
   grafoOrigin,
@@ -9,7 +10,8 @@ import { element, link, renderResults } from "./render.js";
 
 const $ = (id) => document.getElementById(id);
 const requests = new LatestRequest();
-// El paquete de consulta tiene una única conexión habilitada y de sólo lectura.
+const form = installForm(() => syncContext(true).catch(handleError));
+// El paquete de producción sólo consulta la ficha. Los formularios operan en el origen de Grafoprint.
 const fixedOrigin = $("origin").hasAttribute("readonly")
   ? grafoOrigin($("origin").value)
   : "";
@@ -37,7 +39,8 @@ function notice(text = "", error = false) {
   $("notice").textContent = text;
   $("notice").className = `notice${error ? " error" : ""}`;
 }
-function clearResults() {
+function clearResults(keepForm = false) {
+  if (!keepForm) form.discard();
   sessionVersion += 1;
   requests.invalidate();
   $("results").replaceChildren();
@@ -53,7 +56,15 @@ function button(text, callback) {
   node.addEventListener("click", callback);
   return node;
 }
+class ConnectionError extends Error {}
+
 function handleError(error) {
+  // Una demora al actualizar la ficha no debe destruir un formulario en curso.
+  // Una sesión revocada o un cambio de identidad sí lo invalidan.
+  if (form.active() && error instanceof ConnectionError) {
+    notice(error.message, true);
+    return;
+  }
   clearResults();
   notice(error.message, true);
   if (origin) {
@@ -102,7 +113,7 @@ async function api(path, signal) {
     });
   } catch (error) {
     if (signal?.aborted) throw error;
-    throw new Error(
+    throw new ConnectionError(
       controller.signal.aborted
         ? "Grafoprint tardó demasiado en responder. Volvé a intentar."
         : "No se pudo conectar con Grafoprint. Revisá la dirección y que la app esté funcionando.",
@@ -120,8 +131,12 @@ async function api(path, signal) {
       "Tu usuario no tiene permiso para consultar estos datos de Grafoprint.",
     );
   if (response.status === 429)
-    throw new Error(
+    throw new ConnectionError(
       "Grafoprint recibió demasiadas consultas. Esperá un minuto y volvé a intentar.",
+    );
+  if (response.status >= 500)
+    throw new ConnectionError(
+      "Grafoprint no pudo actualizar la ficha. Volvé a intentar.",
     );
   if (response.status === 404 && selectedClient) selectedClient = "";
   if (!response.ok)
@@ -144,7 +159,7 @@ function company(data) {
 async function load() {
   const quotesOpen = $("results").querySelector(".quotes")?.open;
   const previousCompany = lastCompany;
-  clearResults();
+  clearResults(true);
   if (!origin) {
     settings(true);
     notice("Conectá Grafoprint para consultar tus clientes.");
@@ -152,6 +167,7 @@ async function load() {
   }
   const phone = manualPhone || context?.chat?.phone;
   if (!phone || context?.chat?.group) {
+    form.discard();
     await requests.run(
       (signal) => api("sesion", signal),
       (data) => {
@@ -189,8 +205,19 @@ async function load() {
     (signal) => api(`contexto?${params}`, signal),
     (data) => {
       company(data);
+      form.check(data);
       notice();
       renderResults($("results"), data, origin, {
+        openForm: (accion, orden) => {
+          if (
+            !context?.chat?.key ||
+            context.chat.group ||
+            document.hidden ||
+            lastCompany !== data.empresa.id
+          )
+            return;
+          form.open(origin, data, accion, orden);
+        },
         selectClient: (id) => {
           selectedClient = id;
           load();
@@ -231,6 +258,7 @@ async function syncContext(force = false) {
     $("manual-details").open = false;
   }
   if (phoneChanged) {
+    form.discard();
     selectedClient = "";
     manualPhone = "";
   }
@@ -371,15 +399,19 @@ async function start() {
     try {
       const session = await api("sesion");
       if (version !== sessionVersion) return;
-      if (lastCompany && session.empresa.id !== lastCompany)
+      if (lastCompany && session.empresa.id !== lastCompany) {
+        form.discard();
         selectedClient = "";
-      await syncContext(true);
+      }
+      if (!session.permisos.clientes) form.discard();
+      await syncContext(!form.active());
     } catch (error) {
       if (version === sessionVersion) handleError(error);
     }
   }, 30000);
 }
 window.addEventListener("pagehide", () => {
+  form.discard();
   clearInterval(poll);
   requests.invalidate();
 });

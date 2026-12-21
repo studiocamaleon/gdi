@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Grafoprint · WhatsApp",
-  "description": "Consultá clientes, saldos, presupuestos y el avance de las órdenes de Grafoprint junto a tu chat de WhatsApp Web.",
-  "version": "0.5.0",
+  "description": "Consultá clientes, creá órdenes y registrá pagos con Grafoprint desde WhatsApp Web.",
+  "version": "0.7.0",
   "minimum_chrome_version": "116",
   "permissions": ["sidePanel", "storage", "scripting", "alarms"],
   "host_permissions": ["https://web.whatsapp.com/*"],

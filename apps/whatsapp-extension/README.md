@@ -1,11 +1,24 @@
 # Grafoprint junto a WhatsApp Web
 
-Versión 0.5.0 para Chrome Manifest V3. Detecta el teléfono del chat individual y busca la ficha principal y sus contactos secundarios. Si el número se comparte, hay que elegir una ficha antes de ver sus datos.
+Versión 0.7.0 para Chrome Manifest V3. Detecta el teléfono del chat individual y busca la ficha principal y sus contactos secundarios. Si el número se comparte, hay que elegir una ficha antes de ver sus datos.
 
 - **Cuenta corriente.** El saldo incluye todas las OT emitidas, comprobantes históricos sin OT, notas de crédito y cobros vigentes, incluidos los anticipos. Distingue deuda, cuenta al día y crédito a favor. Puede diferir de la suma de las diez órdenes visibles.
 - **Últimas órdenes.** Cada OT emitida con importe informa total, pagado aplicado y pendiente en la moneda de la empresa. Los borradores y las canceladas no generan deuda. Las OT en curso muestran las operaciones terminadas y el porcentaje calculado por el taller.
 - **Presupuestos por aprobar.** Desplegá la lista para distinguir la aprobación interna de la respuesta del cliente. Se muestran hasta diez versiones vigentes sin convertir, priorizando las que vencen antes.
-- **Nueva OT y Nuevo presupuesto.** Abren la ficha de creación en otra pestaña con cliente y tipo seleccionados. La web vuelve a verificar cliente activo, empresa y acceso. Se guarda únicamente desde Grafoprint.
+- **Crear OT** abre el cotizador en un modal del panel. El cliente seleccionado y el canal WhatsApp quedan fijos. El operador agrega productos y decide si guarda un borrador o emite la OT.
+- **Registrar pago** en la ficha abre un cobro general del cliente. El mismo botón dentro de una OT aplica el pago a esa orden y limita el importe al saldo. Para ambos se revisan el monto, el medio y la cuenta de destino antes de confirmar.
+- **Nuevo presupuesto** conserva el enlace a otra pestaña con el cliente seleccionado.
+
+## Formularios dentro de WhatsApp
+
+Los formularios se cargan en un marco del panel lateral de la extensión, fuera de la página de WhatsApp. Usan la sesión y las validaciones de la web de Grafoprint. La extensión no envía solicitudes de escritura ni recibe el formulario, los comprobantes o las credenciales. Comprueba el origen y la ventana de cada aviso de estado. Al guardar vuelve a consultar la ficha. Cambiar de conversación o de empresa descarta la pantalla abierta. Un formulario ya confirmado puede terminar de procesarse aunque se cierre el panel. Si se interrumpe la conexión, actualizá la ficha antes de volver a intentar una operación.
+
+### Configuración de la web
+
+1. Desplegá la API y la web de esta versión antes de actualizar la extensión. La ruta privada `/panel-whatsapp` valida la sesión, la empresa, el cliente activo, el plan y los permisos. Para un cobro de OT también comprueba la relación de la orden con el cliente y su estado.
+2. En el servidor web, configurá `GRAFO_WHATSAPP_EXTENSION_IDS` con los ID autorizados de `chrome://extensions`, separados por comas. En instalaciones descomprimidas la ruta de instalación puede cambiar el ID. En producción limitá la lista a las instalaciones aprobadas. Sin configuración la web rechaza la incrustación.
+3. La política de seguridad sólo permite ese origen de extensión para el formulario solicitado. No agregues a WhatsApp a la lista de orígenes ni cambies las protecciones del resto de la aplicación. Mantené el permiso de acceso a Grafoprint que se concede al conectar el panel. Si la política de cookies impide recuperar la sesión, el formulario no estará disponible.
+4. Comprobá con datos ficticios el alta de una OT por WhatsApp, un pago parcial y un cobro general. Verificá la confirmación, la actualización de saldo, el rechazo de operaciones no autorizadas y el cierre al cambiar de chat.
 
 ## Panel y marca de Grafoprint
 
@@ -15,11 +28,11 @@ El encabezado reproduce `src/components/brand/grafoprint-brand.tsx` y usa los co
 
 Al actualizar una instalación descomprimida, conservá la carpeta que Chrome ya conoce. Después de reemplazar los archivos, en `chrome://extensions` pulsá **Recargar** en la tarjeta de Grafoprint y recargá la pestaña de WhatsApp Web. Así Chrome lee el manifiesto, los íconos y el controlador de pestañas nuevos.
 
-## Paquete de consulta para producción
+## Paquete de producción sin envíos
 
-Desde la raíz del repositorio, con las dependencias de la extensión instaladas, ejecutá `npm --prefix apps/whatsapp-extension run consulta`. Se genera `build/Grafo-WhatsApp-0.5.0` sin reemplazar versiones instaladas. Este paquete sólo consulta la sesión y la ficha por GET en `https://app.grafoprint.com.ar`. Excluye los módulos de envío y el permiso de alarmas.
+Desde la raíz del repositorio, con las dependencias de la extensión instaladas, ejecutá `npm --prefix apps/whatsapp-extension run consulta`. Se genera `build/Grafo-WhatsApp-0.7.0` sin reemplazar versiones instaladas. El panel consulta la sesión y la ficha por GET y aloja los formularios privados de `https://app.grafoprint.com.ar`. Excluye los módulos de envío y el permiso de alarmas.
 
-Para tener las cuatro mejoras, desplegá la API y la web correspondientes antes de actualizar el panel. Con una API previa siguen disponibles los datos básicos. Los avisos automáticos descritos más abajo sólo aplican a la versión completa.
+Los avisos automáticos descritos más abajo sólo aplican a la versión completa.
 
 ## Instalar para probar
 
@@ -54,7 +67,7 @@ La migración `20260905010000_whatsapp_web_automaticos` agrega configuración y 
 
 ## Alcance y límites
 
-- El panel de contactos sólo consulta. Los avisos automáticos se activan por separado para un administrador y envían únicamente notificaciones de órdenes generadas por Grafoprint.
+- Los formularios requieren confirmación manual. Los avisos automáticos se activan por separado para un administrador y envían únicamente notificaciones de órdenes generadas por Grafoprint.
 - Lee la identidad del chat activo y la equivalencia local entre LID y teléfono. Si WhatsApp todavía no expone esa equivalencia, reintenta automáticamente y ofrece el ingreso manual como alternativa después de ocho segundos. Nunca interpreta los dígitos de un LID como un teléfono.
 - Los grupos no se vinculan con clientes. No se usa el nombre como criterio de búsqueda ni se elige automáticamente entre varias fichas con el mismo teléfono.
 - El teléfono manual dura sólo mientras permanece seleccionado ese chat. Cambiar de conversación, pestaña o conexión limpia el resultado; las respuestas atrasadas se descartan.
@@ -70,9 +83,9 @@ El adaptador de lectura consulta los módulos internos `WAWebChatCollection` y `
 
 La extensión pide acceso fijo únicamente a WhatsApp Web. El acceso al servidor de Grafoprint es opcional y se solicita al conectar una dirección. Chrome concede permisos de host sin distinguir puertos; la extensión consulta sólo el origen exacto configurado. Desconectar o cambiar de host retira el permiso anterior.
 
-Las consultas del panel usan `GET`; la configuración y la cola de avisos usan `PUT` y `POST`. Todas pasan por el BFF de Grafoprint, con cookies y sin caché. El BFF lee la cookie httpOnly existente y reenvía la autenticación al API. La extensión no accede al JWT ni guarda contraseñas o contenido de mensajes. En `chrome.storage.local` guarda la URL de Grafoprint, la vinculación del emisor y el estado del proceso; si se pierde una confirmación HTTP, conserva temporalmente el identificador, el token de reserva y el resultado de ese intento para confirmarlo sin reenviar. Los datos de clientes quedan en la memoria del panel, aislados de la página de WhatsApp.
+Las consultas de la extensión usan `GET`. Las escrituras del formulario las realiza la web en su propio origen. La configuración y la cola de avisos de la variante completa usan `PUT` y `POST`. Todas pasan por el BFF de Grafoprint, con cookies y sin caché. El BFF lee la cookie httpOnly existente y reenvía la autenticación al API. La extensión no accede al JWT ni guarda contraseñas o contenido de mensajes. En `chrome.storage.local` guarda la URL de Grafoprint, la vinculación del emisor y el estado del proceso; si se pierde una confirmación HTTP, conserva temporalmente el identificador, el token de reserva y el resultado de ese intento para confirmarlo sin reenviar. Los datos de clientes quedan en la memoria del panel, aislados de la página de WhatsApp.
 
-La API comprueba la empresa y los permisos efectivos de la sesión. Requiere `whatsapp_web` y `crm.clientes.ver`. Los importes de cuenta corriente y OT se entregan con `administracion.cobrar.ver` y la función `cuentas_cobrar`. El progreso requiere acceso a órdenes y permiso del tablero o de órdenes comerciales. Los presupuestos requieren `comercial.presupuestos.ver` y la función `presupuestos`. Crear requiere la gestión del documento, las funciones correspondientes y una empresa operativa. El panel no recibe márgenes ni enlaces públicos.
+La API comprueba la empresa y los permisos efectivos de la sesión. Requiere `whatsapp_web` y `crm.clientes.ver`. Los importes de cuenta corriente y OT se entregan con `administracion.cobrar.ver` y la función `cuentas_cobrar`. El progreso requiere acceso a órdenes y permiso del tablero o de órdenes comerciales. Los presupuestos requieren `comercial.presupuestos.ver` y la función `presupuestos`. Crear requiere la gestión del documento, las funciones correspondientes y una empresa operativa. La ficha no recibe márgenes ni enlaces públicos. Para registrar pagos se exige permiso de cobro. El pago general requiere la función de cobros y una OT pendiente puede conservar el derecho de cobro que tenía al emitirse.
 
 Se revalida la sesión mientras el panel está visible cada 30 segundos, además de cada consulta. Al cerrar sesión o perder permisos, desaparecen los resultados en la siguiente revalidación. Si hay bloqueo de cookies de terceros, Chrome puede impedir usar la sesión desde la extensión: verificá la sesión, el perfil y la configuración del sitio; esta versión no cambia las políticas de cookies ni incorpora otro método de autenticación.
 

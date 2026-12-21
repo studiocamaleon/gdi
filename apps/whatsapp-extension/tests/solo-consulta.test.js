@@ -145,7 +145,7 @@ test("la edición de consulta conserva la marca local y el panel por pestaña", 
   assert.equal(document.querySelectorAll(".brand-mark svg circle").length, 3);
   assert.match(
     document.querySelector(".brand small").textContent,
-    /Solo consulta/,
+    /OT y cobros/,
   );
   assert.ok(
     document

@@ -74,10 +74,11 @@ const data = {
     },
   ],
 };
-function render(overrides = {}) {
+function render(overrides = {}, openForm = () => {}) {
   globalThis.document = parseHTML("<main></main>").document;
   const root = document.querySelector("main");
   renderResults(root, { ...data, ...overrides }, origin, {
+    openForm,
     selectClient() {},
     refresh() {},
   });
@@ -131,26 +132,47 @@ test("diferencia las aprobaciones y muestra el avance real sin inventar el porce
   assert.match(pending.textContent, /Sin operaciones registradas/);
 });
 
-test("los accesos sólo pasan cliente y tipo y no aparecen para inactivos", () => {
-  const links = render().querySelectorAll(".quick-actions a");
-  assert.equal(links.length, 2);
-  for (const [i, link] of links.entries()) {
-    const url = new URL(link.href);
-    assert.equal(url.origin, origin);
-    assert.equal(url.pathname, "/comercial/crear-propuesta");
-    assert.deepEqual(Object.fromEntries(url.searchParams), {
-      clienteId: data.cliente.id,
-      tipo: ["orden_trabajo", "presupuesto"][i],
-    });
-    assert.equal(link.target, "_blank");
-    assert.equal(link.rel, "noopener noreferrer");
-  }
-  assert.equal(
-    render({ cliente: { ...data.cliente, activo: false } }).querySelector(
-      ".quick-actions",
-    ),
-    null,
+test("OT y pagos se abren dentro del panel y sólo el presupuesto usa otra pestaña", () => {
+  const calls = [];
+  const order = { ...data.ordenes[0], registrarPago: true };
+  const root = render(
+    {
+      permisos: { ...data.permisos, registrarPago: true },
+      ordenes: [
+        order,
+        { ...data.ordenes[1], registrarPago: true },
+        { ...order, estado: "cancelada" },
+        { ...order, estado: "borrador" },
+      ],
+    },
+    (...args) => calls.push(args),
   );
+  assert.equal(calls.length, 0);
+  const [create, pay] = root.querySelectorAll(".quick-actions button");
+  assert.equal(create.textContent, "Crear OT");
+  assert.equal(pay.textContent, "Registrar pago");
+  create.click();
+  pay.click();
+  assert.equal(root.querySelectorAll(".order-pay").length, 1);
+  root.querySelector(".order-pay").click();
+  assert.deepEqual(calls, [["orden"], ["pago"], ["pago", order]]);
+  const links = root.querySelectorAll(".quick-actions a");
+  assert.equal(links.length, 1);
+  const url = new URL(links[0].href);
+  assert.equal(url.origin, origin);
+  assert.equal(url.pathname, "/comercial/crear-propuesta");
+  assert.deepEqual(Object.fromEntries(url.searchParams), {
+    clienteId: data.cliente.id,
+    tipo: "presupuesto",
+  });
+  assert.equal(links[0].target, "_blank");
+  assert.equal(links[0].rel, "noopener noreferrer");
+  const inactive = render({
+    cliente: { ...data.cliente, activo: false },
+    ordenes: [order],
+  });
+  assert.equal(inactive.querySelector(".quick-actions, .order-pay"), null);
+  assert.equal(render().querySelector(".order-pay"), null);
 });
 
 test("oculta datos financieros y altas sin permisos o con la API anterior", () => {

@@ -101,7 +101,7 @@
           <div id="auto-log"></div>
         </details>
         <details>
-          <summary>Estado de detección · v0.5.0</summary>
+          <summary>Estado de detección · v0.7.0</summary>
           <p id="detection-diagnostic" class="fine muted">Esperando un chat.</p>
         </details>
       </section>
@@ -133,6 +133,21 @@
       <div id="actions" class="actions"></div>
       <div id="results" aria-live="polite"></div>
     </main>
+    <dialog
+      id="operation"
+      aria-labelledby="operation-title"
+      aria-describedby="operation-client"
+    >
+      <header>
+        <div>
+          <h2 id="operation-title"></h2>
+          <p id="operation-client" class="fine muted"></p>
+        </div>
+        <button id="operation-close" type="button">Cerrar</button>
+      </header>
+      <p id="operation-status" class="notice" role="status"></p>
+      <div id="operation-body"></div>
+    </dialog>
     <footer>Grafoprint · WhatsApp Web</footer>
     <script type="module" src="src/panel.js"></script>
   </body>
