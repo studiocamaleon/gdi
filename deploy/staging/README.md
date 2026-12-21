@@ -1,6 +1,8 @@
 # Preparación de staging de Grafoprint
 
-> **Estado vigente al 20/12/2026.** La web, la API y ambos workers ejecutan `19b62bb2c` del [PR #150](https://github.com/studiocamaleon/gdi/pull/150). [Nueva OT](https://staging.grafoprint.com.ar/comercial/crear-propuesta) incluye búsqueda por teléfono, controles de emisión, costos, materiales, grupos, plantillas y planificación. [Resumen](https://staging.grafoprint.com.ar/reportes/resumen) identifica a los clientes recurrentes que superan el plazo sin compras. [Pruebas, imágenes y reversión](VALIDACION.md).
+> **Estado vigente al 20/12/2026.** La web, la API y ambos workers ejecutan `cbec98918` del [PR #151](https://github.com/studiocamaleon/gdi/pull/151) con Node 24.24.0. La actualización de dependencias está en staging para probar [Nueva OT](https://staging.grafoprint.com.ar/comercial/crear-propuesta) y [Resumen](https://staging.grafoprint.com.ar/reportes/resumen). [Pruebas, imágenes y reversión](VALIDACION.md).
+
+> **Publicación anterior del 20/12/2026.** La web, la API y ambos workers ejecutan `19b62bb2c` del [PR #150](https://github.com/studiocamaleon/gdi/pull/150). [Nueva OT](https://staging.grafoprint.com.ar/comercial/crear-propuesta) incluye búsqueda por teléfono, controles de emisión, costos, materiales, grupos, plantillas y planificación. [Resumen](https://staging.grafoprint.com.ar/reportes/resumen) identifica a los clientes recurrentes que superan el plazo sin compras. [Pruebas, imágenes y reversión](VALIDACION.md).
 
 > **Publicación anterior del 14/12/2026.** La web, la API y los dos workers ejecutan `2ade86eb0` del [PR #149](https://github.com/studiocamaleon/gdi/pull/149). Planificación permite descargar las prioridades de taller en A4 por fecha de entrega, con estados y avance por OT e ítem. [Pruebas, imágenes y reversión](VALIDACION.md).
 

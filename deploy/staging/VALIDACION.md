@@ -22,6 +22,33 @@ Se actualizó el inventario del copiador. Antes y después del despliegue se val
 
 Para revertir, restaurar las imágenes y el control de ocupación de `cbec98918`. Conservar la cola y la migración. La versión anterior vuelve a reintentar sin límite. Verificar salud, ocupación, alertas y respaldo después del cambio.
 
+## 2026-12-20 — Actualización de Node y dependencias
+
+La web, la API y ambos workers de staging ejecutan `cbec98918659ff5eecc363c2f3fb4a2454f85610` del [PR #151](https://github.com/studiocamaleon/gdi/pull/151). Se confirmó en los cuatro procesos Node 24.24.0 con Undici 7.30.4 y se contrastaron las versiones de los módulos actualizados con los archivos de dependencias. La autorización se limita a staging. La promoción a producción y la integración en main quedan pendientes de la prueba de usuario.
+
+El control de regresiones detectó versiones anteriores en los archivos de bloqueo y en Node. Tras actualizar el lote, pasaron 869 comprobaciones locales, incluidas 95 de dependencias y configuración, 150 de API, 130 de interfaz, 447 de Grafo3D, 18 de Marketing y 29 de la extensión. También pasaron los controles de TypeScript de Marketing y Grafo3D. Se contrastaron los rangos de los avisos con las copias anidadas y se verificaron las 93 correcciones previstas. Dependabot volverá a revisar la rama principal tras la integración.
+
+Pasaron los controles de [permisos y aislamiento](https://github.com/studiocamaleon/gdi/actions/runs/50693911921/job/156427218996), [dependencias](https://github.com/studiocamaleon/gdi/actions/runs/50693911896/job/156427218825), [Grafo3D](https://github.com/studiocamaleon/gdi/actions/runs/50693911921/job/156427218758), [contenedores](https://github.com/studiocamaleon/gdi/actions/runs/50693911877/job/156427218410), [análisis completo](https://github.com/studiocamaleon/gdi/actions/runs/50693911938/job/156427219032), [alertas de CodeQL](https://github.com/studiocamaleon/gdi/runs/156427429721), [vista previa de Vercel](https://vercel.com/camaleon/grafoprint-web/EqdNDQu9c4voiBiWTTeNzdjDVM5w). La vista previa requiere acceso de Vercel y no se navegó su contenido. Fly compiló las imágenes en remoto con comprobación de tipos. Se contrastaron los digests con el registro antes de actualizar los servicios, conservando máquinas, tamaños y configuración. Se retiró el constructor temporal de Fly. Las 328 migraciones ya estaban aplicadas. No hubo cambios de esquema.
+
+Antes y después del cambio se compararon el resumen de clientes recurrentes y las fechas de la empresa de demostración con una consulta independiente de solo lectura. Se probó la búsqueda por teléfono principal con prefijo y número parcial. Se usó un contacto ficticio para comprobar teléfono secundario, formato local y separación entre empresas. Se comprobó un SVG a escala con hueco, la generación en memoria de un PDF de prueba y el inicio y cierre del transporte MCP. Las verificaciones no emitieron órdenes, pagos ni mensajes.
+
+Se verificaron salud de web, API y base, costos de trabajos a medida y lectura de plantillas y grupos. Sin sesión, Nueva OT y Resumen redirigieron al ingreso. El proxy respondió 401 y la API directa respondió 403.
+
+Antes de la actualización se detectaron tres órdenes del 1 de diciembre con fecha de entrega diferida y más de 1800 reintentos por orden. Se actualizó en un intervalo sin trabajos activos. Al terminar seguían pendientes las tres, sin alterar la cola ni forzar reintentos. Queda por investigar el motivo de la espera y su impacto en el reposo automático de staging.
+
+Se archivó el código cifrado con retención de 31 días y se actualizó el inventario de staging. Se verificaron la firma del comprobante y la integridad del manifiesto y del cierre cifrados antes y después de la publicación. El comprobante posterior es del 2026-12-21T00:00:53.043Z. No se realizó una restauración.
+
+| Servicio | Imagen publicada | Imagen anterior | Recursos |
+|---|---|---|---|
+| Web | `sha256:41b1a64bf0ffa3911a8bd98c21a58cd7432b2e78a26c77cf39b2df75d2bba19b` | `sha256:c1c52a72b381f13a90c9319cc219c0d4cb203cce6c11b3442d347cde87ad14db` | 1 vCPU shared, 1024 MB |
+| API | `sha256:99afe8397ed53772aa26517f9e5d7f9726a66e932ab02fa918104aa9743fcad1` | `sha256:ddccfcfc71d9fa701f5563966d86d3c649aa4c59116f2c4101be924781dddf8b` | 1 vCPU shared, 2048 MB |
+| Worker | `sha256:99afe8397ed53772aa26517f9e5d7f9726a66e932ab02fa918104aa9743fcad1` | `sha256:ddccfcfc71d9fa701f5563966d86d3c649aa4c59116f2c4101be924781dddf8b` | 2 vCPU shared, 4096 MB |
+| Worker PDF | `sha256:99afe8397ed53772aa26517f9e5d7f9726a66e932ab02fa918104aa9743fcad1` | `sha256:ddccfcfc71d9fa701f5563966d86d3c649aa4c59116f2c4101be924781dddf8b` | 1 vCPU shared, 1024 MB |
+| Generador PDF | `sha256:202cccf50639fc390b06535e98f322daba0f09dbbf7a4b6691f567eea23130bc` | `sha256:202cccf50639fc390b06535e98f322daba0f09dbbf7a4b6691f567eea23130bc` | 1 vCPU shared, 1024 MB |
+| Copiador | `sha256:d7fea1e72a9742a8f33df5296983be41ac30012dafbd878361b9fd737a8ef258` | `sha256:d7fea1e72a9742a8f33df5296983be41ac30012dafbd878361b9fd737a8ef258` | 1 vCPU shared, 512 MB |
+
+Para revertir, restaurar las imágenes anteriores de web, API y ambos workers de `19b62bb2c`. Mantener los datos y las colas. Verificar versiones, accesos y salud, actualizar el inventario y comprobar el siguiente respaldo.
+
 ## 2026-12-20 — Nueva OT, trabajos a medida y clientes
 
 La web, la API y ambos workers ejecutan `19b62bb2cdcc1451e117582624acdf1d9e567d29` del [PR #150](https://github.com/studiocamaleon/gdi/pull/150). El lote autorizado reúne los cambios de Nueva OT, trabajos a medida y clientes. [Nueva OT](https://staging.grafoprint.com.ar/comercial/crear-propuesta) incluye búsqueda por teléfono, controles de emisión, costos, materiales, grupos, plantillas y planificación. [Resumen](https://staging.grafoprint.com.ar/reportes/resumen) identifica a los clientes recurrentes que superan el plazo sin compras.
