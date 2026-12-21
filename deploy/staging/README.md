@@ -1,6 +1,8 @@
 # Preparación de staging de Grafoprint
 
-> **Estado vigente al 21/12/2026.** La web, la API y ambos workers ejecutan `5439efc00` del [PR #154](https://github.com/studiocamaleon/gdi/pull/154). La extensión de WhatsApp 0.4.0 consulta saldos, presupuestos y avance por OT. [Pruebas, imágenes y reversión](VALIDACION.md).
+> **Estado vigente al 21/12/2026.** La web, la API y ambos workers ejecutan `8efc85bb0` del [PR #157](https://github.com/studiocamaleon/gdi/pull/157). WhatsApp 0.7.1 permite crear órdenes con el canal WhatsApp y registrar cobros en ventanas flotantes. [Pruebas, imágenes y reversión](VALIDACION.md).
+
+> **Publicación anterior del 21/12/2026.** La web, la API y ambos workers ejecutan `5439efc00` del [PR #154](https://github.com/studiocamaleon/gdi/pull/154). La extensión de WhatsApp 0.4.0 consulta saldos, presupuestos y avance por OT. [Pruebas, imágenes y reversión](VALIDACION.md).
 
 > **Publicación anterior del 20/12/2026.** La web, la API y los dos workers ejecutan `0abc9edce` con Node 24.24.0 de los [PR #151](https://github.com/studiocamaleon/gdi/pull/151) y [PR #152](https://github.com/studiocamaleon/gdi/pull/152). [Resumen](https://staging.grafoprint.com.ar/reportes/resumen) identifica las OT que esperan materiales y las que requieren revisión tras ocho fallos técnicos. [Pruebas, imágenes y reversión](VALIDACION.md).
 
