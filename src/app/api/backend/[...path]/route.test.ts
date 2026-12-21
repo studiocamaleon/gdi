@@ -120,3 +120,61 @@ it("protege el BFF de staging y sólo envía el secreto interno configurado por 
   expect(headers.has("authorization")).toBe(false);
   expect(response.headers.has("x-grafoprint-web-token")).toBe(false);
 });
+
+const origenPanel = "chrome-extension://" + "a".repeat(32);
+const cabecerasPanel = {
+  origin: origenPanel,
+  "content-type": "application/json",
+  "x-grafoprint-copiloto": "1",
+  "sec-fetch-site": "cross-site",
+};
+const copiloto = "chrome-whatsapp/copiloto";
+
+it("sólo habilita el POST de sugerencias de la extensión exacta con sesión", async () => {
+  vi.stubEnv("GRAFO_COPILOTO_EXTENSION_ID", "a".repeat(32));
+  mocks.get.mockReturnValue({ value: token });
+  mocks.fetch.mockResolvedValue(Response.json({ intencion: "Consulta" }));
+  const respuesta = await llamar(copiloto, "POST", cabecerasPanel);
+  expect(respuesta.status).toBe(200);
+  expect(mocks.fetch).toHaveBeenCalledOnce();
+  const [url, options] = mocks.fetch.mock.calls[0];
+  expect(url).toMatch(/\/api\/chrome-whatsapp\/copiloto$/);
+  expect(options.headers.get("authorization")).toBe("Bearer " + token);
+  expect(options.redirect).toBe("manual");
+});
+
+it("rechaza la extensión por defecto y nunca extiende el permiso a otras operaciones", async () => {
+  vi.stubEnv("GRAFO_COPILOTO_EXTENSION_ID", "");
+  expect((await llamar(copiloto, "POST", cabecerasPanel)).status).toBe(403);
+  vi.stubEnv("GRAFO_COPILOTO_EXTENSION_ID", "a".repeat(32));
+  for (const [path, method, headers] of [
+    ["administracion/cobros", "POST", {}],
+    ["chrome-whatsapp/copiloto?clave=1", "POST", {}],
+    [copiloto, "DELETE", {}],
+    [copiloto, "POST", { "x-grafoprint-copiloto": "" }],
+    [copiloto, "POST", { "content-type": "text/plain" }],
+    [copiloto, "POST", { origin: origenPanel + "b" }],
+    [copiloto, "POST", { origin: "https://web.whatsapp.com" }],
+    [copiloto, "POST", { origin: "chrome-extension://" + "b".repeat(32) }],
+  ] as const) {
+    const res = await llamar(path, method, { ...cabecerasPanel, ...headers });
+    expect(res.status).toBe(403);
+  }
+  expect(mocks.fetch).not.toHaveBeenCalled();
+});
+
+it("rechaza el acceso sin sesión y el exceso de tamaño antes de llamar a la API", async () => {
+  vi.stubEnv("GRAFO_COPILOTO_EXTENSION_ID", "a".repeat(32));
+  expect((await llamar(copiloto, "POST", cabecerasPanel)).status).toBe(401);
+  mocks.get.mockReturnValue({ value: token });
+  const res = await POST(
+    new Request("http://localhost/api/backend/" + copiloto, {
+      method: "POST",
+      headers: cabecerasPanel,
+      body: "x".repeat(8193),
+    }),
+    { params: Promise.resolve({ path: copiloto.split("/") }) },
+  );
+  expect(res.status).toBe(413);
+  expect(mocks.fetch).not.toHaveBeenCalled();
+});

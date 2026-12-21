@@ -1,6 +1,6 @@
 # Grafoprint junto a WhatsApp Web
 
-Versión 0.5.0 para Chrome Manifest V3. Detecta el teléfono del chat individual y busca la ficha principal y sus contactos secundarios. Si el número se comparte, hay que elegir una ficha antes de ver sus datos.
+Versión 0.6.0 para Chrome Manifest V3. Detecta el teléfono del chat individual y busca la ficha principal y sus contactos secundarios. Si el número se comparte, hay que elegir una ficha antes de ver sus datos.
 
 - **Cuenta corriente.** El saldo incluye todas las OT emitidas, comprobantes históricos sin OT, notas de crédito y cobros vigentes, incluidos los anticipos. Distingue deuda, cuenta al día y crédito a favor. Puede diferir de la suma de las diez órdenes visibles.
 - **Últimas órdenes.** Cada OT emitida con importe informa total, pagado aplicado y pendiente en la moneda de la empresa. Los borradores y las canceladas no generan deuda. Las OT en curso muestran las operaciones terminadas y el porcentaje calculado por el taller.
@@ -17,9 +17,24 @@ Al actualizar una instalación descomprimida, conservá la carpeta que Chrome ya
 
 ## Paquete de consulta para producción
 
-Desde la raíz del repositorio, con las dependencias de la extensión instaladas, ejecutá `npm --prefix apps/whatsapp-extension run consulta`. Se genera `build/Grafo-WhatsApp-0.5.0` sin reemplazar versiones instaladas. Este paquete sólo consulta la sesión y la ficha por GET en `https://app.grafoprint.com.ar`. Excluye los módulos de envío y el permiso de alarmas.
+Desde la raíz del repositorio, con las dependencias de la extensión instaladas, ejecutá `npm --prefix apps/whatsapp-extension run consulta`. Se genera `build/Grafo-WhatsApp-0.6.0` sin reemplazar versiones instaladas. Este paquete se conecta únicamente a `https://app.grafoprint.com.ar`. Consulta la sesión y la ficha por GET. Si se habilita el copiloto, admite además un POST para generar el borrador a pedido. Excluye los módulos de envío y el permiso de alarmas.
 
-Para tener las cuatro mejoras, desplegá la API y la web correspondientes antes de actualizar el panel. Con una API previa siguen disponibles los datos básicos. Los avisos automáticos descritos más abajo sólo aplican a la versión completa.
+Con una API previa siguen disponibles los datos básicos y el copiloto permanece oculto. Los avisos automáticos descritos más abajo sólo aplican a la versión completa.
+
+## Copiloto comercial opcional
+
+1. En una conversación individual, abrí **Copiloto comercial**. Pegá o escribí la consulta, o pulsá **Traer último mensaje**. Se intenta leer sólo el último texto entrante visible. Si no se reconoce, usá el ingreso manual. El lector depende del HTML de WhatsApp Web.
+2. Revisá el mensaje de hasta 1.200 caracteres. Quitá nombres, direcciones, datos bancarios y demás información sensible. Todavía no se consultó a la IA.
+3. Pulsá **Generar sugerencia** para ver la intención, el resumen, los datos que faltan y un borrador editable. Revisalo antes de pulsar **Copiar respuesta**. El pegado y el envío quedan a cargo del operador. El copiloto no crea OT, cotiza precios ni registra pagos. Para consultas clasificadas como seguimiento o pago, el servidor usa respuestas predefinidas que dejan pendiente la verificación.
+4. **Limpiar** borra la consulta y el borrador del panel. También se descartan al cambiar de conversación o empresa, ocultar el panel o desconectar. El portapapeles del sistema queda bajo control del operador.
+
+### Habilitación y privacidad
+
+- Desactivado por defecto. La API requiere `OPENAI_API_KEY` y `GRAFO_COPILOTO_EMPRESAS` con los identificadores de empresas autorizadas separados por comas. No incluir la clave en la extensión, el navegador ni las variables públicas de la web.
+- La web requiere `GRAFO_COPILOTO_EXTENSION_ID` con el ID exacto de Chrome que figura en `chrome://extensions`. Una carpeta distinta puede cambiar el ID. Sólo se admite ese origen de extensión para la ruta de sugerencias con JSON y la cabecera específica. Se conserva el control de acceso independiente de staging privado, que bloquea orígenes externos.
+- Se requieren sesión de empresa, capacidad `whatsapp_web` y permiso `crm.clientes.ver`. Se excluyen plataforma, suplantación y MCP. Los límites iniciales son 6 intentos por minuto por usuario de la empresa y 100 en 24 horas por empresa. Los intentos fallidos también pueden ocupar cupo. No hay reintentos automáticos.
+- Grafoprint valida la empresa y reduce correos, enlaces y números largos reconocibles. Este filtro no anonimiza todos los datos. La API envía a OpenAI el texto revisado y las instrucciones del sistema. No adjunta la ficha, el historial ni los saldos. Se usa GPT-5.4 mini con `store: false` y hasta 380 tokens de respuesta. Los [controles de datos de OpenAI](https://developers.openai.com/api/docs/guides/your-data) contemplan retención para monitoreo de abuso. Revisá las condiciones y permisos aplicables antes de habilitar consultas reales.
+- El costo depende del consumo de entrada y salida. Consultá la [tarifa del modelo](https://developers.openai.com/api/docs/models/gpt-5.4-mini). El cambio de chat descarta las respuestas tardías, pero una generación ya iniciada puede consumir saldo.
 
 ## Instalar para probar
 
@@ -70,24 +85,25 @@ El adaptador de lectura consulta los módulos internos `WAWebChatCollection` y `
 
 La extensión pide acceso fijo únicamente a WhatsApp Web. El acceso al servidor de Grafoprint es opcional y se solicita al conectar una dirección. Chrome concede permisos de host sin distinguir puertos; la extensión consulta sólo el origen exacto configurado. Desconectar o cambiar de host retira el permiso anterior.
 
-Las consultas del panel usan `GET`; la configuración y la cola de avisos usan `PUT` y `POST`. Todas pasan por el BFF de Grafoprint, con cookies y sin caché. El BFF lee la cookie httpOnly existente y reenvía la autenticación al API. La extensión no accede al JWT ni guarda contraseñas o contenido de mensajes. En `chrome.storage.local` guarda la URL de Grafoprint, la vinculación del emisor y el estado del proceso; si se pierde una confirmación HTTP, conserva temporalmente el identificador, el token de reserva y el resultado de ese intento para confirmarlo sin reenviar. Los datos de clientes quedan en la memoria del panel, aislados de la página de WhatsApp.
+La ficha y la sesión usan `GET`. El copiloto usa `POST` sólo al generar una sugerencia. En la versión completa, la configuración y la cola de avisos usan `PUT` y `POST`. Todas pasan por el BFF de Grafoprint, con cookies y sin caché. El BFF lee la cookie httpOnly existente y reenvía la autenticación al API. La extensión no accede al JWT ni guarda contraseñas o contenido de mensajes. En `chrome.storage.local` guarda la URL de Grafoprint, la vinculación del emisor y el estado del proceso; si se pierde una confirmación HTTP, conserva temporalmente el identificador, el token de reserva y el resultado de ese intento para confirmarlo sin reenviar. Los datos de clientes quedan en la memoria del panel, aislados de la página de WhatsApp.
 
 La API comprueba la empresa y los permisos efectivos de la sesión. Requiere `whatsapp_web` y `crm.clientes.ver`. Los importes de cuenta corriente y OT se entregan con `administracion.cobrar.ver` y la función `cuentas_cobrar`. El progreso requiere acceso a órdenes y permiso del tablero o de órdenes comerciales. Los presupuestos requieren `comercial.presupuestos.ver` y la función `presupuestos`. Crear requiere la gestión del documento, las funciones correspondientes y una empresa operativa. El panel no recibe márgenes ni enlaces públicos.
 
 Se revalida la sesión mientras el panel está visible cada 30 segundos, además de cada consulta. Al cerrar sesión o perder permisos, desaparecen los resultados en la siguiente revalidación. Si hay bloqueo de cookies de terceros, Chrome puede impedir usar la sesión desde la extensión: verificá la sesión, el perfil y la configuración del sitio; esta versión no cambia las políticas de cookies ni incorpora otro método de autenticación.
 
-El panel consulta estos recursos de Grafoprint.
+El panel usa estos recursos de Grafoprint.
 
 - `GET /api/backend/chrome-whatsapp/sesion`
 - `GET /api/backend/chrome-whatsapp/contexto?telefono=%2B5492966123456`
 - `GET /api/backend/chrome-whatsapp/contexto?telefono=...&clienteId=<uuid>` para elegir entre coincidencias.
+- `POST /api/backend/chrome-whatsapp/copiloto` con `empresaId` y `mensaje`, sólo a pedido y con el piloto habilitado.
 
 ## Desarrollo y verificación
 
 ```sh
 npm --prefix apps/whatsapp-extension ci
 npm --prefix apps/whatsapp-extension test
-npm --prefix apps/api test -- --runInBand whatsapp-contexto.service.spec.ts integraciones/__tests__/telefono.spec.ts
+npm --prefix apps/api test -- --runInBand whatsapp-contexto.service.spec.ts copiloto-whatsapp.service.spec.ts integraciones/__tests__/telefono.spec.ts
 ```
 
 El test `whatsapp-contexto.integration.spec.ts` requiere PostgreSQL local con las migraciones aplicadas y `TEST_DATABASE_URL` apuntando a una base exclusiva terminada en `_test`. Contrasta el saldo del panel con la cuenta corriente de una empresa ficticia.

@@ -53,6 +53,19 @@ export async function packageReadOnly(directory) {
     Object.values(files).join("\n"),
     /auto-enable|auto-test|WPP\.chat|chrome\.alarms|automaticos|whatsapp-send|method:\s*["']POST/i,
   );
+  // La única excepción al paquete GET es la consulta explícita al copiloto.
+  // No se permite ninguna ruta de envío ni llamadas directas al proveedor.
+  const copiloto = await read("src/copiloto.js");
+  assert.equal(copiloto.match(/\bfetch\(/g)?.length, 1);
+  assert.match(
+    copiloto,
+    /fetch\(\s*origin \+ "\/api\/backend\/chrome-whatsapp\/copiloto",/,
+  );
+  assert.doesNotMatch(
+    copiloto,
+    /WPP\.chat|chrome\.alarms|automaticos|whatsapp-send|api\.openai/i,
+  );
+  files["src/copiloto.js"] = copiloto;
   // Evitar mezclar archivos con la versión que está usando Chrome.
   const destination = join(directory, "Grafo-WhatsApp-" + manifest.version);
   await mkdir(directory, { recursive: true });

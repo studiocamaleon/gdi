@@ -163,6 +163,7 @@ button:disabled {
 }
 .primary:hover,
 .quick-actions a:first-child:hover {
+  background: var(--accent);
   filter: brightness(1.07);
 }
 .primary {
@@ -519,4 +520,62 @@ footer {
   .quick-actions .link-button {
     width: 100%;
   }
+}
+
+.copilot > summary {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.copilot .badge {
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  color: var(--signal);
+  margin-left: 4px;
+}
+.copilot .section-heading {
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  margin-top: 10px;
+}
+.copilot .section-heading label {
+  margin: 0;
+}
+.copilot textarea {
+  display: block;
+  font: inherit;
+  line-height: 1.45;
+  width: 100%;
+  min-height: 78px;
+  max-height: 280px;
+  field-sizing: content;
+  resize: vertical;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 9px;
+  background: var(--paper);
+  color: var(--ink);
+  margin-bottom: 7px;
+}
+#copilot-status:not(:empty) {
+  margin-top: 10px;
+  color: var(--signal);
+}
+#copilot-output {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  margin-top: 12px;
+}
+#copilot-intent {
+  display: block;
+  color: var(--signal);
+  margin-bottom: 4px;
+}
+#copilot-copy {
+  margin-top: 8px;
+  width: 100%;
+}
+#copilot-clear {
+  display: block;
+  margin: 7px auto -4px;
+  font-size: 12px;
 }

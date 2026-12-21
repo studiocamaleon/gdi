@@ -1,3 +1,4 @@
+import { copilotoDisponible } from './copiloto-whatsapp.service';
 import {
   BadRequestException,
   ForbiddenException,
@@ -51,6 +52,7 @@ export class WhatsappContextoService {
     });
     return {
       empresa,
+      copiloto: copilotoDisponible(auth),
       permisos: {
         clientes: auth.permisos?.has('crm.clientes.ver') === true,
         ordenes: [

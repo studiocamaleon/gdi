@@ -228,8 +228,14 @@
     attributeFilter: ["title", "src", "aria-selected", "data-testid"],
   });
   chrome.runtime.onMessage.addListener((message, sender, respond) => {
-    if (sender.id !== chrome.runtime.id || message.type !== "grafo:read-chat")
-      return;
+    if (sender.id !== chrome.runtime.id || sender.tab) return;
+    if (message.type === "grafo:read-incoming") {
+      const chat = scan();
+      if (document.hidden || !chat || chat.group || chat.key !== message.key)
+        return respond(null);
+      return respond(globalThis.GrafoWhatsAppDOM.lastIncomingText(document));
+    }
+    if (message.type !== "grafo:read-chat") return;
     activeUntil = Date.now() + 35000;
     respond(scan());
     requestPhone();

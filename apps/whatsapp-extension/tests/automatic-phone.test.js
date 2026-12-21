@@ -182,6 +182,13 @@ function content() {
       });
       return state;
     },
+    incoming(key, sender = { id: "extension" }) {
+      let answer;
+      receiver({ type: "grafo:read-incoming", key }, sender, (value) => {
+        answer = value;
+      });
+      return answer;
+    },
     async reply(chat, request = sent.at(-1)) {
       const result =
         chat === "unavailable"
@@ -267,4 +274,37 @@ test("se recupera solo cuando WhatsApp termina de exponer el teléfono", async (
   await c.reply(lucas);
   assert.equal(c.read().detection, "resolved");
   assert.equal(c.read().phone, lucas.phone);
+});
+
+test("al pedir texto sólo devuelve la última burbuja entrante del chat visible", () => {
+  const c = content();
+  const { key } = c.read();
+  const main = c.document.querySelector("#main");
+  const bubble = (kind, text) =>
+    '<div class="message-' +
+    kind +
+    '"><div data-pre-plain-text="hora"><span class="selectable-text">' +
+    text +
+    "</span></div></div>";
+  main.insertAdjacentHTML(
+    "beforeend",
+    bubble("in", "Anterior") +
+      bubble("in", "Quiero tarjetas") +
+      bubble("out", "Texto del vendedor"),
+  );
+  for (const element of main.querySelectorAll(".selectable-text"))
+    element.getBoundingClientRect = () => ({ top: 10, bottom: 38 });
+  assert.equal(c.incoming(key), "Quiero tarjetas");
+  assert.equal(c.incoming("chat-distinto"), null);
+  assert.equal(c.incoming(key, { id: "otra" }), undefined);
+  assert.equal(c.incoming(key, { id: "extension", tab: { id: 1 } }), undefined);
+  c.rename("Conversación distinta");
+  assert.equal(c.incoming(key), null);
+  const actual = c.read().key;
+  main.insertAdjacentHTML(
+    "beforeend",
+    '<div class="message-in"><audio></audio></div>',
+  );
+  assert.equal(c.incoming(actual), null);
+  assert.equal(c.clicks, 0);
 });
