@@ -29,6 +29,26 @@ function backendBaseUrl() {
   );
 }
 
+// La extensión no es del mismo origen que la web. Autorizar sólo este POST
+// de consulta, con identificador fijado en servidor y ruta de destino exacta.
+function esConsultaCopiloto(request: Request, path: string[]) {
+  const id = process.env.GRAFO_COPILOTO_EXTENSION_ID;
+  const url = new URL(request.url);
+  return (
+    id &&
+    /^[a-p]{32}$/.test(id) &&
+    request.method === "POST" &&
+    url.pathname === "/api/backend/chrome-whatsapp/copiloto" &&
+    !url.search &&
+    path.length === 2 &&
+    path[0] === "chrome-whatsapp" &&
+    path[1] === "copiloto" &&
+    request.headers.get("origin") === `chrome-extension://${id}` &&
+    request.headers.get("x-grafoprint-copiloto") === "1" &&
+    request.headers.get("content-type") === "application/json"
+  );
+}
+
 /**
  * Proxy Backend-for-Frontend. Las llamadas del navegador van same-origin a
  * /api/backend/*; este handler lee la cookie de sesión httpOnly del lado
@@ -41,9 +61,12 @@ async function handler(
 ) {
   const denied = controlAccesoStaging(request.headers);
   if (denied) return cabecerasPrivadas(denied);
-  const origenDenegado = comprobarOrigenDeEscritura(request);
-  if (origenDenegado) return cabecerasPrivadas(origenDenegado);
   const { path } = await ctx.params;
+  const consultaCopiloto = esConsultaCopiloto(request, path);
+  if (!consultaCopiloto) {
+    const origenDenegado = comprobarOrigenDeEscritura(request);
+    if (origenDenegado) return cabecerasPrivadas(origenDenegado);
+  }
   const { search } = new URL(request.url);
   const target = `${backendBaseUrl()}/${path.join("/")}${search}`;
 
@@ -63,6 +86,11 @@ async function handler(
 
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  if (consultaCopiloto && !token) {
+    return cabecerasPrivadas(
+      Response.json({ message: "Iniciá sesión en Grafoprint." }, { status: 401 }),
+    );
+  }
   if (token) {
     headers.set("authorization", `Bearer ${token}`);
   }
@@ -84,8 +112,9 @@ async function handler(
   let body: ArrayBuffer | undefined;
   try {
     if (hasBody)
-      body = (await leerCuerpoLimitado(request, MAX_CUERPO_API))
-        .buffer as ArrayBuffer;
+      body = (
+        await leerCuerpoLimitado(request, consultaCopiloto ? 8192 : MAX_CUERPO_API)
+      ).buffer as ArrayBuffer;
   } catch (error) {
     return cabecerasPrivadas(
       Response.json(
