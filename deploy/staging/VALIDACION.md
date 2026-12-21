@@ -1,4 +1,26 @@
 # Validación de staging — historial
+## 2026-12-20 — Órdenes en espera de materiales
+
+La web, la API y los dos workers ejecutan `0abc9edceaf28eca526935934b68a3c352d83755`. Este candidato de staging combina la revisión `b9b78762612211191fb4e77667573aa066d2e4a2` del [PR #152](https://github.com/studiocamaleon/gdi/pull/152) con la revisión de seguridad `cbec98918659ff5eecc363c2f3fb4a2454f85610` del [PR #151](https://github.com/studiocamaleon/gdi/pull/151). Ambos PR conservan su base independiente en main. La revisión combinada se guardó cifrada en la custodia de staging con retención de 31 días. Producción quedó sin cambios.
+
+Se aplicó una sola vez la migración aditiva `20261221001000_espera_emision_ot`. Se comprobaron las 329 migraciones, los permisos de la cola y sus 13 disparadores. El controlador de ocupación de la API usa el archivo `deploy/staging/demanda/ocupacion.cjs` de esta revisión. Las esperas no impiden el reposo. Los turnos activos y los reintentos técnicos programados sí lo impiden.
+
+El procesador clasificó tres conversiones ficticias de PVC del 1 de diciembre que superaban 1.800 reintentos. Una llegó a su turno original y se adelantó la próxima comprobación de las otras dos. Las tres quedaron en espera sin incrementar los contadores. Se verificó la alerta de [Resumen](https://staging.grafoprint.com.ar/reportes/resumen) en el servicio desplegado, con tres números de orden y dos placas por orden, seis en total. Sin permiso de inventario se ocultó el material y sin acceso a órdenes se omitió la alerta. Se comprobó la interfaz compilada y el acceso anónimo. La prueba de la alerta usó el servicio de la API y el renderizado local de la vista.
+
+En una transacción aislada de staging se vinculó un proveedor ficticio con plazo de tres días hábiles. El disparador reactivó las tres tareas, el procesador calculó las tres entregas y la alerta desapareció. Se sustituyeron los avisos, la publicación de eventos, la asignación de personal y el registro de pronósticos. Se revirtió la transacción y se verificaron el proveedor original, la ausencia de fechas, la alerta y los contadores. La comprobación de ocupación indicó cero pendientes tanto en Redis como en PostgreSQL.
+
+En la revisión combinada pasaron 71 pruebas de emisión y alertas, 96 del panel y 64 controles de dependencias. También pasaron 12 pruebas del controlador de staging. Al ampliar la regresión de API a 305 casos, seis de reportes requirieron una empresa y un producto ficticios y pasaron al repetirlos. Los cuatro fallos de cambios concurrentes de plan se reprodujeron también en main con otra base aislada. Los controles de tipos de la aplicación pasaron. El chequeo ampliado a los archivos de prueba de la API conservó errores anteriores sin introducir diagnósticos nuevos.
+
+Pasaron [permisos y aislamiento](https://github.com/studiocamaleon/gdi/actions/runs/50701179922/job/156450194914), [contenedores](https://github.com/studiocamaleon/gdi/actions/runs/50701180015/job/156450194570), [CodeQL](https://github.com/studiocamaleon/gdi/runs/156450429595) y la vista previa. Fly compiló las imágenes con tipos activos. El registro rechazó la primera transferencia de la web. Se reutilizó la misma imagen y se verificaron ambos digests y la revisión de cada proceso. Se retiró el constructor temporal. La web y la API respondieron correctamente. Sin sesión, la web redirigió al ingreso, el proxy respondió 401 y la API directa 403.
+
+| Servicio | Imagen publicada | Imagen anterior |
+|---|---|---|
+| Web | `sha256:7b81499588aa121fb08ca5b47fa173454f03b569ac890ca5f7f30c1d416bb32b` | `sha256:41b1a64bf0ffa3911a8bd98c21a58cd7432b2e78a26c77cf39b2df75d2bba19b` |
+| API y ambos workers | `sha256:51e021a123a82575e29ad4472c7a296316716608c42149a764642d4679fd21cb` | `sha256:99afe8397ed53772aa26517f9e5d7f9726a66e932ab02fa918104aa9743fcad1` |
+
+Se actualizó el inventario del copiador. Antes y después del despliegue se validaron la firma del comprobante y la integridad del manifiesto y el cierre cifrados. El comprobante posterior es de las 00:58:44 UTC del 21 de diciembre. No se realizó una restauración en este ciclo.
+
+Para revertir, restaurar las imágenes y el control de ocupación de `cbec98918`. Conservar la cola y la migración. La versión anterior vuelve a reintentar sin límite. Verificar salud, ocupación, alertas y respaldo después del cambio.
 
 ## 2026-12-20 — Nueva OT, trabajos a medida y clientes
 
