@@ -1,4 +1,5 @@
 "use client";
+import { usePanelWhatsApp } from "@/components/whatsapp/panel";
 import { usePuede } from "@/components/navigation/permisos-provider";
 import { useCapacidad } from "@/components/navigation/capacidades-provider";
 
@@ -45,6 +46,7 @@ export function RegistrarCobroView({
   cuentas: CuentaFondosResumen[];
 }) {
   const router = useRouter();
+  const panel = usePanelWhatsApp();
   const capacidadCuentasCobrar = useCapacidad("cuentas_cobrar");
   const permisoCuentaCorriente = usePuede("administracion.cobrar.ver");
   const conCuentasCobrar = capacidadCuentasCobrar && permisoCuentaCorriente;
@@ -64,6 +66,7 @@ export function RegistrarCobroView({
   const [guardando, setGuardando] = React.useState(false);
 
   const submit = async (draft: CobroDraft) => {
+    panel?.avisar("guardando");
     setGuardando(true);
     try {
       await crearCobro({
@@ -71,18 +74,21 @@ export function RegistrarCobroView({
         ...(esOrden ? { ordenId: contexto.id } : {}),
         clienteId: esOrden ? (contexto.clienteId ?? undefined) : contexto.id,
       });
-      toast.success(
-        draft.payload.valor
-          ? "Valor en cartera registrado."
-          : `Cobro de ${fmt(draft.payload.montoBruto)} registrado.`,
-      );
-      router.push(volverHref);
+      const mensaje = draft.payload.valor
+        ? "Valor en cartera registrado."
+        : `Cobro de ${fmt(draft.payload.montoBruto)} registrado.`;
+      if (panel) panel.completar(mensaje);
+      else {
+        toast.success(mensaje);
+        router.push(volverHref);
+      }
     } catch (error) {
       toast.error(
         error instanceof Error
           ? error.message
           : "No se pudo registrar el cobro.",
       );
+      panel?.avisar("libre");
       setGuardando(false);
       throw error;
     }
@@ -95,11 +101,11 @@ export function RegistrarCobroView({
         flex: 1,
         minHeight: 0,
         overflowY: "auto",
-        padding: "32px 28px 80px",
+        padding: panel ? undefined : "32px 28px 80px",
       }}
     >
       <div className="arc-wrap">
-        <Link
+        {!panel && <Link
           className="arc-crumb"
           href={volverHref}
         >
@@ -107,7 +113,7 @@ export function RegistrarCobroView({
           {esOrden
             ? `Volver a ${contexto.numero}`
             : conCuentasCobrar ? "Volver a cuenta corriente" : "Volver al cliente"}
-        </Link>
+        </Link>}
         <div className="arc-head">
           <h1>Registrar cobro</h1>
           <div className="sub">
@@ -153,7 +159,8 @@ export function RegistrarCobroView({
             cuentas={cuentas}
             guardando={guardando}
             onSubmit={submit}
-            cancelHref={volverHref}
+            cancelHref={panel ? undefined : volverHref}
+            onCancel={panel ? () => panel.avisar("cancelar") : undefined}
           />
         )}
       </div>

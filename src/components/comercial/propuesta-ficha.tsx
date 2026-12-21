@@ -1,5 +1,7 @@
 "use client";
 
+import { usePanelWhatsApp } from "@/components/whatsapp/panel";
+
 import { AccionesComerciales } from "./acciones-comerciales";
 import { actualizarMedidas, contextoParaCantidad, copiarConfiguracion, pedidoParaCopias, repetirMedida, trabajoReutilizable } from "@/lib/reutilizar-productos";
 import type { TrabajoMedidaInput } from "@/lib/trabajos-medida-api";
@@ -414,7 +416,7 @@ function cargosDeOrden(orden?: OrdenTrabajoDetalle): PropuestaCargoDirecto[] {
 }
 
 type PropuestaFichaProps = {
-  inicio?: { clienteId: string; tipo: TipoPropuesta };
+  inicio?: { clienteId: string; tipo: TipoPropuesta; canalVenta?: "whatsapp" };
   initialClientes?: ClienteDetalle[];
   initialProductos?: ProductoListItem[];
   initialCargosDirectos?: CargoDirectoCatalogo[];
@@ -4972,6 +4974,17 @@ export function PropuestaFicha(props: PropuestaFichaProps) {
   );
 }
 
+// Sólo una OT ya guardada necesita escuchar cambios de otras sesiones.
+function CambiosDeOrden({ id, actualizar }: { id: string; actualizar: () => void }) {
+  useCambiosSistema(
+    (cambio) => {
+      if (cambio.topicos.includes("orden:" + id)) actualizar();
+    },
+    [actualizar, id],
+  );
+  return null;
+}
+
 function PropuestaFichaContenido({
   inicio,
   initialClientes = [],
@@ -5010,6 +5023,7 @@ function PropuestaFichaContenido({
   }, [ordenProp?.id]);
   const conCotizacion = useCapacidad("cotizacion");
   const ambitoCargas = useAmbitoCargasOt();
+  const panelWhatsApp = usePanelWhatsApp();
   const permisoTrabajoMedida = currentUser?.tenantActual?.permisos?.includes("comercial.trabajos_medida") === true;
   const [herramientas, setHerramientas] = React.useState<{ itemId?: string } | null>(null);
   const [copiaPendiente, setCopiaPendiente] = React.useState<string | null>(null);
@@ -5364,6 +5378,7 @@ function PropuestaFichaContenido({
   // pantalla—, así que avisa por evento y la ficha abierta se lo pone como
   // cliente de la orden.
   React.useEffect(() => {
+    if (panelWhatsApp) return;
     const onEscaneado = (event: Event) => {
       if (!permisoEdicionRef.current) return;
       const cliente = (event as CustomEvent<ClienteDetalle>).detail;
@@ -5377,7 +5392,7 @@ function PropuestaFichaContenido({
     window.addEventListener(CLIENTE_ESCANEADO_EVENT, onEscaneado);
     return () =>
       window.removeEventListener(CLIENTE_ESCANEADO_EVENT, onEscaneado);
-  }, []);
+  }, [panelWhatsApp]);
 
   const clientesDisponibles = React.useMemo(
     () => [...(catalogosEdicion?.clientes ?? initialClientes), ...clientesEscaneados],
@@ -5402,7 +5417,7 @@ function PropuestaFichaContenido({
     : clienteSeleccionado?.telefonoNumero?.trim()
       ? [clienteSeleccionado.telefonoCodigo, clienteSeleccionado.telefonoNumero].filter(Boolean).join(" ").trim()
       : null;
-  const [canalVenta, setCanalVenta] = React.useState(orden?.canalVenta ?? presupuestoBase?.canalVenta ?? "");
+  const [canalVenta, setCanalVenta] = React.useState(orden?.canalVenta ?? presupuestoBase?.canalVenta ?? inicio?.canalVenta ?? "");
   const datosOrdenRef = React.useRef<OrdenWorkspaceHandle>(null);
   const clienteRevisionRef = React.useRef<HTMLDivElement>(null);
   const canalSelectorId = React.useId();
@@ -5631,15 +5646,6 @@ function PropuestaFichaContenido({
     recargarOrden();
     router.refresh();
   }, [bloqueaCambioRemoto, ordenProp?.id, recargarOrden, router]);
-
-  useCambiosSistema(
-    (cambio) => {
-      if (ordenProp?.id && cambio.topicos.includes(`orden:${ordenProp.id}`)) {
-        aplicarCambioRemoto();
-      }
-    },
-    [aplicarCambioRemoto, ordenProp?.id],
-  );
 
   React.useEffect(() => {
     if (!bloqueaCambioRemoto && cambioRemotoPendiente.current) {
@@ -7210,6 +7216,7 @@ function PropuestaFichaContenido({
     }
     emisionEnCursoRef.current = true;
     setEtapaEmision("cotizacion");
+    panelWhatsApp?.avisar("guardando");
     setEmitiendo(true);
     setEmisionEntregada(false);
     setEmisionNumero(null);
@@ -7248,7 +7255,9 @@ function PropuestaFichaContenido({
       setEtapaEmision("archivos");
       let encolados = false;
       try {
-        encolados = await encolarAdjuntos(ambitoCargas, prepararAdjuntos(orden, itemsConSnapshot));
+        // El panel puede cerrarse tras la confirmación. En ese caso subir aquí.
+        if (!panelWhatsApp)
+          encolados = await encolarAdjuntos(ambitoCargas, prepararAdjuntos(orden, itemsConSnapshot));
       } catch {
         // La OT ya existe. Si el navegador no admite la copia local, completar aquí.
       }
@@ -7280,8 +7289,13 @@ function PropuestaFichaContenido({
 
       ordenId = orden.id;
       setEtapaEmision("lista");
+      if (panelWhatsApp) {
+        panelWhatsApp.completar("Orden " + orden.numero + " emitida.");
+        return;
+      }
     } catch (error) {
       emisionEnCursoRef.current = false;
+      panelWhatsApp?.avisar("libre");
       setEmitiendo(false);
       toast.error(
         error instanceof Error
@@ -7294,7 +7308,7 @@ function PropuestaFichaContenido({
     if (imprimir) impresionDocumentos.abrir(ordenId, true);
     router.push(`/produccion/ordenes/${ordenId}?emitida=1`);
   }, [
-    setEtapaEmision, setEmitiendo, setEmisionEntregada, setEmisionNumero,
+    panelWhatsApp, setEtapaEmision, setEmitiendo, setEmisionEntregada, setEmisionNumero,
     impresionDocumentos,
     router,
     validarEntregaCalculada, admiteFechaDiferida, fechaAlEmitir, bloqueoFecha,
@@ -7350,6 +7364,7 @@ function PropuestaFichaContenido({
       toast.error("Asigná un cliente para guardar el presupuesto.");
       return;
     }
+    panelWhatsApp?.avisar("guardando");
     setGuardandoBorrador(true);
     setConfirmBorradorConCobros(false);
     try {
@@ -7421,7 +7436,8 @@ function PropuestaFichaContenido({
       toast.success(
         "Borrador guardado. El número de OT se asignará al emitir.",
       );
-      router.push(`/produccion/ordenes/${orden.id}`);
+      if (panelWhatsApp) panelWhatsApp.completar("Borrador guardado. El número se asignará al emitir la OT.");
+      else router.push(`/produccion/ordenes/${orden.id}`);
     } catch (error) {
       toast.error(
         error instanceof Error
@@ -7430,8 +7446,10 @@ function PropuestaFichaContenido({
       );
     } finally {
       setGuardandoBorrador(false);
+      panelWhatsApp?.avisar("libre");
     }
   }, [
+    panelWhatsApp,
     validarEntregaCalculada, validarDespacho, despacho,
     presupuestoBase,
     conOrdenes,
@@ -8238,6 +8256,7 @@ function PropuestaFichaContenido({
 
   return (
     <DesignSystemProvider appearance="light" theme="brand">
+      {ordenProp?.id && <CambiosDeOrden id={ordenProp.id} actualizar={aplicarCambioRemoto} />}
       <section
         data-ui="heroui"
         data-appearance="light"
@@ -8438,7 +8457,7 @@ function PropuestaFichaContenido({
             header={
               <div className={workspaceStyles.heading}>
                 <div className={workspaceStyles.identity}>
-                  <nav
+                  {!panelWhatsApp && <nav
                     aria-label="Ruta de navegación"
                     className={workspaceStyles.breadcrumb}
                   >
@@ -8455,7 +8474,7 @@ function PropuestaFichaContenido({
                         ? `${presupuestoBase.numero} · Nueva versión ${presupuestoBase.version + 1}`
                         : creandoPresupuesto ? "Nuevo presupuesto" : "Nueva orden")}
                     </span>
-                  </nav>
+                  </nav>}
                   {orden ? (
                     <h1 className={workspaceStyles.title}>
                       <span className={workspaceStyles.titleText}>
@@ -8504,7 +8523,7 @@ function PropuestaFichaContenido({
                       clienteSeleccionado={Boolean(clienteId)}
                       empty={items.length === 0}
                       onEmitir={() =>
-                        colasImpresion && documentosCentroCopiado
+                        !panelWhatsApp && colasImpresion && documentosCentroCopiado
                           ? setConfirmarEmisionDocumentos("nueva")
                           : void emitirOrden()
                       }
@@ -8700,7 +8719,7 @@ function PropuestaFichaContenido({
                 {presupuestoBase && <p className="text-sm text-muted-foreground">Estás preparando la versión {presupuestoBase.version + 1}. Al guardar, la anterior queda en el historial y deja de admitir aprobaciones. Los productos se vuelven a cotizar con la configuración vigente.</p>}
                 <OrdenDatosSections
                   tipo={
-                    !modoOrden && !presupuestoBase && permisoOrdenes && permisoPresupuestos ? (
+                    !panelWhatsApp && !modoOrden && !presupuestoBase && permisoOrdenes && permisoPresupuestos ? (
                       <OrdenSegmented
                         value={ordenTipo}
                         onChange={(value) => {
@@ -8748,7 +8767,7 @@ function PropuestaFichaContenido({
                   cliente={
                     <FieldCard label="Cliente" icon={<UserIcon />}>
                       <div className="flex items-center gap-2 text-sm text-foreground">
-                        {campoEditable("clienteId") && !presupuestoBase?.clienteId ? (
+                        {!panelWhatsApp && campoEditable("clienteId") && !presupuestoBase?.clienteId ? (
                           <div className="min-w-0 flex-1" ref={clienteRevisionRef}>
                             <ClienteLista
                               value={clienteId}
@@ -8826,7 +8845,7 @@ function PropuestaFichaContenido({
                     </FieldCard>
                   ) : undefined}
                   canalVenta={
-                    campoEditable("canalVenta") ? (
+                    !panelWhatsApp && campoEditable("canalVenta") ? (
                       <CanalVentaSelector
                         id={canalSelectorId}
                         value={canalVenta}

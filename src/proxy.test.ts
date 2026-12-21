@@ -151,3 +151,25 @@ describe("registro público de clientes", () => {
       );
   });
 });
+
+describe("formularios privados del panel de WhatsApp", () => {
+  const id = "a".repeat(32);
+  const ruta = "/panel-whatsapp?extensionId=" + id;
+  it("sólo autoriza incrustar la ruta exacta desde el ID configurado con sesión de empresa", () => {
+    const anterior = process.env.GRAFO_WHATSAPP_EXTENSION_IDS;
+    try {
+      const politica = (path:string, sesion?: "empresa"|"plataforma") => proxy(request(path,sesion)).headers.get("content-security-policy");
+      delete process.env.GRAFO_WHATSAPP_EXTENSION_IDS;
+      expect(politica(ruta, "empresa")).toBeNull();
+      process.env.GRAFO_WHATSAPP_EXTENSION_IDS = id;
+      expect(politica(ruta,"empresa")).toBe("frame-ancestors chrome-extension://" + id + "; base-uri 'self'; form-action 'self'");
+      for(const path of ["/?extensionId="+id,"/panel-whatsapp/otro?extensionId="+id, ruta+"b",ruta+"&extensionId="+id,"/panel-whatsapp?extensionId="+"b".repeat(32),"/api/backend/chrome-whatsapp/contexto?extensionId="+id])
+        expect(politica(path,"empresa")).toBeNull();
+      expect(politica(ruta)).toBeNull();
+      expect(politica(ruta, "plataforma")).toBeNull();
+    } finally {
+      if(anterior===undefined)delete process.env.GRAFO_WHATSAPP_EXTENSION_IDS;
+      else process.env.GRAFO_WHATSAPP_EXTENSION_IDS=anterior;
+    }
+  });
+});

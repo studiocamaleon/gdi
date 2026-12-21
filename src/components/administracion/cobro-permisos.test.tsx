@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { CobroNuevo } from "./cobro-nuevo";
 import Page from "@/app/(dashboard)/(cobros)/administracion/cobros/nuevo/page";
 import Layout from "@/app/(dashboard)/(cobros)/layout";
 const m = vi.hoisted(() => ({
@@ -93,4 +94,20 @@ it("el permiso para cobrar no habilita por sí solo la consulta de cualquier OT"
   });
   expect(renderToStaticMarkup(pagina)).not.toContain("Formulario de cobro");
   expect(m.orden).not.toHaveBeenCalled();
+});
+
+it.each([
+  { clienteId: "otro", estado: "pendiente", cobradoTotal: 0 },
+  { clienteId: "cliente", estado: "borrador", cobradoTotal: 0 },
+  { clienteId: "cliente", estado: "cancelada", cobradoTotal: 0 },
+  { clienteId: "cliente", estado: "pendiente", cobradoTotal: 100 },
+])("bloquea en el panel una OT ajena o no cobrable (%#)", async detalle => {
+  m.orden.mockResolvedValue({ ...detalle, id:"orden", total:100 });
+  const pagina = await CobroNuevo({
+    clienteEsperado: "cliente",
+    searchParams: Promise.resolve({ ordenId: "orden" }),
+  });
+  const html=renderToStaticMarkup(pagina);
+  expect(html).toContain("no admite cobros");
+  expect(html).not.toContain("Formulario de cobro");
 });
