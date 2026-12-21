@@ -528,43 +528,50 @@ footer {
   color: var(--signal);
 }
 #operation {
-  color: var(--ink);
-  background: var(--paper);
-  width: calc(100% - 12px);
-  height: calc(100% - 14px);
-  max-width: none;
-  max-height: none;
-  padding: 0;
-  margin: auto;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-}
-#operation[open] {
   display: flex;
   flex-direction: column;
+  height: 100dvh;
+  overflow: hidden;
 }
-#operation::backdrop {
-  background: rgb(0 0 0 / 50%);
+#operation .topbar {
+  padding: 10px 20px;
+  gap: 20px;
 }
-#operation header {
-  background: var(--surface);
+#operation .brand {
+  gap: 6px;
+}
+#operation .brand-mark {
+  width: 28px;
+  height: 30px;
+}
+#operation .wordmark {
+  font-size: 20px;
+}
+.operation-heading {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 12px;
-  border-bottom: 1px solid var(--line);
+  align-items: baseline;
+  flex: 1;
+  min-width: 0;
+  gap: 12px;
+  border-left: 1px solid #ffffff36;
+  padding-left: 20px;
 }
-#operation header h2 {
-  font-size: 15px;
-  margin-bottom: 2px;
+#operation-title {
+  font-size: 14px;
+  line-height: 1.35;
+  font-weight: 580;
+  flex: none;
 }
 #operation-client {
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: #c6c8ca;
+  font-size: 13px;
 }
 #operation-status {
-  padding: 12px;
+  padding: 16px;
+  text-align: center;
 }
 #operation-body {
   flex: 1;
@@ -575,4 +582,19 @@ footer {
   height: 100%;
   border: 0;
   background: var(--surface);
+  display: block;
+}
+@media (max-width: 640px) {
+  #operation .wordmark {
+    display: none;
+  }
+  #operation .topbar {
+    gap: 12px;
+    padding: 10px 12px;
+  }
+  .operation-heading {
+    display: grid;
+    gap: 2px;
+    padding-left: 12px;
+  }
 }

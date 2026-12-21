@@ -1,24 +1,26 @@
 # Grafoprint junto a WhatsApp Web
 
-Versión 0.7.0 para Chrome Manifest V3. Detecta el teléfono del chat individual y busca la ficha principal y sus contactos secundarios. Si el número se comparte, hay que elegir una ficha antes de ver sus datos.
+Versión 0.7.1 para Chrome Manifest V3. Detecta el teléfono del chat individual y busca la ficha principal y sus contactos secundarios. Si el número se comparte, hay que elegir una ficha antes de ver sus datos.
 
 - **Cuenta corriente.** El saldo incluye todas las OT emitidas, comprobantes históricos sin OT, notas de crédito y cobros vigentes, incluidos los anticipos. Distingue deuda, cuenta al día y crédito a favor. Puede diferir de la suma de las diez órdenes visibles.
 - **Últimas órdenes.** Cada OT emitida con importe informa total, pagado aplicado y pendiente en la moneda de la empresa. Los borradores y las canceladas no generan deuda. Las OT en curso muestran las operaciones terminadas y el porcentaje calculado por el taller.
 - **Presupuestos por aprobar.** Desplegá la lista para distinguir la aprobación interna de la respuesta del cliente. Se muestran hasta diez versiones vigentes sin convertir, priorizando las que vencen antes.
-- **Crear OT** abre el cotizador en un modal del panel. El cliente seleccionado y el canal WhatsApp quedan fijos. El operador agrega productos y decide si guarda un borrador o emite la OT.
+- **Crear OT** abre el cotizador en una ventana flotante de Chrome. El cliente seleccionado y el canal WhatsApp quedan fijos. El operador agrega productos y decide si guarda un borrador o emite la OT.
 - **Registrar pago** en la ficha abre un cobro general del cliente. El mismo botón dentro de una OT aplica el pago a esa orden y limita el importe al saldo. Para ambos se revisan el monto, el medio y la cuenta de destino antes de confirmar.
 - **Nuevo presupuesto** conserva el enlace a otra pestaña con el cliente seleccionado.
 
-## Formularios dentro de WhatsApp
+## Ventanas de trabajo desde WhatsApp
 
-Los formularios se cargan en un marco del panel lateral de la extensión, fuera de la página de WhatsApp. Usan la sesión y las validaciones de la web de Grafoprint. La extensión no envía solicitudes de escritura ni recibe el formulario, los comprobantes o las credenciales. Comprueba el origen y la ventana de cada aviso de estado. Al guardar vuelve a consultar la ficha. Cambiar de conversación o de empresa descarta la pantalla abierta. Un formulario ya confirmado puede terminar de procesarse aunque se cierre el panel. Si se interrumpe la conexión, actualizá la ficha antes de volver a intentar una operación.
+Al pulsar **Crear OT** o **Registrar pago** se abre una ventana independiente, centrada en el área disponible del monitor y ajustable de tamaño. WhatsApp queda abierto. Para recuperar una ventana que quedó detrás, volvé a pulsar la acción del panel. Mientras haya un formulario en curso, el panel trae esa ventana al frente y conserva lo que escribiste. Para empezar otro, terminá o cancelá el anterior.
+
+Los formularios se cargan dentro de esa ventana de la extensión, fuera de la página de WhatsApp. Usan la sesión y las validaciones de la web de Grafoprint. La extensión no envía solicitudes de escritura ni recibe el formulario, los comprobantes o las credenciales. Comprueba el origen y la ventana de cada aviso de estado. Al guardar vuelve a consultar la ficha. Pulsá **Volver al chat** para cerrar la ventana. Cambiar de conversación o de empresa, o cerrar el panel, descarta el formulario y los cambios sin guardar. Un formulario ya confirmado puede terminar de procesarse aunque se cierre el panel. Si se interrumpe la conexión, actualizá la ficha antes de volver a intentar una operación.
 
 ### Configuración de la web
 
 1. Desplegá la API y la web de esta versión antes de actualizar la extensión. La ruta privada `/panel-whatsapp` valida la sesión, la empresa, el cliente activo, el plan y los permisos. Para un cobro de OT también comprueba la relación de la orden con el cliente y su estado.
 2. En el servidor web, configurá `GRAFO_WHATSAPP_EXTENSION_IDS` con los ID autorizados de `chrome://extensions`, separados por comas. En instalaciones descomprimidas la ruta de instalación puede cambiar el ID. En producción limitá la lista a las instalaciones aprobadas. Sin configuración la web rechaza la incrustación.
 3. La política de seguridad sólo permite ese origen de extensión para el formulario solicitado. No agregues a WhatsApp a la lista de orígenes ni cambies las protecciones del resto de la aplicación. Mantené el permiso de acceso a Grafoprint que se concede al conectar el panel. Si la política de cookies impide recuperar la sesión, el formulario no estará disponible.
-4. Comprobá con datos ficticios el alta de una OT por WhatsApp, un pago parcial y un cobro general. Verificá la confirmación, la actualización de saldo, el rechazo de operaciones no autorizadas y el cierre al cambiar de chat.
+4. Verificá que la ventana esté centrada y que dos clics no abran dos formularios. Comprobá con datos ficticios el alta de una OT por WhatsApp, un pago parcial y un cobro general. Verificá la confirmación, la actualización de saldo, el rechazo de operaciones no autorizadas y el cierre al cambiar de chat.
 
 ## Panel y marca de Grafoprint
 
@@ -30,7 +32,7 @@ Al actualizar una instalación descomprimida, conservá la carpeta que Chrome ya
 
 ## Paquete de producción sin envíos
 
-Desde la raíz del repositorio, con las dependencias de la extensión instaladas, ejecutá `npm --prefix apps/whatsapp-extension run consulta`. Se genera `build/Grafo-WhatsApp-0.7.0` sin reemplazar versiones instaladas. El panel consulta la sesión y la ficha por GET y aloja los formularios privados de `https://app.grafoprint.com.ar`. Excluye los módulos de envío y el permiso de alarmas.
+Desde la raíz del repositorio, con las dependencias de la extensión instaladas, ejecutá `npm --prefix apps/whatsapp-extension run consulta`. Se genera `build/Grafo-WhatsApp-0.7.1` sin reemplazar versiones instaladas. El panel consulta la sesión y la ficha por GET y abre en una ventana los formularios privados de `https://app.grafoprint.com.ar`. Excluye los módulos de envío y el permiso de alarmas.
 
 Los avisos automáticos descritos más abajo sólo aplican a la versión completa.
 

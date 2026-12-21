@@ -1,118 +1,129 @@
-// El panel no recibe credenciales, importes ni contenido del formulario.
-// Grafoprint mantiene la sesión, la validación y la confirmación de cada operación.
-export function installForm(refresh) {
-  const dialog = document.getElementById("operation");
-  const close = document.getElementById("operation-close");
-  const message = document.getElementById("operation-status");
-  const body = document.getElementById("operation-body");
-  let current, timer;
+// Las coordenadas de Chrome y las del área útil están expresadas en píxeles CSS.
+// En un segundo monitor, el origen puede ser negativo.
+export function popupBounds(accion, screen) {
+  const { availLeft = 0, availTop = 0, availWidth, availHeight } = screen;
+  const width = Math.min(
+    accion === "orden" ? 1280 : 1100,
+    Math.round(availWidth * 0.92),
+  );
+  const height = Math.min(
+    accion === "orden" ? 940 : 880,
+    Math.round(availHeight * 0.93),
+  );
+  return {
+    width,
+    height,
+    left: availLeft + Math.round((availWidth - width) / 2),
+    top: availTop + Math.round((availHeight - height) / 2),
+  };
+}
+
+export function installForm(refresh, reportError) {
+  let current;
 
   function discard() {
-    clearTimeout(timer);
+    if (!current) return;
+    const previous = current;
     current = null;
-    body.replaceChildren();
-    if (dialog.open) dialog.close();
+    clearTimeout(previous.timer);
+    chrome.runtime.onConnect.removeListener(previous.connect);
+    // Sólo la página propia del formulario se cierra al perder el canal.
+    // Nunca cerrar por ID una ventana que el usuario pudo reutilizar.
+    previous.port?.disconnect();
   }
 
-  function requestClose() {
-    if (!current || current.busy) return;
-    if (
-      current.ready &&
-      !current.done &&
-      !window.confirm(
-        "¿Cerrar el formulario? Se perderán los cambios sin guardar.",
-      )
-    )
-      return;
+  function fail(request) {
+    if (current !== request) return;
     discard();
+    reportError("No pudimos abrir la ventana de Grafoprint. Volvé a intentar.");
   }
 
-  close.addEventListener("click", requestClose);
-  dialog.addEventListener("cancel", (e) => {
-    e.preventDefault();
-    requestClose();
-  });
-
-  window.addEventListener("message", (event) => {
-    if (
-      !current ||
-      event.origin !== current.origin ||
-      !current.frame.contentWindow ||
-      event.source !== current.frame.contentWindow ||
-      event.data?.tipo !== "grafoprint:formulario"
-    )
-      return;
-    const estado = event.data.estado;
-    if (current.done) {
-      if (estado === "cerrar") requestClose();
+  async function open(origin, data, accion, orden) {
+    if (document.hidden || !data.cliente?.activo || !data.empresa?.id) return;
+    if (current?.done) discard();
+    if (current) {
+      const pending = current;
+      try {
+        const popup = await pending.created;
+        if (current === pending)
+          await chrome.windows.update(popup.id, { focused: true });
+      } catch {
+        fail(pending);
+      }
       return;
     }
-    if (estado === "listo" && !current.ready) {
-      clearTimeout(timer);
-      current.ready = true;
-      message.hidden = true;
-      current.frame.hidden = false;
-      current.frame.focus();
-    } else if (
-      current.ready &&
-      (estado === "guardando" || estado === "libre")
-    ) {
-      close.disabled = current.busy = estado === "guardando";
-      message.textContent = "Guardando…";
-      message.hidden = !current.busy;
-    } else if (current.ready && estado === "guardado") {
-      current.done = true;
-      close.disabled = current.busy = false;
-      message.hidden = true;
-      refresh();
-    } else if (current.ready && estado === "cancelar") requestClose();
-  });
-
-  function open(origin, data, accion, orden) {
-    if (
-      current ||
-      document.hidden ||
-      !data.cliente?.activo ||
-      !data.empresa?.id
-    )
-      return;
-    const query = new URLSearchParams({
-      extensionId: chrome.runtime.id,
-      empresaId: data.empresa.id,
-      clienteId: data.cliente.id,
-      accion,
-    });
-    if (orden) query.set("ordenId", orden.id);
-    const title = accion === "orden" ? "Crear OT · WhatsApp" : "Registrar pago";
-    document.getElementById("operation-title").textContent = title;
-    document.getElementById("operation-client").textContent =
-      data.cliente.nombre + (orden ? " · " + orden.numero : "");
-    message.textContent = "Cargando el formulario de Grafoprint…";
-    message.hidden = false;
-    close.disabled = false;
-    const frame = document.createElement("iframe");
-    frame.title = title;
-    frame.hidden = true;
-    frame.referrerPolicy = "no-referrer";
-    frame.setAttribute(
-      "sandbox",
-      "allow-forms allow-scripts allow-same-origin allow-modals",
-    );
-    frame.src = origin + "/panel-whatsapp?" + query;
-    current = {
-      frame,
-      origin,
-      clientId: data.cliente.id,
+    const key = crypto.randomUUID();
+    const url = chrome.runtime.getURL("formulario.html");
+    const request = {
       companyId: data.empresa.id,
-      accion,
+      clientId: data.cliente.id,
       orderId: orden?.id,
+      accion,
+      async connect(port) {
+        if (
+          port.name !== "formulario:" + key ||
+          port.sender?.id !== chrome.runtime.id ||
+          port.sender.url?.split("#")[0] !== url ||
+          port.sender.frameId !== 0
+        )
+          return;
+        try {
+          const popup = await request.created;
+          if (
+            current !== request ||
+            request.port ||
+            port.sender.tab?.windowId !== popup.id
+          )
+            return;
+          request.port = port;
+          clearTimeout(request.timer);
+          chrome.runtime.onConnect.removeListener(request.connect);
+          port.onDisconnect.addListener(() => {
+            if (current !== request) return;
+            const interrupted = request.busy;
+            discard();
+            if (interrupted) refresh();
+          });
+          port.onMessage.addListener((estado) => {
+            if (current !== request || request.done) return;
+            if (estado === "guardando" || estado === "libre")
+              request.busy = estado === "guardando";
+            if (estado === "guardado") {
+              request.done = true;
+              request.busy = false;
+              refresh();
+            }
+          });
+          // La URL de la ventana no contiene datos del cliente ni del chat.
+          port.postMessage({
+            origin,
+            accion,
+            empresaId: request.companyId,
+            clienteId: request.clientId,
+            ordenId: request.orderId,
+            cliente: data.cliente.nombre,
+            numero: orden?.numero,
+          });
+        } catch {
+          fail(request);
+        }
+      },
     };
-    body.replaceChildren(frame);
-    dialog.showModal();
-    timer = setTimeout(() => {
-      message.textContent =
-        "No se pudo abrir el formulario. Revisá la sesión de Grafoprint y que esta extensión esté habilitada.";
-    }, 20000);
+    current = request;
+    chrome.runtime.onConnect.addListener(request.connect);
+    request.timer = setTimeout(() => fail(request), 15000);
+    try {
+      request.created = chrome.windows.create({
+        url: url + "#" + key,
+        type: "popup",
+        focused: true,
+        ...popupBounds(accion, window.screen),
+      });
+      const popup = await request.created;
+      if (!Number.isInteger(popup?.id)) fail(request);
+    } catch {
+      fail(request);
+    }
   }
 
   function check(data) {
@@ -135,6 +146,5 @@ export function installForm(refresh) {
           : data.permisos.registrarPago;
     if (!allowed) discard();
   }
-
   return { open, discard, check, active: () => !!current };
 }

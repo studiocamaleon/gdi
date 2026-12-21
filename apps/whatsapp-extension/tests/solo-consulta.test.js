@@ -23,6 +23,17 @@ test("permiso exacto al conectar, una consulta GET, sin envíos, desconexión y 
   const { document, window } = parseHTML(
     await readFile(file("sidepanel.html"), "utf8"),
   );
+  assert.equal(document.querySelector("#operation"), null);
+  const popup = await readFile(file("formulario.html"), "utf8");
+  assert.match(popup, /src="src\/abrir-ventana\.js"/);
+  for (const script of ["formulario", "abrir-ventana", "ventana"]) {
+    assert.ok(await readFile(file(`src/${script}.js`), "utf8"));
+  }
+  assert.ok(
+    manifest.content_security_policy.extension_pages.includes(
+      "frame-src " + origin + ";",
+    ),
+  );
   const by = (id) => document.getElementById(id);
   const noop = { addListener() {} };
   let permisos = [],

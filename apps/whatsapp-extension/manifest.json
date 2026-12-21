@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Grafoprint · WhatsApp",
   "description": "Consultá clientes, creá órdenes y registrá pagos con Grafoprint desde WhatsApp Web.",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "minimum_chrome_version": "116",
   "permissions": ["sidePanel", "storage", "scripting", "alarms"],
   "host_permissions": ["https://web.whatsapp.com/*"],

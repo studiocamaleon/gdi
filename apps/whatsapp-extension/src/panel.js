@@ -10,7 +10,10 @@ import { element, link, renderResults } from "./render.js";
 
 const $ = (id) => document.getElementById(id);
 const requests = new LatestRequest();
-const form = installForm(() => syncContext(true).catch(handleError));
+const form = installForm(
+  () => syncContext(true).catch(handleError),
+  (text) => notice(text, true),
+);
 // El paquete de producción sólo consulta la ficha. Los formularios operan en el origen de Grafoprint.
 const fixedOrigin = $("origin").hasAttribute("readonly")
   ? grafoOrigin($("origin").value)
@@ -349,6 +352,7 @@ $("phone-form").addEventListener("submit", (event) => {
   if (!context?.chat || context.chat.group) return;
   try {
     manualPhone = phoneInput($("phone").value);
+    form.discard();
     selectedClient = "";
     $("chat-phone").textContent = `${manualPhone} · Ingresado manualmente`;
     load();
@@ -363,6 +367,8 @@ chrome.runtime.onMessage.addListener((message, sender) => {
     message.windowId !== windowId
   )
     return;
+  // Cerrar una pestaña de fondo no debe descartar la OT que se está editando.
+  if (message.removed && context?.tabId !== message.tabId) return;
   // Ocultar de inmediato, antes de consultar cuál es el chat de la pestaña.
   clearResults();
   syncContext(true).catch(handleError);
@@ -381,7 +387,9 @@ chrome.permissions.onRemoved.addListener(() => {
   if (!connecting) syncContext(true).catch(handleError);
 });
 document.addEventListener("visibilitychange", () => {
-  clearResults();
+  // La ventana de trabajo puede cubrir por completo el panel. Sólo se descarta
+  // al cambiar el chat, cerrar el panel o perder la sesión o el permiso.
+  clearResults(true);
   syncVersion += 1;
   if (!document.hidden) syncContext(true).catch(handleError);
 });
@@ -394,7 +402,7 @@ async function start() {
   await syncContext(true);
   // Revalidar sesión y empresa detecta logout, cambio de empresa o permisos.
   poll = setInterval(async () => {
-    if (document.hidden || connecting || !origin) return;
+    if ((document.hidden && !form.active()) || connecting || !origin) return;
     const version = sessionVersion;
     try {
       const session = await api("sesion");

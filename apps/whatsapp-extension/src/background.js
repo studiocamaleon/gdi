@@ -9,9 +9,14 @@ const isWhatsApp = (url) => {
     return false;
   }
 };
-const notify = (tabId, windowId) =>
+const notify = (tabId, windowId, removed = false) =>
   chrome.runtime
-    .sendMessage({ type: "grafo:context-invalidated", tabId, windowId })
+    .sendMessage({
+      type: "grafo:context-invalidated",
+      tabId,
+      windowId,
+      removed,
+    })
     .catch(() => {});
 // Sin un panel predeterminado, Chrome oculta la ficha al salir de la pestaña.
 async function configure(tabId, url) {
@@ -42,7 +47,7 @@ chrome.tabs.onActivated.addListener(({ tabId, windowId }) =>
   notify(tabId, windowId),
 );
 chrome.tabs.onRemoved.addListener((tabId, info) =>
-  notify(tabId, info.windowId),
+  notify(tabId, info.windowId, true),
 );
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (sender.id !== chrome.runtime.id) return;

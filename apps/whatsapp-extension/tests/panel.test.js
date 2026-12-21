@@ -109,9 +109,25 @@ test("el panel real limpia el cliente al cambiar de chat y no acepta la respuest
       document.getElementById("results").textContent,
       /Cliente A/,
     );
+    listeners[0](
+      {
+        type: "grafo:context-invalidated",
+        windowId: 1,
+        tabId: 10,
+        removed: true,
+      },
+      { id: "extension" },
+    );
+    await settle();
+    assert.match(document.getElementById("results").textContent, /Cliente B/);
     active = { tabId: null, chat: null };
     listeners[0](
-      { type: "grafo:context-invalidated", windowId: 1 },
+      {
+        type: "grafo:context-invalidated",
+        windowId: 1,
+        tabId: 42,
+        removed: true,
+      },
       { id: "extension" },
     );
     await settle();

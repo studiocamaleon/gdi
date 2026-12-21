@@ -34,10 +34,13 @@ export async function packageReadOnly(directory) {
   const files = {
     "manifest.json": JSON.stringify(manifest, null, 2) + "\n",
     "sidepanel.html": document.toString(),
+    "formulario.html": await read("formulario.html"),
   };
   for (const name of [
     "content.js",
     "formulario.js",
+    "ventana.js",
+    "abrir-ventana.js",
     "whatsapp-active-chat.js",
     "whatsapp-dom.js",
     "model.js",
