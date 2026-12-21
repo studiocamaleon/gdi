@@ -414,6 +414,7 @@ function cargosDeOrden(orden?: OrdenTrabajoDetalle): PropuestaCargoDirecto[] {
 }
 
 type PropuestaFichaProps = {
+  inicio?: { clienteId: string; tipo: TipoPropuesta };
   initialClientes?: ClienteDetalle[];
   initialProductos?: ProductoListItem[];
   initialCargosDirectos?: CargoDirectoCatalogo[];
@@ -4972,6 +4973,7 @@ export function PropuestaFicha(props: PropuestaFichaProps) {
 }
 
 function PropuestaFichaContenido({
+  inicio,
   initialClientes = [],
   initialProductos = [],
   initialCargosDirectos = [],
@@ -5144,7 +5146,9 @@ function PropuestaFichaContenido({
     if (!recienConvertida) return;
     window.history.replaceState(null, "", window.location.pathname);
   }, [recienConvertida]);
-  const [tipo, setTipo] = React.useState<TipoPropuesta>(presupuestoBase ? "presupuesto" : permisoOrdenes ? "orden_trabajo" : "presupuesto");
+  const [tipo, setTipo] = React.useState<TipoPropuesta>(
+    presupuestoBase ? "presupuesto" : inicio?.tipo ?? (permisoOrdenes ? "orden_trabajo" : "presupuesto"),
+  );
   const ordenTipo = tipoMap[tipo];
   const mostrarPagos = orden ? puedeVerOrdenes || puedeVerCobros : ordenTipo === "orden" && puedeRegistrarCobros;
   const pagosARevisar = React.useSyncExternalStore(
@@ -5309,7 +5313,9 @@ function PropuestaFichaContenido({
     paso: PanelEditorPaso;
   } | null>(null);
   const [panelSaving, setPanelSaving] = React.useState(false);
-  const [clienteId, setClienteId] = React.useState(orden?.clienteId ?? presupuestoBase?.clienteId ?? "");
+  const [clienteId, setClienteId] = React.useState(
+    orden?.clienteId ?? presupuestoBase?.clienteId ?? inicio?.clienteId ?? "",
+  );
   const clienteDespachoRef = React.useRef(clienteId);
   React.useEffect(() => {
     if (clienteDespachoRef.current !== clienteId) {
