@@ -76,3 +76,49 @@ export async function saldoComercialCobro(
     libre: disponibleComercial(bruto, enOrdenes, enHistoricos),
   };
 }
+
+/** La deuda comercial de una orden: lo vendido menos lo cobrado, piso 0. */
+export const deudaDe = (o: { total: unknown; cobradoTotal: unknown }) =>
+  Math.max(
+    0,
+    redondearSaldo(Number(o.total ?? 0) - Number(o.cobradoTotal ?? 0)),
+  );
+
+/** Saldo de cuenta corriente sin cargar el historial de movimientos.
+ * Cada cobro vigente cuenta una vez, incluso si todavía no se aplicó a una OT. */
+export async function saldoComercialCliente(
+  db: Prisma.TransactionClient,
+  tenantId: string,
+  clienteId: string,
+) {
+  const cliente = { tenantId, clienteId };
+  const [ordenes, cobros, historicos] = await Promise.all([
+    db.ordenTrabajo.aggregate({
+      where: {
+        ...cliente,
+        estado: { in: ESTADOS_OT_CON_CARGO },
+        total: { gt: 0 },
+      },
+      _sum: { total: true },
+    }),
+    db.cobro.aggregate({
+      where: { ...cliente, anuladoEl: null },
+      _sum: { montoBruto: true },
+    }),
+    db.comprobante.groupBy({
+      by: ['tipo'],
+      where: { ...cliente, ...HISTORICO_VIGENTE },
+      _sum: { total: true },
+    }),
+  ]);
+  const ventasAnteriores = historicos.reduce(
+    (suma, c) =>
+      suma + (c.tipo === 'nota_credito' ? -1 : 1) * Number(c._sum.total),
+    0,
+  );
+  return redondearSaldo(
+    Number(ordenes._sum.total) +
+      ventasAnteriores -
+      Number(cobros._sum.montoBruto),
+  );
+}

@@ -19,7 +19,7 @@ export function renderResults(root, data, origin, { selectClient, refresh }) {
     root.append(
       element(
         "p",
-        "Este teléfono pertenece a varias fichas. Elegí el cliente para ver sus órdenes.",
+        "Este teléfono pertenece a varias fichas. Elegí el cliente para ver su información.",
         "notice",
       ),
     );
@@ -46,6 +46,7 @@ export function renderResults(root, data, origin, { selectClient, refresh }) {
     return;
   }
   const client = data.cliente;
+  const money = currencyFormatter(data.moneda);
   const card = element("section", undefined, "card contact");
   const heading = element("div", undefined, "contact-heading");
   heading.append(
@@ -67,22 +68,38 @@ export function renderResults(root, data, origin, { selectClient, refresh }) {
   );
   if (client.razonSocial && client.razonSocial !== client.nombre)
     title.append(element("p", client.razonSocial, "muted fine"));
-  heading.append(title);
+  const profile = link(
+    origin,
+    `/clientes/${encodeURIComponent(client.id)}`,
+    "Ficha ↗",
+    "profile",
+  );
+  profile.setAttribute("aria-label", "Abrir ficha en Grafo");
+  heading.append(title, profile);
   card.append(heading);
   if (!client.activo) card.append(element("span", "Cliente inactivo", "badge"));
   if (client.contactos.length)
     card.append(
       element("p", `Contacto: ${client.contactos.join(", ")}`, "muted"),
     );
-  card.append(
-    element("p", data.telefono, "phone"),
-    link(
-      origin,
-      `/clientes/${encodeURIComponent(client.id)}`,
-      "Abrir ficha en Grafo ↗",
-    ),
-  );
+  if (data.permisos.saldos && money && Number.isFinite(data.saldo))
+    card.append(balance(data.saldo, money));
+  if (client.activo) {
+    const actions = element("div", undefined, "quick-actions");
+    const create = (tipo, label) => {
+      const params = new URLSearchParams({ tipo, clienteId: client.id });
+      actions.append(
+        link(origin, `/comercial/crear-propuesta?${params}`, label),
+      );
+    };
+    if (data.permisos.crearOrden) create("orden_trabajo", "Nueva OT ↗");
+    if (data.permisos.crearPresupuesto)
+      create("presupuesto", "Nuevo presupuesto ↗");
+    if (actions.childElementCount) card.append(actions);
+  }
   root.append(card);
+  if (data.permisos.presupuestos && data.presupuestos)
+    renderQuotes(root, data.presupuestos, origin, money);
   const ordersHeading = element("div", undefined, "section-heading");
   ordersHeading.append(element("h2", "Últimas órdenes"));
   const refreshButton = element("button", "Actualizar", "text-button");
@@ -136,7 +153,123 @@ export function renderResults(root, data, origin, { selectClient, refresh }) {
       element("span", "Entrega"),
       element("strong", deliveryDate(order.fechaEntrega)),
     );
-    orderCard.append(top, items, date);
+    orderCard.append(top, items);
+    if (order.avance) orderCard.append(progress(order.avance));
+    orderCard.append(date);
+    if (data.permisos.saldos && money && order.pagos)
+      orderCard.append(payments(order.pagos, money));
     root.append(orderCard);
   }
+}
+
+function currencyFormatter(currency) {
+  if (!currency || !/^[A-Z]{3}$/.test(currency.codigo)) return null;
+  const digits = currency.decimales === 0 ? 0 : 2;
+  return new Intl.NumberFormat("es-AR", {
+    style: "currency",
+    currency: currency.codigo,
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  }).format;
+}
+
+function balance(amount, money) {
+  const row = element("div", undefined, "balance");
+  const due = amount > 0;
+  row.append(
+    element(
+      "span",
+      due ? "Deuda total" : amount < 0 ? "Saldo a favor" : "Al día",
+    ),
+    element("strong", money(Math.abs(amount)), due ? "due" : "settled"),
+    element(
+      "p",
+      "Incluye anticipos y notas de crédito de toda la cuenta.",
+      "fine muted",
+    ),
+  );
+  return row;
+}
+
+function payments({ total, pagado, pendiente }, money) {
+  const list = element("dl", undefined, "payments");
+  for (const [label, value, color] of [
+    ["Total OT", total, ""],
+    ["Pagado", pagado, ""],
+    ["Por pagar", pendiente, pendiente > 0 ? "due" : "settled"],
+  ]) {
+    list.append(element("dt", label), element("dd", money(value), color));
+  }
+  return list;
+}
+
+function progress({ porcentaje, completadas, operaciones, base }) {
+  const section = element("div", undefined, "production");
+  if (porcentaje == null) {
+    section.append(element("p", "Sin operaciones registradas", "muted"));
+    return section;
+  }
+  const bar = element("progress");
+  bar.setAttribute("max", "100");
+  bar.setAttribute("value", String(porcentaje));
+  bar.setAttribute("aria-label", "Avance de producción");
+  const detail = `Operaciones completadas · ${completadas} de ${operaciones}`;
+  section.append(
+    element("span", detail),
+    element("strong", `${porcentaje} %`),
+    bar,
+  );
+  if (base === "tiempo_estimado")
+    section.append(
+      element(
+        "p",
+        "Avance según la duración estimada de cada operación.",
+        "fine muted",
+      ),
+    );
+  return section;
+}
+
+function renderQuotes(root, { pendientes, hayMas }, origin, money) {
+  if (!pendientes.length) {
+    root.append(element("p", "Sin presupuestos pendientes.", "muted"));
+    return;
+  }
+  const quotes = element("details", undefined, "card quotes");
+  const summary = element("summary", "Presupuestos por aprobar");
+  summary.append(
+    element(
+      "span",
+      hayMas ? "10+" : pendientes.length,
+      "badge badge-pendiente",
+    ),
+  );
+  quotes.append(summary);
+  for (const quote of pendientes) {
+    const row = element("div", undefined, "quote");
+    row.append(
+      link(
+        origin,
+        `/comercial/presupuestos/${encodeURIComponent(quote.id)}`,
+        `${quote.numero} ↗`,
+        "order-number",
+      ),
+    );
+    if (money && Number.isFinite(quote.total))
+      row.append(element("strong", money(quote.total)));
+    const label =
+      quote.estado === "pendiente_aprobacion"
+        ? "Aprobación interna"
+        : "Esperando al cliente";
+    const validity = quote.fechaValidez
+      ? ` · Vence el ${deliveryDate(quote.fechaValidez)}`
+      : "";
+    row.append(element("p", label + validity, "muted"));
+    quotes.append(row);
+  }
+  if (hayMas)
+    quotes.append(
+      link(origin, "/comercial/presupuestos", "Ver más en Grafo ↗"),
+    );
+  root.append(quotes);
 }

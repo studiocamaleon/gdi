@@ -18,13 +18,13 @@ export class WhatsappContextoController {
     return this.servicio.sesion(auth);
   }
 
-  @Permiso("crm.clientes.ver")
+  @Permiso('crm.clientes.ver')
   @Get('contexto')
   @Header('Cache-Control', 'no-store')
   contexto(
     @CurrentSession() auth: CurrentAuth,
     @Query() input: WhatsappContextoDto,
   ) {
-    return this.servicio.contexto(auth, input);
+    return this.servicio.contexto(auth, input, 'panel');
   }
 }

@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { act, Component, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { podarPlata } from "../../../apps/api/src/auth/margenes";
 import { PermisosProvider } from "@/components/navigation/permisos-provider";
 import { NotificacionesProvider } from "@/components/notificaciones/notificaciones-provider";
 import type { PropuestaItem } from "@/lib/propuestas";
+import { createEmptyCliente } from "@/lib/clientes";
 import { PropuestaFicha } from "./propuesta-ficha";
 
 const estado = vi.hoisted(() => ({ item: null as unknown as PropuestaItem }));
@@ -52,33 +53,36 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+beforeEach(() => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  vi.stubGlobal(
+    "EventSource",
+    class {
+      addEventListener() {}
+      removeEventListener() {}
+      close() {}
+    },
+  );
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  vi.stubGlobal("matchMedia", () => ({
+    matches: false,
+    addEventListener() {},
+    removeEventListener() {},
+  }));
+  HTMLElement.prototype.scrollTo = vi.fn();
+  HTMLElement.prototype.scrollIntoView = vi.fn();
+});
+
 it.each(["comercial.ordenes.gestionar", "comercial.presupuestos.gestionar"])(
   "%s incorpora un producto sin recibir costos ni márgenes",
   async (permiso) => {
-    Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-    vi.stubGlobal(
-      "EventSource",
-      class {
-        addEventListener() {}
-        removeEventListener() {}
-        close() {}
-      },
-    );
-    vi.stubGlobal(
-      "ResizeObserver",
-      class {
-        observe() {}
-        unobserve() {}
-        disconnect() {}
-      },
-    );
-    vi.stubGlobal("matchMedia", () => ({
-      matches: false,
-      addEventListener() {},
-      removeEventListener() {},
-    }));
-    HTMLElement.prototype.scrollTo = vi.fn();
-    HTMLElement.prototype.scrollIntoView = vi.fn();
     estado.item = podarPlata({
       id: "item-ficticio",
       productoNombre: "Producto de prueba",
@@ -161,6 +165,56 @@ it.each(["comercial.ordenes.gestionar", "comercial.presupuestos.gestionar"])(
       expect(
         [...el.querySelectorAll('[role="tab"]')].map((e) => e.textContent),
       ).not.toContain("Pagos");
+    } finally {
+      await act(async () => root.unmount());
+    }
+  },
+);
+
+it.each(["orden_trabajo", "presupuesto"] as const)(
+  "selecciona cliente y tipo al abrir %s con ambos permisos",
+  async (tipo) => {
+    const cliente = {
+      ...createEmptyCliente(),
+      id: "cliente-prueba",
+      nombre: "Imprenta de prueba",
+    };
+    const el = document.createElement("div");
+    document.body.append(el);
+    nodos.push(el);
+    const root = createRoot(el);
+    try {
+      await act(async () =>
+        root.render(
+          <PermisosProvider
+            permisos={[
+              "acceso.por_vista",
+              "comercial.ordenes.gestionar",
+              "comercial.presupuestos.gestionar",
+            ]}
+          >
+            <NotificacionesProvider>
+              <PropuestaFicha
+                inicio={{ tipo, clienteId: cliente.id }}
+                initialClientes={[cliente]}
+              />
+            </NotificacionesProvider>
+          </PermisosProvider>,
+        ),
+      );
+      const esOT = tipo === "orden_trabajo";
+      expect(el.textContent).toContain(cliente.nombre);
+      expect(
+        el.querySelector(
+          '[aria-label="Tipo de documento"] [aria-checked="true"]',
+        )?.textContent,
+      ).toContain(esOT ? "Orden de trabajo" : "Presupuesto");
+      expect(el.querySelector("h1")?.textContent).toContain(
+        esOT ? "Nueva orden" : "Nuevo presupuesto",
+      );
+      expect(el.querySelector('[aria-current="page"]')?.textContent).toBe(
+        esOT ? "Nueva orden" : "Nuevo presupuesto",
+      );
     } finally {
       await act(async () => root.unmount());
     }

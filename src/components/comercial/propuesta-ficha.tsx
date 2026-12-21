@@ -414,6 +414,7 @@ function cargosDeOrden(orden?: OrdenTrabajoDetalle): PropuestaCargoDirecto[] {
 }
 
 type PropuestaFichaProps = {
+  inicio?: { clienteId: string; tipo: TipoPropuesta };
   initialClientes?: ClienteDetalle[];
   initialProductos?: ProductoListItem[];
   initialCargosDirectos?: CargoDirectoCatalogo[];
@@ -4972,6 +4973,7 @@ export function PropuestaFicha(props: PropuestaFichaProps) {
 }
 
 function PropuestaFichaContenido({
+  inicio,
   initialClientes = [],
   initialProductos = [],
   initialCargosDirectos = [],
@@ -5144,8 +5146,11 @@ function PropuestaFichaContenido({
     if (!recienConvertida) return;
     window.history.replaceState(null, "", window.location.pathname);
   }, [recienConvertida]);
-  const [tipo, setTipo] = React.useState<TipoPropuesta>(presupuestoBase ? "presupuesto" : permisoOrdenes ? "orden_trabajo" : "presupuesto");
+  const [tipo, setTipo] = React.useState<TipoPropuesta>(
+    presupuestoBase ? "presupuesto" : inicio?.tipo ?? (permisoOrdenes ? "orden_trabajo" : "presupuesto"),
+  );
   const ordenTipo = tipoMap[tipo];
+  const creandoPresupuesto = !orden && ordenTipo === "presupuesto";
   const mostrarPagos = orden ? puedeVerOrdenes || puedeVerCobros : ordenTipo === "orden" && puedeRegistrarCobros;
   const pagosARevisar = React.useSyncExternalStore(
     suscribirCobrosARevisar,
@@ -5309,7 +5314,9 @@ function PropuestaFichaContenido({
     paso: PanelEditorPaso;
   } | null>(null);
   const [panelSaving, setPanelSaving] = React.useState(false);
-  const [clienteId, setClienteId] = React.useState(orden?.clienteId ?? presupuestoBase?.clienteId ?? "");
+  const [clienteId, setClienteId] = React.useState(
+    orden?.clienteId ?? presupuestoBase?.clienteId ?? inicio?.clienteId ?? "",
+  );
   const clienteDespachoRef = React.useRef(clienteId);
   React.useEffect(() => {
     if (clienteDespachoRef.current !== clienteId) {
@@ -8437,10 +8444,16 @@ function PropuestaFichaContenido({
                   >
                     <span>Comercial</span>
                     <ChevronRightIcon />
-                    <Link href="/produccion/ordenes">Órdenes de trabajo</Link>
+                    {creandoPresupuesto ? (
+                      <Link href="/comercial/presupuestos">Presupuestos</Link>
+                    ) : (
+                      <Link href="/produccion/ordenes">Órdenes de trabajo</Link>
+                    )}
                     <ChevronRightIcon />
                     <span aria-current="page">
-                      {orden?.numero ?? (presupuestoBase ? `${presupuestoBase.numero} · Nueva versión ${presupuestoBase.version + 1}` : "Nueva orden")}
+                      {orden?.numero ?? (presupuestoBase
+                        ? `${presupuestoBase.numero} · Nueva versión ${presupuestoBase.version + 1}`
+                        : creandoPresupuesto ? "Nuevo presupuesto" : "Nueva orden")}
                     </span>
                   </nav>
                   {orden ? (
@@ -8459,10 +8472,7 @@ function PropuestaFichaContenido({
                   ) : (
                     <h1 className={workspaceStyles.title}>
                       <span className={workspaceStyles.titleText}>
-                        Nueva{" "}
-                        {ordenTipo === "orden"
-                          ? "orden de trabajo"
-                          : "propuesta"}
+                        {creandoPresupuesto ? "Nuevo presupuesto" : "Nueva orden de trabajo"}
                       </span>
                       {sinComprobante ? <ChipSinComprobante /> : null}
                     </h1>

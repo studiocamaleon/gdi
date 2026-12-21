@@ -27,12 +27,12 @@ body {
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  padding: 22px 20px 18px;
+  padding: 13px 16px;
   background: #fff;
   border-bottom: 1px solid var(--line);
 }
 .brand {
-  font-size: 32px;
+  font-size: 27px;
   font-weight: 800;
   letter-spacing: -1.7px;
   line-height: 1;
@@ -46,10 +46,10 @@ body {
   color: var(--muted);
   font-weight: 400;
   letter-spacing: 0;
-  margin-top: 8px;
+  margin-top: 4px;
 }
 main {
-  padding: 18px 16px;
+  padding: 12px 14px;
   max-width: 680px;
   margin: auto;
 }
@@ -144,7 +144,7 @@ p + p {
   overflow-wrap: anywhere;
 }
 .card h1 + p {
-  margin: 6px 0 14px;
+  margin: 4px 0 0;
 }
 label {
   display: block;
@@ -171,7 +171,7 @@ input {
   gap: 7px;
   font-size: 11px;
   color: var(--muted);
-  margin: 0 2px 14px;
+  margin: 0 2px 10px;
   overflow-wrap: anywhere;
 }
 .company::before {
@@ -185,7 +185,7 @@ input {
 .chat-card {
   border-left: 2px solid #e9a88b;
   padding-left: 12px;
-  margin-bottom: 20px;
+  margin-bottom: 14px;
 }
 .eyebrow {
   font-size: 9px;
@@ -267,19 +267,26 @@ form .fine {
 .contact-title {
   min-width: 0;
 }
-.contact .phone {
-  margin: 8px 0 12px;
-  font-variant-numeric: tabular-nums;
+.contact-heading:last-child {
+  margin-bottom: 0;
 }
-.contact .link-button {
-  width: 100%;
+.profile {
+  flex: none;
+  margin-left: auto;
+  color: #ad3512;
+  text-decoration: none;
+  font-size: 12px;
+  font-weight: 600;
+}
+.profile:hover {
+  text-decoration: underline;
 }
 .section-heading {
   display: flex;
   gap: 10px;
   align-items: center;
   justify-content: space-between;
-  margin: 23px 0 12px;
+  margin: 14px 0 9px;
 }
 .section-heading h2 {
   font-size: 14px;
@@ -375,4 +382,113 @@ footer {
   .order-top {
     flex-wrap: wrap;
   }
+}
+
+.balance,
+.quote,
+.production {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px 12px;
+  font-variant-numeric: tabular-nums;
+}
+.balance {
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  font-weight: 600;
+}
+.balance strong {
+  font-size: 19px;
+  letter-spacing: -0.4px;
+}
+.balance p,
+.quote p,
+.production p {
+  width: 100%;
+  font-weight: 400;
+}
+.due {
+  color: #ab3c17;
+}
+.settled {
+  color: #266445;
+}
+.quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+.quick-actions .link-button {
+  flex: 1 0 auto;
+  width: auto;
+  padding-inline: 7px;
+  color: #ad3512;
+  background: #fff7f2;
+  border-color: #f4d6c7;
+}
+.quote,
+.production {
+  font-size: 12px;
+}
+.quotes {
+  padding: 12px 14px;
+}
+.quotes summary {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.quotes summary .badge {
+  float: right;
+  min-width: 22px;
+  text-align: center;
+  font-size: 11px;
+}
+.quotes .quote {
+  border-top: 1px solid var(--line);
+  margin-top: 10px;
+  padding-top: 10px;
+}
+.quotes > .link-button {
+  margin-top: 12px;
+}
+.production {
+  margin-bottom: 12px;
+}
+.production progress {
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border: 0;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.production progress::-webkit-progress-bar {
+  background: #eeeae6;
+}
+.production progress::-webkit-progress-value {
+  background: #34755a;
+  border-radius: 6px;
+}
+.payments {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 3px 12px;
+  margin: 10px 0 0;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.payments dd {
+  text-align: right;
+  margin: 0;
+}
+.payments dt:last-of-type,
+.payments dd:last-of-type {
+  font-weight: 700;
 }

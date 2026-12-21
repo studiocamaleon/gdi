@@ -1,5 +1,26 @@
 # Validación de staging — historial
 
+## 2026-12-21 — Consulta de clientes desde WhatsApp Web
+
+La web, la API y ambos workers ejecutan `5439efc0024e6e5b194c6137c2927a22e0d4a5a8` del [PR #154](https://github.com/studiocamaleon/gdi/pull/154). El panel 0.4.0 muestra el saldo de toda la cuenta corriente. Para cada OT emitida entre las últimas diez indica el total, lo pagado y lo que falta pagar. También incluye presupuestos pendientes, avance de producción y accesos a una nueva OT o presupuesto con el cliente seleccionado.
+
+Pasaron las 147 pruebas locales y los diez controles de la revisión de código, incluidos [permisos y aislamiento](https://github.com/studiocamaleon/gdi/actions/runs/50844428694/job/156925035900), [contenedores](https://github.com/studiocamaleon/gdi/actions/runs/50844428737/job/156925014642) y [CodeQL](https://github.com/studiocamaleon/gdi/runs/156925242953). Las 329 migraciones ya estaban aplicadas. Se comprobó la revisión de los cuatro procesos, el funcionamiento de la web, la API y la base de datos, la carga de la página de inicio de sesión y el rechazo de consultas anónimas en el panel y en la API directa.
+
+Se probó el controlador desplegado con el plan de demostración y permisos de prueba. La cuenta corriente de una ficha ficticia con más de diez órdenes coincidió con el saldo global. La vista de la extensión procesó la respuesta del servidor. Para una OT de 100 mostró 40,25 pagados y 59,75 pendientes, con una de dos operaciones terminada y avance ponderado del 25 %. Se distinguieron la aprobación interna y la del cliente, se verificaron los dos accesos de creación y el selector por ID. También se probaron el crédito a favor, el número compartido y la restricción de importes. Se revirtió la transacción y se confirmó la ausencia de los datos de prueba.
+
+| Servicio | Imagen verificada | Imagen anterior | Recursos |
+|---|---|---|---|
+| Web | `sha256:515f5143af97ea305d647c80a6019ae30b7eb3cc5c7b9b4807a96efd175e64d6` | `sha256:7b81499588aa121fb08ca5b47fa173454f03b569ac890ca5f7f30c1d416bb32b` | 1 vCPU shared, 1024 MB |
+| API | `sha256:ff67c10d9396b93c64514e33a19e50a7f180018331abe658ff83a8250f012fe9` | `sha256:51e021a123a82575e29ad4472c7a296316716608c42149a764642d4679fd21cb` | 1 vCPU shared, 2048 MB |
+| Worker | `sha256:ff67c10d9396b93c64514e33a19e50a7f180018331abe658ff83a8250f012fe9` | `sha256:51e021a123a82575e29ad4472c7a296316716608c42149a764642d4679fd21cb` | 2 vCPU shared, 4096 MB |
+| Worker PDF | `sha256:ff67c10d9396b93c64514e33a19e50a7f180018331abe658ff83a8250f012fe9` | `sha256:51e021a123a82575e29ad4472c7a296316716608c42149a764642d4679fd21cb` | 1 vCPU shared, 1024 MB |
+| Generador PDF | `sha256:202cccf50639fc390b06535e98f322daba0f09dbbf7a4b6691f567eea23130bc` | `sha256:202cccf50639fc390b06535e98f322daba0f09dbbf7a4b6691f567eea23130bc` | 1 vCPU shared, 1024 MB |
+| Copiador | `sha256:d7fea1e72a9742a8f33df5296983be41ac30012dafbd878361b9fd737a8ef258` | `sha256:d7fea1e72a9742a8f33df5296983be41ac30012dafbd878361b9fd737a8ef258` | 1 vCPU shared, 512 MB |
+
+Se conservaron los recursos, el generador PDF y la imagen del copiador. Se protegió el código fuente con cifrado independiente por 31 días y se verificó el comprobante anterior de 2026-12-21T17:02:09.540Z. Se verificaron la firma y la integridad del manifiesto y el cierre de la copia posterior de 2026-12-21T17:18:00.576Z con el nuevo inventario. Estos controles no incluyen una restauración.
+
+Para revertir, usar los digest anteriores de web y API en el mismo entorno, incluido el de API en ambos workers, y actualizar el inventario del copiador. No hay cambios de esquema. En Chrome se puede recuperar la versión 0.3.1 del panel.
+
 ## 2026-12-20 — Comprobación conjunta antes de publicar
 
 La web, la API y ambos workers ejecutan `0abc9edceaf28eca526935934b68a3c352d83755` con Node 24.24.0. El lote autorizado incluye las dependencias de seguridad y la espera de materiales de los [PR #151](https://github.com/studiocamaleon/gdi/pull/151) y [PR #152](https://github.com/studiocamaleon/gdi/pull/152). La integración `8d81c7ab4` conserva la revisión ejecutada. Sólo difieren los registros operativos. Pasaron [permisos y aislamiento](https://github.com/studiocamaleon/gdi/actions/runs/50710048640/job/156478298727), [contenedores](https://github.com/studiocamaleon/gdi/actions/runs/50710048667/job/156478298567), [Grafo3D](https://github.com/studiocamaleon/gdi/actions/runs/50710048640/job/156478298445), [CodeQL](https://github.com/studiocamaleon/gdi/runs/156478451186) y [Vercel](https://vercel.com/camaleon/grafoprint-web/rEKwv6fxhMkNMxs1soFdtEgGuadv).
