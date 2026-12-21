@@ -92,13 +92,35 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   }
   if (sender.url !== chrome.runtime.getURL("sidepanel.html") || sender.tab)
     return;
-  if (message.type !== "grafo:context" || !Number.isInteger(message.windowId))
+  const incoming = message.type === "grafo:read-incoming";
+  if (
+    (!incoming && message.type !== "grafo:context") ||
+    !Number.isInteger(message.windowId)
+  )
     return;
   (async () => {
     const [tab] = await chrome.tabs.query({
       active: true,
       windowId: message.windowId,
     });
+    if (incoming) {
+      if (
+        !tab ||
+        tab.id !== message.tabId ||
+        !isWhatsApp(tab.url) ||
+        typeof message.key !== "string" ||
+        !message.key
+      )
+        return null;
+      return chrome.tabs.sendMessage(
+        tab.id,
+        {
+          type: "grafo:read-incoming",
+          key: message.key,
+        },
+        { frameId: 0 },
+      );
+    }
     if (!tab || !isWhatsApp(tab.url)) return { tabId: null, chat: null };
     try {
       const chat = await chrome.tabs.sendMessage(
@@ -110,7 +132,9 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     } catch {
       return { tabId: tab.id, chat: null, reload: true };
     }
-  })().then(respond, () => respond({ tabId: null, chat: null }));
+  })().then(respond, () =>
+    respond(incoming ? null : { tabId: null, chat: null }),
+  );
   return true;
 });
 

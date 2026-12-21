@@ -101,7 +101,7 @@
           <div id="auto-log"></div>
         </details>
         <details>
-          <summary>Estado de detección · v0.5.0</summary>
+          <summary>Estado de detección · v0.6.0</summary>
           <p id="detection-diagnostic" class="fine muted">Esperando un chat.</p>
         </details>
       </section>
@@ -131,6 +131,54 @@
       </section>
       <div id="notice" class="notice" role="status" aria-live="polite"></div>
       <div id="actions" class="actions"></div>
+      <details class="card copilot" id="copilot" hidden>
+        <summary>Copiloto comercial <span class="badge">IA</span></summary>
+        <div class="section-heading">
+          <label for="copilot-input">Consulta del cliente</label>
+          <button class="text-button" id="copilot-read" type="button">
+            Traer último mensaje
+          </button>
+        </div>
+        <textarea
+          id="copilot-input"
+          rows="4"
+          maxlength="1200"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="Pegá o escribí el pedido que querés interpretar."
+          aria-describedby="copilot-help"
+        ></textarea>
+        <p class="fine muted" id="copilot-help">
+          Eliminá datos personales y bancarios. Al generar, solo este texto se
+          comparte con OpenAI. Cada consulta tiene costo.
+        </p>
+        <button class="primary" id="copilot-generate" type="button" disabled>
+          Generar sugerencia
+        </button>
+        <p id="copilot-status" class="fine" role="status"></p>
+        <div id="copilot-output" hidden>
+          <strong id="copilot-intent"></strong>
+          <p id="copilot-summary"></p>
+          <p class="muted" id="copilot-missing"></p>
+          <label for="copilot-draft">Respuesta sugerida</label>
+          <textarea
+            id="copilot-draft"
+            rows="5"
+            autocomplete="off"
+            spellcheck="false"
+          ></textarea>
+          <p class="fine muted">
+            Revisá el borrador. No se envía a WhatsApp ni modifica órdenes o
+            cobros.
+          </p>
+          <button class="secondary" type="button" id="copilot-copy">
+            Copiar respuesta
+          </button>
+        </div>
+        <button class="text-button" id="copilot-clear" type="button">
+          Limpiar
+        </button>
+      </details>
       <div id="results" aria-live="polite"></div>
     </main>
     <footer>Grafoprint · WhatsApp Web</footer>

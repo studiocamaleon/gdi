@@ -1,3 +1,4 @@
+import { installCopilot } from "./copiloto.js";
 import { installAutomaticosPanel } from "./automaticos-panel.js";
 import {
   grafoOrigin,
@@ -9,6 +10,15 @@ import { element, link, renderResults } from "./render.js";
 
 const $ = (id) => document.getElementById(id);
 const requests = new LatestRequest();
+const showCopilot = installCopilot((code) => {
+  if (code === 401) {
+    handleError(
+      new Error("Iniciá sesión en Grafoprint para usar el copiloto."),
+    );
+    return;
+  }
+  notice("El copiloto no está habilitado para esta sesión o extensión.", true);
+});
 // El paquete de consulta tiene una única conexión habilitada y de sólo lectura.
 const fixedOrigin = $("origin").hasAttribute("readonly")
   ? grafoOrigin($("origin").value)
@@ -37,7 +47,8 @@ function notice(text = "", error = false) {
   $("notice").textContent = text;
   $("notice").className = `notice${error ? " error" : ""}`;
 }
-function clearResults() {
+function clearResults(keepDraft = false) {
+  if (!keepDraft) showCopilot(null);
   sessionVersion += 1;
   requests.invalidate();
   $("results").replaceChildren();
@@ -140,11 +151,37 @@ function company(data) {
   lastCompany = data.empresa.id;
   $("company").textContent = data.empresa.nombre;
   $("company").hidden = false;
+  const chat = context?.chat;
+  const enabled =
+    data.copiloto === true &&
+    data.permisos.clientes &&
+    !context?.reload &&
+    context?.tabId &&
+    chat?.key &&
+    !chat.group;
+  showCopilot(
+    enabled
+      ? {
+          identity: JSON.stringify([
+            contextIdentity,
+            origin,
+            lastCompany,
+            manualPhone,
+            selectedClient,
+          ]),
+          empresaId: lastCompany,
+          tabId: context.tabId,
+          key: chat.key,
+          windowId,
+          origin,
+        }
+      : null,
+  );
 }
 async function load() {
   const quotesOpen = $("results").querySelector(".quotes")?.open;
   const previousCompany = lastCompany;
-  clearResults();
+  clearResults(true);
   if (!origin) {
     settings(true);
     notice("Conectá Grafoprint para consultar tus clientes.");
@@ -192,6 +229,7 @@ async function load() {
       notice();
       renderResults($("results"), data, origin, {
         selectClient: (id) => {
+          showCopilot(null);
           selectedClient = id;
           load();
         },
@@ -231,6 +269,7 @@ async function syncContext(force = false) {
     $("manual-details").open = false;
   }
   if (phoneChanged) {
+    showCopilot(null);
     selectedClient = "";
     manualPhone = "";
   }
@@ -321,6 +360,7 @@ $("phone-form").addEventListener("submit", (event) => {
   if (!context?.chat || context.chat.group) return;
   try {
     manualPhone = phoneInput($("phone").value);
+    showCopilot(null);
     selectedClient = "";
     $("chat-phone").textContent = `${manualPhone} · Ingresado manualmente`;
     load();
@@ -371,8 +411,11 @@ async function start() {
     try {
       const session = await api("sesion");
       if (version !== sessionVersion) return;
-      if (lastCompany && session.empresa.id !== lastCompany)
+      if (lastCompany && session.empresa.id !== lastCompany) {
+        showCopilot(null);
         selectedClient = "";
+      }
+      if (!session.copiloto || !session.permisos.clientes) showCopilot(null);
       await syncContext(true);
     } catch (error) {
       if (version === sessionVersion) handleError(error);
@@ -380,6 +423,7 @@ async function start() {
   }, 30000);
 }
 window.addEventListener("pagehide", () => {
+  showCopilot(null);
   clearInterval(poll);
   requests.invalidate();
 });

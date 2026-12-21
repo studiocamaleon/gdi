@@ -40,6 +40,10 @@ function background(execute, tabs = []) {
       },
       tabs: {
         query: async () => tabs,
+        sendMessage: async (...args) => {
+          calls.push(args);
+          return "Mensaje de prueba";
+        },
         onUpdated: event("updated"),
         onActivated: event("activated"),
         onRemoved: event("removed"),
@@ -181,4 +185,33 @@ test("al navegar pierde el panel aunque Chrome oculte la nueva URL", async () =>
   );
   assert.equal(panels.get(7), null);
   assert.equal(actions.get(7), false);
+});
+
+test("sólo el panel puede pedir el texto de la pestaña activa de WhatsApp", async () => {
+  const tab = { id: 7, url: "https://web.whatsapp.com/" };
+  const bg = background(null, [tab]);
+  const panel = { id: "grafo", url: "chrome-extension://grafo/sidepanel.html" };
+  const message = {
+    type: "grafo:read-incoming",
+    windowId: 1,
+    tabId: tab.id,
+    key: "chat",
+  };
+  for (const other of [sender, { ...panel, tab }, { ...panel, id: "otra" }]) {
+    assert.equal(bg.send(message, other, assert.fail), undefined);
+  }
+  const read = (changes = {}) =>
+    new Promise((resolve) => {
+      assert.equal(bg.send({ ...message, ...changes }, panel, resolve), true);
+    });
+  assert.equal(await read({ tabId: 8 }), null);
+  assert.equal(await read({ key: "" }), null);
+  assert.equal(bg.calls.length, 0);
+  assert.equal(await read(), "Mensaje de prueba");
+  assert.deepEqual(JSON.parse(JSON.stringify(bg.calls)), [
+    [7, { type: "grafo:read-incoming", key: "chat" }, { frameId: 0 }],
+  ]);
+  tab.url = "https://otro.example/";
+  assert.equal(await read(), null);
+  assert.equal(bg.calls.length, 1);
 });
