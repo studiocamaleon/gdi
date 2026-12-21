@@ -1,6 +1,17 @@
 # Grafo junto a WhatsApp Web
 
-Versión 0.3.1 de una extensión Chrome Manifest V3. Detecta automáticamente el teléfono del chat activo y muestra el cliente de Grafo y sus diez órdenes más recientes, con estado, fecha de entrega y acceso a la orden. Incluye teléfonos de contactos secundarios y selección de ficha cuando varias comparten número.
+Versión 0.4.0 para Chrome Manifest V3. Detecta el teléfono del chat individual y busca la ficha principal y sus contactos secundarios. Si el número se comparte, hay que elegir una ficha antes de ver sus datos.
+
+- **Cuenta corriente.** El saldo incluye todas las OT emitidas, comprobantes históricos sin OT, notas de crédito y cobros vigentes, incluidos los anticipos. Distingue deuda, cuenta al día y crédito a favor. Puede diferir de la suma de las diez órdenes visibles.
+- **Últimas órdenes.** Cada OT emitida con importe informa total, pagado aplicado y pendiente en la moneda de la empresa. Los borradores y las canceladas no generan deuda. Las OT en curso muestran las operaciones terminadas y el porcentaje calculado por el taller.
+- **Presupuestos por aprobar.** Desplegá la lista para distinguir la aprobación interna de la respuesta del cliente. Se muestran hasta diez versiones vigentes sin convertir, priorizando las que vencen antes.
+- **Nueva OT y Nuevo presupuesto.** Abren la ficha de creación en otra pestaña con cliente y tipo seleccionados. La web vuelve a verificar cliente activo, empresa y acceso. Se guarda únicamente desde Grafo.
+
+## Paquete de consulta para producción
+
+Desde la raíz del repositorio, con las dependencias de la extensión instaladas, ejecutá `npm --prefix apps/whatsapp-extension run consulta`. Se genera `build/Grafo-WhatsApp-0.4.0` sin reemplazar versiones instaladas. Este paquete sólo consulta la sesión y la ficha por GET en `https://app.grafoprint.com.ar`. Excluye los módulos de envío y el permiso de alarmas.
+
+Para tener las cuatro mejoras, desplegá la API y la web correspondientes antes de actualizar el panel. Con una API previa siguen disponibles los datos básicos. Los avisos automáticos descritos más abajo sólo aplican a la versión completa.
 
 ## Instalar para probar
 
@@ -53,11 +64,11 @@ La extensión pide acceso fijo únicamente a WhatsApp Web. El acceso al servidor
 
 Las consultas del panel usan `GET`; la configuración y la cola de avisos usan `PUT` y `POST`. Todas pasan por el BFF de Grafo, con cookies y sin caché. El BFF lee la cookie httpOnly existente y reenvía la autenticación al API. La extensión no accede al JWT ni guarda contraseñas o contenido de mensajes. En `chrome.storage.local` guarda la URL de Grafo, la vinculación del emisor y el estado del proceso; si se pierde una confirmación HTTP, conserva temporalmente el identificador, el token de reserva y el resultado de ese intento para confirmarlo sin reenviar. Los datos de clientes quedan en la memoria del panel, aislados de la página de WhatsApp.
 
-La API usa el tenant y los permisos efectivos de la sesión. Requiere `crm.ver` para buscar fichas. Para ver órdenes requiere alguno de `produccion.ver`, `comercial.ver`, `administracion.ver` o `administracion.gestionar`, igual que el listado de órdenes. No entrega importes, saldos, márgenes ni tokens públicos de seguimiento.
+La API comprueba la empresa y los permisos efectivos de la sesión. Requiere `whatsapp_web` y `crm.clientes.ver`. Los importes de cuenta corriente y OT se entregan con `administracion.cobrar.ver` y la función `cuentas_cobrar`. El progreso requiere acceso a órdenes y permiso del tablero o de órdenes comerciales. Los presupuestos requieren `comercial.presupuestos.ver` y la función `presupuestos`. Crear requiere la gestión del documento, las funciones correspondientes y una empresa operativa. El panel no recibe márgenes ni enlaces públicos.
 
 Se revalida la sesión mientras el panel está visible cada 30 segundos, además de cada consulta. Al cerrar sesión o perder permisos, desaparecen los resultados en la siguiente revalidación. Si hay bloqueo de cookies de terceros, Chrome puede impedir usar la sesión desde la extensión: verificá la sesión, el perfil y la configuración del sitio; esta versión no cambia las políticas de cookies ni incorpora otro método de autenticación.
 
-Endpoints de consulta de contactos:
+El panel consulta estos recursos de Grafo.
 
 - `GET /api/backend/chrome-whatsapp/sesion`
 - `GET /api/backend/chrome-whatsapp/contexto?telefono=%2B5492966123456`
@@ -70,6 +81,8 @@ npm --prefix apps/whatsapp-extension ci
 npm --prefix apps/whatsapp-extension test
 npm --prefix apps/api test -- --runInBand whatsapp-contexto.service.spec.ts integraciones/__tests__/telefono.spec.ts
 ```
+
+El test `whatsapp-contexto.integration.spec.ts` requiere PostgreSQL local con las migraciones aplicadas y `TEST_DATABASE_URL` apuntando a una base exclusiva terminada en `_test`. Contrasta el saldo del panel con la cuenta corriente de una empresa ficticia.
 
 Los tests de la extensión usan DOM y módulos de prueba. Verifican detección automática sin clics, equivalencias LID, chats homónimos, recuperación tras carga demorada, rechazo de respuestas viejas, permisos, enlaces y renderizado como texto. Los del backend cubren normalización, contactos secundarios, coincidencias ambiguas, aislamiento del tenant en las consultas y permisos. No modifican datos reales.
 

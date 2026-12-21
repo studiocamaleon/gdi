@@ -9,6 +9,18 @@ import { element, link, renderResults } from "./render.js";
 
 const $ = (id) => document.getElementById(id);
 const requests = new LatestRequest();
+// El paquete de consulta tiene una única conexión habilitada y de sólo lectura.
+const fixedOrigin = $("origin").hasAttribute("readonly")
+  ? grafoOrigin($("origin").value)
+  : "";
+function storedOrigin(value) {
+  if (!value || (fixedOrigin && value !== fixedOrigin)) return "";
+  try {
+    return grafoOrigin(value);
+  } catch {
+    return "";
+  }
+}
 let origin = "",
   context = null,
   contextIdentity = "",
@@ -53,6 +65,14 @@ function handleError(error) {
 }
 async function api(path, signal) {
   const base = origin;
+  if (
+    fixedOrigin &&
+    (base !== fixedOrigin ||
+      !(path === "sesion" || path.startsWith("contexto?")))
+  )
+    throw new Error(
+      "La versión de consulta sólo admite el panel de Grafoprint.",
+    );
   if (
     !(await chrome.permissions.contains({ origins: [permissionPattern(base)] }))
   ) {
@@ -120,6 +140,8 @@ function company(data) {
   $("company").hidden = false;
 }
 async function load() {
+  const quotesOpen = $("results").querySelector(".quotes")?.open;
+  const previousCompany = lastCompany;
   clearResults();
   if (!origin) {
     settings(true);
@@ -158,7 +180,7 @@ async function load() {
     );
     return;
   }
-  notice("Buscando contacto y órdenes…");
+  notice("Consultando la ficha del cliente…");
   const params = new URLSearchParams({ telefono: phone });
   if (selectedClient) params.set("clienteId", selectedClient);
   await requests.run(
@@ -173,6 +195,9 @@ async function load() {
         },
         refresh: () => syncContext(true),
       });
+      const quotes = $("results").querySelector(".quotes");
+      if (quotesOpen && previousCompany === data.empresa.id && quotes)
+        quotes.open = true;
     },
     handleError,
   );
@@ -228,7 +253,7 @@ $("connection-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   let next;
   try {
-    next = grafoOrigin($("origin").value);
+    next = fixedOrigin || grafoOrigin($("origin").value);
   } catch (error) {
     notice(error.message, true);
     return;
@@ -315,10 +340,10 @@ chrome.runtime.onMessage.addListener((message, sender) => {
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local" || !changes.grafoOrigin || connecting) return;
   clearResults();
-  origin = changes.grafoOrigin.newValue || "";
+  origin = storedOrigin(changes.grafoOrigin.newValue);
   selectedClient = "";
   lastCompany = null;
-  $("origin").value = origin;
+  $("origin").value = fixedOrigin || origin;
   syncContext(true).catch(handleError);
 });
 chrome.permissions.onRemoved.addListener(() => {
@@ -333,12 +358,8 @@ document.addEventListener("visibilitychange", () => {
 async function start() {
   windowId = (await chrome.windows.getCurrent()).id;
   const saved = await chrome.storage.local.get("grafoOrigin");
-  try {
-    origin = saved.grafoOrigin ? grafoOrigin(saved.grafoOrigin) : "";
-  } catch {
-    origin = "";
-  }
-  $("origin").value = origin || "http://localhost:3000";
+  origin = storedOrigin(saved.grafoOrigin);
+  $("origin").value = fixedOrigin || origin || "http://localhost:3000";
   $("disconnect").hidden = !origin;
   await syncContext(true);
   // Revalidar sesión y empresa detecta logout, cambio de empresa o permisos.
