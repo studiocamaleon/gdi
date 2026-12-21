@@ -1,4 +1,24 @@
 # Validación de staging — historial
+
+## 2026-12-20 — Comprobación conjunta antes de publicar
+
+La web, la API y ambos workers ejecutan `0abc9edceaf28eca526935934b68a3c352d83755` con Node 24.24.0. El lote autorizado incluye las dependencias de seguridad y la espera de materiales de los [PR #151](https://github.com/studiocamaleon/gdi/pull/151) y [PR #152](https://github.com/studiocamaleon/gdi/pull/152). La integración `8d81c7ab4` conserva la revisión ejecutada. Sólo difieren los registros operativos. Pasaron [permisos y aislamiento](https://github.com/studiocamaleon/gdi/actions/runs/50710048640/job/156478298727), [contenedores](https://github.com/studiocamaleon/gdi/actions/runs/50710048667/job/156478298567), [Grafo3D](https://github.com/studiocamaleon/gdi/actions/runs/50710048640/job/156478298445), [CodeQL](https://github.com/studiocamaleon/gdi/runs/156478451186) y [Vercel](https://vercel.com/camaleon/grafoprint-web/rEKwv6fxhMkNMxs1soFdtEgGuadv).
+
+Se repitió la prueba en la API desplegada. Las tres OT ficticias mantuvieron sus contadores y la alerta de [Resumen](https://staging.grafoprint.com.ar/reportes/resumen) identificó el faltante de seis placas. Con un proveedor ficticio y un plazo de tres días hábiles se asignaron las tres fechas y desapareció la alerta. Se comprobaron los límites de lectura de órdenes e inventario. En otro ensayo, el octavo fallo técnico pasó a revisión y un reintento manual reactivó sólo esa OT. Un segundo intento devolvió 409. Se revirtieron ambas transacciones y se verificó el estado original. Las esperas permitieron el reposo. Redis y PostgreSQL informaron cero pendientes ejecutables.
+
+Se verificaron las versiones en los cuatro procesos, 329 migraciones sin pendientes, 13 disparadores de reactivación, permisos, conexión, acceso anónimo, búsqueda por teléfono principal y secundario, separación de empresas, clientes recurrentes, costos, plantillas y grupos, SVG, PDF en memoria y transporte MCP. Se comprobó el contenido de la interfaz compilada y el servicio de alertas. No se usó una sesión interactiva ni se hicieron envíos ni cobros.
+
+| Servicio | Imagen verificada | Imagen anterior | Recursos |
+|---|---|---|---|
+| Web | `sha256:7b81499588aa121fb08ca5b47fa173454f03b569ac890ca5f7f30c1d416bb32b` | `sha256:41b1a64bf0ffa3911a8bd98c21a58cd7432b2e78a26c77cf39b2df75d2bba19b` | 1 vCPU shared, 1024 MB |
+| API | `sha256:51e021a123a82575e29ad4472c7a296316716608c42149a764642d4679fd21cb` | `sha256:99afe8397ed53772aa26517f9e5d7f9726a66e932ab02fa918104aa9743fcad1` | 1 vCPU shared, 2048 MB |
+| Worker | `sha256:51e021a123a82575e29ad4472c7a296316716608c42149a764642d4679fd21cb` | `sha256:99afe8397ed53772aa26517f9e5d7f9726a66e932ab02fa918104aa9743fcad1` | 2 vCPU shared, 4096 MB |
+| Worker PDF | `sha256:51e021a123a82575e29ad4472c7a296316716608c42149a764642d4679fd21cb` | `sha256:99afe8397ed53772aa26517f9e5d7f9726a66e932ab02fa918104aa9743fcad1` | 1 vCPU shared, 1024 MB |
+| Generador PDF | `sha256:202cccf50639fc390b06535e98f322daba0f09dbbf7a4b6691f567eea23130bc` | `sha256:202cccf50639fc390b06535e98f322daba0f09dbbf7a4b6691f567eea23130bc` | 1 vCPU shared, 1024 MB |
+| Copiador | `sha256:d7fea1e72a9742a8f33df5296983be41ac30012dafbd878361b9fd737a8ef258` | `sha256:d7fea1e72a9742a8f33df5296983be41ac30012dafbd878361b9fd737a8ef258` | 1 vCPU shared, 512 MB |
+
+Se mantuvieron las imágenes existentes. El control previo a la promoción validó la firma y la integridad del comprobante del copiador de staging de 2026-12-21T01:02:09.246Z. La reversión de staging está descrita en el registro de espera de materiales que sigue.
+
 ## 2026-12-20 — Órdenes en espera de materiales
 
 La web, la API y los dos workers ejecutan `0abc9edceaf28eca526935934b68a3c352d83755`. Este candidato de staging combina la revisión `b9b78762612211191fb4e77667573aa066d2e4a2` del [PR #152](https://github.com/studiocamaleon/gdi/pull/152) con la revisión de seguridad `cbec98918659ff5eecc363c2f3fb4a2454f85610` del [PR #151](https://github.com/studiocamaleon/gdi/pull/151). Ambos PR conservan su base independiente en main. La revisión combinada se guardó cifrada en la custodia de staging con retención de 31 días. Producción quedó sin cambios.

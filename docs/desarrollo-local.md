@@ -1,8 +1,8 @@
 # Desarrollo local
 
-## Base de trabajo después de integrar Nueva OT y clientes
+## Base de trabajo con seguridad y espera de materiales
 
-La carpeta principal es la base habitual de desarrollo. La aplicación publicada ejecuta `19b62bb2cdcc1451e117582624acdf1d9e567d29` del [PR #150](https://github.com/studiocamaleon/gdi/pull/150). [Registro de producción](../deploy/produccion/VALIDACION.md).
+La carpeta principal es la base habitual de desarrollo. La aplicación publicada ejecuta `0abc9edceaf28eca526935934b68a3c352d83755` de los [PR #151](https://github.com/studiocamaleon/gdi/pull/151) y [PR #152](https://github.com/studiocamaleon/gdi/pull/152). [Registro de producción](../deploy/produccion/VALIDACION.md).
 
 En la Mac de desarrollo, el lanzador privado `Abrir-Grafoprint-local.command` arranca la rama actual de la carpeta principal: web en `localhost:3000`, API en `127.0.0.1:3001`, base habitual `gdi_saas` en el puerto 5436. Comprueba las conexiones locales, conserva los datos y sólo aplica migraciones revisadas. No copia accesos de staging o producción. Usa Node 24, límites de memoria, tareas programadas y envíos externos desactivados; no inicia workers. Los servicios existentes de Docker mantienen sus recursos.
 

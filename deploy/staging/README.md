@@ -1,6 +1,8 @@
 # Preparación de staging de Grafoprint
 
-> **Estado vigente al 20/12/2026.** La web, la API y ambos workers ejecutan `cbec98918` del [PR #151](https://github.com/studiocamaleon/gdi/pull/151) con Node 24.24.0. La actualización de dependencias está en staging para probar [Nueva OT](https://staging.grafoprint.com.ar/comercial/crear-propuesta) y [Resumen](https://staging.grafoprint.com.ar/reportes/resumen). [Pruebas, imágenes y reversión](VALIDACION.md).
+> **Estado vigente al 20/12/2026.** La web, la API y los dos workers ejecutan `0abc9edce` con Node 24.24.0 de los [PR #151](https://github.com/studiocamaleon/gdi/pull/151) y [PR #152](https://github.com/studiocamaleon/gdi/pull/152). [Resumen](https://staging.grafoprint.com.ar/reportes/resumen) identifica las OT que esperan materiales y las que requieren revisión tras ocho fallos técnicos. [Pruebas, imágenes y reversión](VALIDACION.md).
+
+> **Publicación anterior del 20/12/2026.** La web, la API y ambos workers ejecutan `cbec98918` del [PR #151](https://github.com/studiocamaleon/gdi/pull/151) con Node 24.24.0. La actualización de dependencias está en staging para probar [Nueva OT](https://staging.grafoprint.com.ar/comercial/crear-propuesta) y [Resumen](https://staging.grafoprint.com.ar/reportes/resumen). [Pruebas, imágenes y reversión](VALIDACION.md).
 
 > **Publicación anterior del 20/12/2026.** La web, la API y ambos workers ejecutan `19b62bb2c` del [PR #150](https://github.com/studiocamaleon/gdi/pull/150). [Nueva OT](https://staging.grafoprint.com.ar/comercial/crear-propuesta) incluye búsqueda por teléfono, controles de emisión, costos, materiales, grupos, plantillas y planificación. [Resumen](https://staging.grafoprint.com.ar/reportes/resumen) identifica a los clientes recurrentes que superan el plazo sin compras. [Pruebas, imágenes y reversión](VALIDACION.md).
 
