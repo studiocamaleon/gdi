@@ -214,6 +214,14 @@ El [piloto interno de WhatsApp](../../docs/meta-cloud-piloto.md) ya tiene códig
 
 La [recepción visible del piloto](../../docs/meta-recepcion-piloto.md) está preparada en el [PR #5](https://github.com/studiocamaleon/gdi/pull/5), dependiente del PR #4. Su migración ya forma parte del historial de staging. El Inbox del PR #7 amplía ese trabajo; consultar VALIDACION.md para distinguir los ensayos reales de los locales y los pendientes de coexistencia.
 
+### Prueba de la extensión de WhatsApp
+
+Usá un perfil aislado de Chrome y una carpeta exclusiva de ensayo. El paquete de producción apunta a la web de producción. Para ensayar, generá una copia de consulta y cambiá el origen de Grafoprint por `https://staging.grafoprint.com.ar` en el manifiesto y en el campo de conexión de esa copia. Conservá la política de seguridad y el alcance de permisos. Comprobá el destino antes de iniciar sesión.
+
+Autorizá en `GRAFO_WHATSAPP_EXTENSION_IDS` de la web de staging únicamente los ID aprobados para este entorno. El ID de una extensión descomprimida puede cambiar al mover su carpeta. Conservá los ID fuera de Git. La web y la API de producción requieren su propio despliegue y la web usa la lista de producción.
+
+Con una cuenta y un cliente ficticios, verificá la detección del chat, el cliente y el canal WhatsApp en **Crear OT**. Emití una orden de prueba sin facturar ni enviar mensajes. Registrá un cobro parcial de esa OT y otro desde la ficha. Contrastá los importes de la extensión con la orden y la cuenta corriente después de cada confirmación. El cambio de chat debe cerrar el formulario anterior. En producción limitá la comprobación a lecturas.
+
 ## Referencias consultadas
 
 - [Next.js: salida standalone](https://nextjs.org/docs/app/api-reference/config/next-config-js/output).
