@@ -790,9 +790,11 @@ export function CobroFormulario({
             <div className="arc-tc f">
               <div className="l">Bruto cobrado</div>
               <div className="v">{fmt(bruto)}</div>
-              {/* El sistema imputa el cobro a las facturas impagas de la orden
-                  (FIFO); lo que sobra queda a cuenta del cliente. */}
-              <div className="sub">Se imputa a la orden</div>
+              <div className="sub">
+                {limitarAlSaldo
+                  ? "Se imputa a la orden"
+                  : "Pago general del cliente"}
+              </div>
             </div>
             <div className="arc-tc n">
               <div className="l">Neto antes de retenciones</div>
