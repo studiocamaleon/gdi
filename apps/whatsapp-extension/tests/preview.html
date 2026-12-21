@@ -3,19 +3,19 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Grafo · Vista de prueba del panel</title>
+    <title>Grafoprint · Vista de prueba del panel</title>
     <link rel="stylesheet" href="../src/panel.css" />
     <style>
       body {
         max-width: 380px;
         margin: 24px auto;
         border: 1px solid var(--line);
-        border-radius: 16px;
-        overflow: hidden;
+        border-radius: 8px;
+        overflow: clip visible;
         box-shadow: 0 12px 50px #35261912;
       }
       html {
-        background: #e9e6e0;
+        background: var(--secondary);
       }
       .preview-label {
         text-align: center;
@@ -28,19 +28,13 @@
   </head>
   <body>
     <div class="preview-label">VISTA DE PRUEBA · DATOS FICTICIOS</div>
-    <header class="topbar">
-      <div class="brand">
-        grafo<span class="brand-dot">.</span
-        ><small>Junto a tu conversación</small>
-      </div>
-      <button class="icon-button" aria-label="Configurar conexión">⚙</button>
-    </header>
+    <header></header>
     <main>
       <div class="company">Gráfica de ejemplo</div>
       <section class="chat-card">
-        <div class="eyebrow">CHAT ACTUAL</div>
+        <div class="eyebrow">Chat actual</div>
         <div class="chat-name">María · Estudio Norte</div>
-        <div class="muted fine">+54 9 2966 123456</div>
+        <div class="muted fine">+54 9 11 5550 0001</div>
         <details>
           <summary>Ingresar teléfono manualmente</summary>
           <p class="fine muted">Vista de prueba sin conexión.</p>
@@ -48,7 +42,7 @@
       </section>
       <div id="results"></div>
     </main>
-    <footer>Contacto y órdenes · Grafo</footer>
+    <footer>Grafoprint · WhatsApp Web</footer>
     <script type="module" src="preview.js"></script>
   </body>
 </html>

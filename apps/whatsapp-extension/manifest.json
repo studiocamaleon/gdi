@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Grafo · WhatsApp",
-  "description": "Consultá clientes, saldos, presupuestos y el avance de las órdenes de Grafo junto a tu chat de WhatsApp Web.",
-  "version": "0.4.0",
+  "name": "Grafoprint · WhatsApp",
+  "description": "Consultá clientes, saldos, presupuestos y el avance de las órdenes de Grafoprint junto a tu chat de WhatsApp Web.",
+  "version": "0.5.0",
   "minimum_chrome_version": "116",
   "permissions": ["sidePanel", "storage", "scripting", "alarms"],
   "host_permissions": ["https://web.whatsapp.com/*"],
@@ -11,9 +11,20 @@
     "http://localhost/*",
     "http://127.0.0.1/*"
   ],
+  "icons": {
+    "16": "assets/icon-16.png",
+    "32": "assets/icon-32.png",
+    "48": "assets/icon-48.png",
+    "128": "assets/icon-128.png"
+  },
   "action": {
+    "default_icon": {
+      "16": "assets/icon-16.png",
+      "32": "assets/icon-32.png",
+      "48": "assets/icon-48.png"
+    },
     "default_state": "disabled",
-    "default_title": "Abrir Grafo junto a WhatsApp"
+    "default_title": "Abrir Grafoprint junto a WhatsApp"
   },
   "background": {
     "service_worker": "src/background.js",

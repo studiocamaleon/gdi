@@ -58,7 +58,7 @@ function handleError(error) {
   notice(error.message, true);
   if (origin) {
     $("actions").append(
-      link(origin, "/", "Abrir Grafo e iniciar sesión ↗"),
+      link(origin, "/", "Abrir Grafoprint e iniciar sesión ↗"),
       button("Reintentar", () => syncContext(true)),
     );
   }
@@ -87,7 +87,7 @@ async function api(path, signal) {
   const timeout = setTimeout(
     () =>
       controller.abort(
-        new Error("Grafo tardó demasiado en responder. Volvé a intentar."),
+        new Error("Grafoprint tardó demasiado en responder. Volvé a intentar."),
       ),
     15000,
   );
@@ -104,8 +104,8 @@ async function api(path, signal) {
     if (signal?.aborted) throw error;
     throw new Error(
       controller.signal.aborted
-        ? "Grafo tardó demasiado en responder. Volvé a intentar."
-        : "No se pudo conectar con Grafo. Revisá la dirección y que la app esté funcionando.",
+        ? "Grafoprint tardó demasiado en responder. Volvé a intentar."
+        : "No se pudo conectar con Grafoprint. Revisá la dirección y que la app esté funcionando.",
     );
   } finally {
     clearTimeout(timeout);
@@ -113,25 +113,27 @@ async function api(path, signal) {
   }
   if (response.status === 401)
     throw new Error(
-      "Iniciá sesión en Grafo desde este perfil de Chrome y volvé a intentar.",
+      "Iniciá sesión en Grafoprint desde este perfil de Chrome y volvé a intentar.",
     );
   if (response.status === 403)
     throw new Error(
-      "Tu usuario no tiene permiso para consultar estos datos de Grafo.",
+      "Tu usuario no tiene permiso para consultar estos datos de Grafoprint.",
     );
   if (response.status === 429)
     throw new Error(
-      "Grafo recibió demasiadas consultas. Esperá un minuto y volvé a intentar.",
+      "Grafoprint recibió demasiadas consultas. Esperá un minuto y volvé a intentar.",
     );
   if (response.status === 404 && selectedClient) selectedClient = "";
   if (!response.ok)
     throw new Error(
       response.status === 400
         ? "El teléfono no es válido. Revisá el código de país y de área."
-        : "No pudimos consultar Grafo. Comprobá que la app y su API estén disponibles.",
+        : "No pudimos consultar Grafoprint. Comprobá que la app y su API estén disponibles.",
     );
   if (!response.headers.get("content-type")?.includes("application/json"))
-    throw new Error("La dirección no responde como Grafo. Revisá la conexión.");
+    throw new Error(
+      "La dirección no responde como Grafoprint. Revisá la conexión.",
+    );
   return response.json();
 }
 function company(data) {
@@ -145,7 +147,7 @@ async function load() {
   clearResults();
   if (!origin) {
     settings(true);
-    notice("Conectá Grafo para consultar tus clientes.");
+    notice("Conectá Grafoprint para consultar tus clientes.");
     return;
   }
   const phone = manualPhone || context?.chat?.phone;
@@ -270,7 +272,7 @@ $("connection-form").addEventListener("submit", async (event) => {
   try {
     if (!(await permission))
       throw new Error(
-        "Chrome necesita acceso a esa dirección para conectar Grafo.",
+        "Chrome necesita acceso a esa dirección para conectar Grafoprint.",
       );
     const previousOrigin = origin;
     origin = next;
@@ -312,7 +314,7 @@ $("disconnect").addEventListener("click", async () => {
     });
   $("disconnect").hidden = true;
   connecting = false;
-  notice("Grafo está desconectado.");
+  notice("Grafoprint está desconectado.");
 });
 $("phone-form").addEventListener("submit", (event) => {
   event.preventDefault();

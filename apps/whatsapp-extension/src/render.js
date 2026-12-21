@@ -38,11 +38,11 @@ export function renderResults(root, data, origin, { selectClient, refresh }) {
     root.append(
       element(
         "div",
-        "No encontramos este teléfono en los clientes ni en sus contactos de Grafo.",
+        "No encontramos este teléfono en los clientes ni en sus contactos de Grafoprint.",
         "card muted",
       ),
     );
-    root.append(link(origin, "/clientes", "Ver clientes en Grafo ↗"));
+    root.append(link(origin, "/clientes", "Ver clientes en Grafoprint ↗"));
     return;
   }
   const client = data.cliente;
@@ -63,7 +63,7 @@ export function renderResults(root, data, origin, { selectClient, refresh }) {
   );
   const title = element("div", undefined, "contact-title");
   title.append(
-    element("div", "CLIENTE EN GRAFO", "eyebrow"),
+    element("div", "Cliente en Grafoprint", "eyebrow"),
     element("h1", client.nombre),
   );
   if (client.razonSocial && client.razonSocial !== client.nombre)
@@ -74,7 +74,7 @@ export function renderResults(root, data, origin, { selectClient, refresh }) {
     "Ficha ↗",
     "profile",
   );
-  profile.setAttribute("aria-label", "Abrir ficha en Grafo");
+  profile.setAttribute("aria-label", "Abrir ficha en Grafoprint");
   heading.append(title, profile);
   card.append(heading);
   if (!client.activo) card.append(element("span", "Cliente inactivo", "badge"));
@@ -269,7 +269,7 @@ function renderQuotes(root, { pendientes, hayMas }, origin, money) {
   }
   if (hayMas)
     quotes.append(
-      link(origin, "/comercial/presupuestos", "Ver más en Grafo ↗"),
+      link(origin, "/comercial/presupuestos", "Ver más en Grafoprint ↗"),
     );
   root.append(quotes);
 }

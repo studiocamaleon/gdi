@@ -114,3 +114,45 @@ test("permiso exacto al conectar, una consulta GET, sin envíos, desconexión y 
     window.dispatchEvent(new window.Event("pagehide"));
   }
 });
+
+test("la edición de consulta conserva la marca local y el panel por pestaña", async (t) => {
+  const temp = await mkdtemp(join(tmpdir(), "panel-marca-"));
+  t.after(() => rm(temp, { recursive: true, force: true }));
+  const folder = await packageReadOnly(temp);
+  const asset = (name) => readFile(join(folder, name));
+  const manifest = JSON.parse(await asset("manifest.json"));
+  assert.equal(manifest.side_panel, undefined);
+  assert.equal(manifest.action.default_state, "disabled");
+  assert.match(manifest.name, /^Grafoprint/);
+  for (const size of [16, 32, 48, 128]) {
+    const path = manifest.icons[size];
+    if (size < 128) assert.equal(manifest.action.default_icon[size], path);
+    const png = await asset(path);
+    assert.equal(png.toString("ascii", 1, 4), "PNG");
+    assert.equal(png.readUInt32BE(16), size);
+    assert.equal(png.readUInt32BE(20), size);
+  }
+  assert.equal(
+    (await asset("assets/geist-latin.woff2")).toString("ascii", 0, 4),
+    "wOF2",
+  );
+  assert.match(String(await asset("assets/OFL.txt")), /SIL Open Font License/i);
+  const { document } = parseHTML(String(await asset("sidepanel.html")));
+  assert.equal(
+    document.querySelector(".wordmark").textContent.trim(),
+    "grafoprint.",
+  );
+  assert.equal(document.querySelectorAll(".brand-mark svg circle").length, 3);
+  assert.match(
+    document.querySelector(".brand small").textContent,
+    /Solo consulta/,
+  );
+  assert.ok(
+    document
+      .querySelector("#settings")
+      .textContent.includes("v" + manifest.version),
+  );
+  const css = String(await asset("src/panel.css"));
+  assert.match(css, /\.\.\/assets\/geist-latin\.woff2/);
+  assert.doesNotMatch(css, /@import|https?:/);
+});

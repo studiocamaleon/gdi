@@ -1,6 +1,6 @@
 // Genera la variante de consulta sin incluir módulos de envío ni permisos de alarmas.
 import assert from "node:assert/strict";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseHTML } from "linkedom";
@@ -11,7 +11,7 @@ const host = "https://app.grafoprint.com.ar";
 
 export async function packageReadOnly(directory) {
   const manifest = JSON.parse(await read("manifest.json"));
-  manifest.name = "Grafo · WhatsApp (consulta)";
+  manifest.name = "Grafoprint · WhatsApp (consulta)";
   manifest.version_name = manifest.version + " · Producción · Solo lectura";
   manifest.permissions = ["sidePanel", "storage", "scripting"];
   assert.deepEqual(manifest.host_permissions, ["https://web.whatsapp.com/*"]);
@@ -60,6 +60,13 @@ export async function packageReadOnly(directory) {
   await mkdir(join(destination, "src"));
   for (const [path, content] of Object.entries(files))
     await writeFile(join(destination, path), content, { flag: "wx" });
+  await mkdir(join(destination, "assets"));
+  for (const path of [
+    ...Object.values(manifest.icons),
+    "assets/geist-latin.woff2",
+    "assets/OFL.txt",
+  ])
+    await copyFile(join(root, path), join(destination, path));
   return destination;
 }
 

@@ -18,7 +18,7 @@ export function installAutomaticos() {
         origins: [permissionPattern(base)],
       }))
     )
-      throw new Error("Volvé a conectar la dirección de Grafo.");
+      throw new Error("Volvé a conectar la dirección de Grafoprint.");
     const response = await fetch(
       `${base}/api/backend/chrome-whatsapp/automaticos/${path}`,
       {
@@ -35,14 +35,14 @@ export function installAutomaticos() {
       },
     );
     if (response.status === 401)
-      throw new Error("Iniciá sesión en Grafo para continuar los avisos.");
+      throw new Error("Iniciá sesión en Grafoprint para continuar los avisos.");
     if (response.status === 403)
       throw new Error(
         "Los avisos automáticos necesitan una sesión de administrador.",
       );
     if (!response.ok)
       throw new Error(
-        "Grafo no autorizó la operación. Revisá la empresa y el equipo emisor.",
+        "Grafoprint no autorizó la operación. Revisá la empresa y el equipo emisor.",
       );
     return response.json();
   }
@@ -105,7 +105,9 @@ export function installAutomaticos() {
       if (state.tenantId !== config.tenantId)
         throw new Error("La sesión cambió de empresa. Reconectá los avisos.");
       if (state.pausado)
-        throw new Error("Los avisos de la empresa están pausados en Grafo.");
+        throw new Error(
+          "Los avisos de la empresa están pausados en Grafoprint.",
+        );
       if (
         state.modo !== "WHATSAPP_WEB" ||
         state.dispositivoId !== config.dispositivoId ||

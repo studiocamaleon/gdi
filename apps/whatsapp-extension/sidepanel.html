@@ -3,14 +3,29 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Grafo · WhatsApp</title>
+    <title>Grafoprint · WhatsApp</title>
     <link rel="stylesheet" href="src/panel.css" />
   </head>
   <body>
     <header class="topbar">
       <div class="brand">
-        grafo<span class="brand-dot">.</span
-        ><small>Junto a tu conversación</small>
+        <span class="brand-mark"
+          ><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path
+              d="M5.5 6.5H18L12 17.5Z"
+              stroke="currentColor"
+              stroke-width="1.4"
+            />
+            <circle cx="5.5" cy="6.5" r="2.2" fill="currentColor" />
+            <circle cx="18" cy="6.5" r="2.2" fill="currentColor" />
+            <circle cx="12" cy="17.5" r="2.2" fill="currentColor" /></svg
+        ></span>
+        <span>
+          <span class="wordmark" role="img" aria-label="Grafoprint"
+            >grafoprint<span class="brand-dot">.</span></span
+          >
+          <small>WhatsApp Web</small>
+        </span>
       </div>
       <button
         id="settings-toggle"
@@ -19,26 +34,42 @@
         aria-expanded="false"
         title="Configurar conexión"
       >
-        ⚙
+        <svg
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          aria-hidden="true"
+        >
+          <path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10" />
+          <circle cx="9" cy="6" r="2" />
+          <circle cx="15" cy="12" r="2" />
+          <circle cx="9" cy="18" r="2" />
+        </svg>
       </button>
     </header>
     <main>
       <section id="settings" class="card" hidden>
-        <h1>Conectá tu Grafo</h1>
-        <p class="muted">Usá la dirección donde iniciás sesión en Grafo.</p>
+        <h1>Conectá tu cuenta</h1>
+        <p class="muted">
+          Usá la dirección donde iniciás sesión en Grafoprint.
+        </p>
         <form id="connection-form">
-          <label for="origin">Dirección de Grafo</label>
+          <label for="origin">Dirección de Grafoprint</label>
           <input
             id="origin"
             type="url"
-            placeholder="https://tu-grafo.com"
+            placeholder="https://app.grafoprint.com.ar"
             required
             autocomplete="url"
           />
           <button class="primary" id="connect" type="submit">Conectar</button>
         </form>
         <p class="muted fine">
-          La conexión usa tu sesión de Grafo en este perfil de Chrome.
+          La conexión usa tu sesión de Grafoprint en este perfil de Chrome.
         </p>
         <button id="disconnect" class="text-button" type="button" hidden>
           Desconectar
@@ -70,13 +101,13 @@
           <div id="auto-log"></div>
         </details>
         <details>
-          <summary>Estado de detección · v0.4.0</summary>
+          <summary>Estado de detección · v0.5.0</summary>
           <p id="detection-diagnostic" class="fine muted">Esperando un chat.</p>
         </details>
       </section>
       <div id="company" class="company" hidden></div>
       <section id="chat" class="chat-card" hidden>
-        <div class="eyebrow">CHAT ACTUAL</div>
+        <div class="eyebrow">Chat actual</div>
         <div id="chat-name" class="chat-name"></div>
         <div id="chat-phone" class="muted fine"></div>
         <details id="manual-details">
@@ -87,7 +118,7 @@
               <input
                 id="phone"
                 type="tel"
-                placeholder="+54 9 2966 123456"
+                placeholder="+54 9 11 5550 0001"
                 required
                 autocomplete="off"
               /><button class="secondary" type="submit">Buscar</button>
@@ -102,7 +133,7 @@
       <div id="actions" class="actions"></div>
       <div id="results" aria-live="polite"></div>
     </main>
-    <footer>Contacto y órdenes · Grafo</footer>
+    <footer>Grafoprint · WhatsApp Web</footer>
     <script type="module" src="src/panel.js"></script>
   </body>
 </html>
