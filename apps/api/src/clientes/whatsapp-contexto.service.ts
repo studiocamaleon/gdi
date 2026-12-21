@@ -176,8 +176,14 @@ export class WhatsappContextoService {
       decisionCapacidad(contrato, clave, acceso);
     const tiene = (permiso: string) => auth.permisos?.has(permiso) === true;
     const crear = cliente.activo && plan('cotizacion').puedeOperar;
+    const cobrar =
+      cliente.activo &&
+      acceso.modo === 'operativo' &&
+      (tiene('administracion.cobrar') ||
+        tiene('administracion.cobrar.gestionar'));
     const permisos = {
       ...base,
+      registrarPago: cobrar && plan('cobros').puedeOperar,
       ordenes: base.ordenes && plan('ordenes').incluida,
       saldos:
         tiene('administracion.cobrar.ver') && plan('cuentas_cobrar').incluida,
@@ -204,6 +210,11 @@ export class WhatsappContextoService {
             cliente.id,
             permisos.saldos,
             tiene('produccion.tablero.ver') || tiene('comercial.ordenes.ver'),
+            cobrar && tiene('comercial.ordenes.ver')
+              ? permisos.registrarPago
+                ? 'general'
+                : 'continuidad'
+              : null,
           )
         : [];
       const saldo = permisos.saldos
@@ -278,6 +289,7 @@ export class WhatsappContextoService {
     clienteId: string,
     saldos = false,
     avance = false,
+    cobro: 'general' | 'continuidad' | null = null,
   ) {
     const ordenes = await db.ordenTrabajo.findMany({
       where: { tenantId, clienteId },
@@ -289,7 +301,8 @@ export class WhatsappContextoService {
         estado: true,
         fechaEntrega: true,
         createdAt: true,
-        ...(saldos && { total: true, cobradoTotal: true }),
+        ...((saldos || cobro) && { total: true, cobradoTotal: true }),
+        ...(cobro === 'continuidad' && { cobrosHabilitadosEmision: true }),
         ...(avance && { pasos: { select: pasosProgresoSelect } }),
         items: {
           where: { parentItemId: null },
@@ -315,6 +328,13 @@ export class WhatsappContextoService {
           cantidadUnidad: item.cantidadUnidad,
           cantidad: Number(item.cantidad),
         })),
+        // Mostrar la acción no habilita la lectura del saldo de la ficha.
+        ...(cobro &&
+          (cobro === 'general' || orden.cobrosHabilitadosEmision === true) &&
+          ESTADOS_OT_CON_CARGO.includes(orden.estado) &&
+          Number(orden.total) > Number(orden.cobradoTotal) && {
+            registrarPago: true,
+          }),
         ...(saldos &&
           orden.total != null &&
           ESTADOS_OT_CON_CARGO.includes(orden.estado) && {
