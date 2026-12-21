@@ -34,7 +34,7 @@ jobs:
             echo "::group::$directory"
             docker run --rm --read-only --tmpfs /tmp -e npm_config_cache=/tmp/npm-cache \
               -v "$GITHUB_WORKSPACE:/repo:ro" -w "/repo/$directory" \
-              node:24.21.0-bookworm-slim@sha256:0e0ff40c39bc087845bfb27465a0df4ea419520094bc35842ff83dd8cbe6f9b6 \
+              node:24.24.0-bookworm-slim@sha256:1e2a191da7ef812346099744c3eabe9206ad21fdde53e9c2f5d2eaa76aeb60e0 \
               npm audit --omit=dev --ignore-scripts --audit-level=high || failed=1
             echo "::endgroup::"
           done
