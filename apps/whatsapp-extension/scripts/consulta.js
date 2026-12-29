@@ -1,5 +1,6 @@
 // Genera la variante de consulta sin incluir módulos de envío ni permisos de alarmas.
 import assert from "node:assert/strict";
+import { createPublicKey } from "node:crypto";
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -11,6 +12,13 @@ const host = "https://app.grafoprint.com.ar";
 
 export async function packageReadOnly(directory) {
   const manifest = JSON.parse(await read("manifest.json"));
+  // Sólo el ZIP distribuido comparte identidad. Cargar la variante completa
+  // desde el repositorio nunca debe sustituir la instalación de producción.
+  const pem = await read("scripts/consulta-publica.pub");
+  assert.match(pem, /^-----BEGIN PUBLIC KEY-----/);
+  manifest.key = createPublicKey(pem)
+    .export({ type: "spki", format: "der" })
+    .toString("base64");
   manifest.name = "Grafoprint · WhatsApp";
   manifest.version_name = manifest.version + " · Producción · OT y cobros";
   manifest.permissions = ["sidePanel", "storage", "scripting"];

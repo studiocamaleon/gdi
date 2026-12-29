@@ -33,6 +33,7 @@ function setup(t) {
     errors = [];
   const runtime = {
     id,
+    getManifest: () => ({ version: "0.7.2" }),
     getURL: (path) => "chrome-extension://" + id + "/" + path,
     onConnect: event(),
   };
@@ -311,4 +312,71 @@ test("permite reintentar si Chrome no abre la ventana y revalida un guardado int
   await panel.onDisconnect.emit();
   assert.equal(count(), 1);
   assert(!form.active());
+});
+
+for (const accion of ["orden", "pago"]) {
+  test(
+    accion +
+      " avisa al vencer la espera y sólo admite la respuesta del nuevo intento",
+    async (t) => {
+      t.mock.timers.enable({ apis: ["setTimeout"] });
+      const { form, connect, frame, message, created, count, closed } =
+        setup(t);
+      await form.open(
+        origin,
+        data,
+        accion,
+        accion === "pago" ? data.ordenes[0] : undefined,
+      );
+      await connect();
+      const by = (id) => document.getElementById("operation-" + id);
+      const anterior = frame();
+      const origenAnterior = anterior.contentWindow;
+      t.mock.timers.tick(19999);
+      assert.ok(anterior.hidden);
+      t.mock.timers.tick(1);
+      assert.ok(!frame());
+      assert.equal(by("help").hidden, false);
+      assert.match(by("support").textContent, /a{32}/);
+      assert.doesNotMatch(
+        by("support").textContent,
+        /empresa|cliente|Prueba|example/,
+      );
+      by("retry").click();
+      by("retry").click();
+      await Promise.resolve();
+      assert.equal(created.length, 1);
+      assert.ok(frame() && frame() !== anterior);
+      assert.equal(frame().src, anterior.src);
+      const nuevo = {};
+      Object.defineProperty(frame(), "contentWindow", { value: nuevo });
+      message("listo", { source: origenAnterior });
+      assert.ok(frame().hidden);
+      message("listo", { source: nuevo, origin: "https://otro.example" });
+      assert.ok(frame().hidden);
+      message("listo", { source: nuevo });
+      assert.ok(!frame().hidden);
+      assert.ok(by("help").hidden);
+      message("guardando", { source: nuevo });
+      t.mock.timers.tick(21000);
+      by("retry").click();
+      await Promise.resolve();
+      assert.equal(frame().contentWindow, nuevo);
+      assert.equal(count(), 0);
+      assert.ok(!closed());
+    },
+  );
+}
+test("al reintentar sin acceso descarta el formulario sin enviar nada", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { form, connect, frame, permissions, closed, count } = setup(t);
+  await form.open(origin, data, "orden");
+  await connect();
+  t.mock.timers.tick(20000);
+  permissions.contains = async () => false;
+  document.getElementById("operation-retry").click();
+  await Promise.resolve();
+  assert.ok(!frame());
+  assert.ok(closed());
+  assert.equal(count(), 0);
 });

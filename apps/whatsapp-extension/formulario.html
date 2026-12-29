@@ -52,6 +52,35 @@
       Cargando el formulario de Grafoprint…
     </div>
     <div id="operation-body"></div>
+    <section id="operation-help" hidden aria-labelledby="operation-problem">
+      <div class="operation-card">
+        <h2 id="operation-problem" role="alert">El formulario no respondió</h2>
+        <p>
+          Comprobá que tu sesión de Grafoprint esté abierta en este perfil de
+          Chrome. Después volvé a intentar.
+        </p>
+        <div class="operation-actions">
+          <button type="button" class="primary" id="operation-retry">
+            Volver a intentar
+          </button>
+          <a
+            id="operation-login"
+            class="link-button"
+            target="_blank"
+            rel="noopener noreferrer"
+            >Abrir Grafoprint</a
+          >
+        </div>
+        <details>
+          <summary>Datos para soporte</summary>
+          <p>
+            Si el problema continúa, compartí sólo estos datos para revisar el
+            acceso de la extensión.
+          </p>
+          <code id="operation-support"></code>
+        </details>
+      </div>
+    </section>
     <script type="module" src="src/abrir-ventana.js"></script>
   </body>
 </html>

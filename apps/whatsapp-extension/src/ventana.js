@@ -9,7 +9,10 @@ export function startWindow() {
   const by = (id) => document.getElementById("operation-" + id);
   const close = by("close");
   const message = by("status");
-  let frame,
+  const help = by("help");
+  const retry = by("retry");
+  let formUrl,
+    frame,
     origin,
     ready = false,
     busy = false,
@@ -66,6 +69,7 @@ export function startWindow() {
       clearTimeout(timer);
       ready = true;
       message.hidden = true;
+      retry.disabled = true;
       frame.hidden = false;
       frame.focus();
     } else if (ready && (estado === "guardando" || estado === "libre")) {
@@ -81,16 +85,59 @@ export function startWindow() {
     } else if (ready && estado === "cancelar") requestClose();
   });
 
+  // Un reintento sólo repite la apertura de un formulario que nunca estuvo
+  // disponible. Una vez visible, las escrituras son exclusivas de la web.
+  function loadForm() {
+    if (closed || ready || frame) return;
+    help.hidden = true;
+    by("body").hidden = false;
+    message.hidden = false;
+    frame = document.createElement("iframe");
+    frame.title = by("title").textContent;
+    frame.hidden = true;
+    frame.referrerPolicy = "no-referrer";
+    frame.setAttribute(
+      "sandbox",
+      "allow-forms allow-scripts allow-same-origin allow-modals",
+    );
+    frame.src = formUrl;
+    by("body").replaceChildren(frame);
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (closed || ready) return;
+      // El aviso tardío del marco descartado ya no puede habilitar otro intento.
+      frame.remove();
+      frame = null;
+      by("body").hidden = true;
+      message.hidden = true;
+      by("support").textContent =
+        "Versión " +
+        chrome.runtime.getManifest().version +
+        "\nID " +
+        chrome.runtime.id;
+      help.hidden = false;
+      retry.disabled = false;
+      retry.focus();
+    }, 20000);
+  }
+  const hasAccess = () =>
+    chrome.permissions.contains({ origins: [permissionPattern(origin)] });
+  retry.addEventListener("click", async () => {
+    if (closed || ready || help.hidden || retry.disabled) return;
+    retry.disabled = true;
+    try {
+      if (!(await hasAccess())) return finish();
+      loadForm();
+    } catch {
+      finish();
+    }
+  });
+
   port.onMessage.addListener(async (data) => {
     if (closed || origin) return;
     try {
       origin = grafoOrigin(data.origin);
-      if (
-        !["orden", "pago"].includes(data.accion) ||
-        !(await chrome.permissions.contains({
-          origins: [permissionPattern(origin)],
-        }))
-      )
+      if (!["orden", "pago"].includes(data.accion) || !(await hasAccess()))
         return finish();
       if (closed) return;
       const query = new URLSearchParams({
@@ -106,21 +153,9 @@ export function startWindow() {
       by("title").textContent = title;
       by("client").textContent =
         data.cliente + (data.numero ? " · " + data.numero : "");
-      frame = document.createElement("iframe");
-      frame.title = title;
-      frame.hidden = true;
-      frame.referrerPolicy = "no-referrer";
-      frame.setAttribute(
-        "sandbox",
-        "allow-forms allow-scripts allow-same-origin allow-modals",
-      );
-      frame.src = origin + "/panel-whatsapp?" + query;
-      by("body").replaceChildren(frame);
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        message.textContent =
-          "No se pudo abrir el formulario. Revisá la sesión de Grafoprint y que esta extensión esté habilitada.";
-      }, 20000);
+      by("login").href = origin + "/";
+      formUrl = origin + "/panel-whatsapp?" + query;
+      loadForm();
     } catch {
       finish();
     }
