@@ -1,6 +1,6 @@
 # Grafoprint junto a WhatsApp Web
 
-Versión 0.7.1 para Chrome Manifest V3. Detecta el teléfono del chat individual y busca la ficha principal y sus contactos secundarios. Si el número se comparte, hay que elegir una ficha antes de ver sus datos.
+Versión 0.7.2 para Chrome Manifest V3. Detecta el teléfono del chat individual y busca la ficha principal y sus contactos secundarios. Si el número se comparte, hay que elegir una ficha antes de ver sus datos.
 
 - **Cuenta corriente.** El saldo incluye todas las OT emitidas, comprobantes históricos sin OT, notas de crédito y cobros vigentes, incluidos los anticipos. Distingue deuda, cuenta al día y crédito a favor. Puede diferir de la suma de las diez órdenes visibles.
 - **Últimas órdenes.** Cada OT emitida con importe informa total, pagado aplicado y pendiente en la moneda de la empresa. Los borradores y las canceladas no generan deuda. Las OT en curso muestran las operaciones terminadas y el porcentaje calculado por el taller.
@@ -15,10 +15,12 @@ Al pulsar **Crear OT** o **Registrar pago** se abre una ventana independiente, c
 
 Los formularios se cargan dentro de esa ventana de la extensión, fuera de la página de WhatsApp. Usan la sesión y las validaciones de la web de Grafoprint. La extensión no envía solicitudes de escritura ni recibe el formulario, los comprobantes o las credenciales. Comprueba el origen y la ventana de cada aviso de estado. Al guardar vuelve a consultar la ficha. Pulsá **Volver al chat** para cerrar la ventana. Cambiar de conversación o de empresa, o cerrar el panel, descarta el formulario y los cambios sin guardar. Un formulario ya confirmado puede terminar de procesarse aunque se cierre el panel. Si se interrumpe la conexión, actualizá la ficha antes de volver a intentar una operación.
 
+Si pasan 20 segundos sin que la web confirme la apertura, aparece **El formulario no respondió**. Usá **Abrir Grafoprint** para comprobar la sesión en el mismo perfil y después **Volver a intentar**. El reintento abre un formulario nuevo para el mismo cliente y descarta la respuesta anterior. Sólo está disponible antes de que se muestre el formulario. Si persiste el problema, en **Datos para soporte** están la versión y el ID de la extensión. Compartí sólo ese texto para evitar exponer información del cliente.
+
 ### Configuración de la web
 
 1. Desplegá la API y la web de esta versión antes de actualizar la extensión. La ruta privada `/panel-whatsapp` valida la sesión, la empresa, el cliente activo, el plan y los permisos. Para un cobro de OT también comprueba la relación de la orden con el cliente y su estado.
-2. En el servidor web, configurá `GRAFO_WHATSAPP_EXTENSION_IDS` con los ID autorizados de `chrome://extensions`, separados por comas. En instalaciones descomprimidas la ruta de instalación puede cambiar el ID. En producción limitá la lista a las instalaciones aprobadas. Sin configuración la web rechaza la incrustación.
+2. En el servidor web, configurá `GRAFO_WHATSAPP_EXTENSION_IDS` con los ID autorizados de `chrome://extensions`, separados por comas. La edición de producción 0.7.2 lleva una identidad estable. Las versiones anteriores y la variante de desarrollo pueden cambiar de ID al mover la carpeta. Conservá los ID anteriores durante la transición y mantené la lista específica de cada entorno fuera de Git. El ID identifica un origen para la ventana. La web sigue comprobando sesión, permisos y empresa. Sin configuración la web rechaza la incrustación.
 3. La política de seguridad sólo permite ese origen de extensión para el formulario solicitado. No agregues a WhatsApp a la lista de orígenes ni cambies las protecciones del resto de la aplicación. Mantené el permiso de acceso a Grafoprint que se concede al conectar el panel. Si la política de cookies impide recuperar la sesión, el formulario no estará disponible.
 4. Verificá que la ventana esté centrada y que dos clics no abran dos formularios. Comprobá con datos ficticios el alta de una OT por WhatsApp, un pago parcial y un cobro general. Verificá la confirmación, la actualización de saldo, el rechazo de operaciones no autorizadas y el cierre al cambiar de chat.
 
@@ -28,13 +30,21 @@ El panel se habilita por pestaña únicamente en `https://web.whatsapp.com/`. Al
 
 El encabezado reproduce `src/components/brand/grafoprint-brand.tsx` y usa los colores de `brand-theme.module.css`. El modo claro u oscuro sigue la preferencia del navegador. Los PNG del botón y del administrador de extensiones provienen de `src/app/icon.svg`. La fuente Geist se incluye localmente con [su licencia](assets/OFL.txt).
 
-Al actualizar una instalación descomprimida, conservá la carpeta que Chrome ya conoce. Después de reemplazar los archivos, en `chrome://extensions` pulsá **Recargar** en la tarjeta de Grafoprint y recargá la pestaña de WhatsApp Web. Así Chrome lee el manifiesto, los íconos y el controlador de pestañas nuevos.
+## Instalar el ZIP de producción en Windows o Mac
+
+1. Terminá o cancelá cualquier OT o cobro que tengas abierto. Descomprimí el ZIP en una carpeta permanente. Conservá la carpeta de la versión anterior durante la prueba.
+2. En `chrome://extensions`, desactivá la 0.7.1 si la tenés instalada. Activá **Modo de desarrollador**, elegí **Cargar descomprimida** y seleccioná la carpeta `Grafo-WhatsApp-0.7.2` que contiene `manifest.json`. Esta primera actualización cambia la identidad. Evitá ejecutar las dos versiones a la vez.
+3. Abrí Grafoprint y WhatsApp Web en el mismo perfil. Recargá la pestaña de WhatsApp, fijá el ícono nuevo, abrí el panel, pulsá **Conectar con Grafoprint** y autorizá el acceso a la web.
+4. Comprobá el cliente del chat. Abrí **Crear OT** y **Registrar pago** y cancelá cada formulario. Para esta comprobación no hace falta emitir ni cobrar.
+5. Si necesitás volver a la versión anterior, desactivá la nueva, reactivá la instalación anterior y recargá WhatsApp Web. En futuras actualizaciones que mantengan la misma clave, reemplazá los archivos en la carpeta instalada y usá **Recargar**.
 
 ## Paquete de producción sin envíos
 
-Desde la raíz del repositorio, con las dependencias de la extensión instaladas, ejecutá `npm --prefix apps/whatsapp-extension run consulta`. Se genera `build/Grafo-WhatsApp-0.7.1` sin reemplazar versiones instaladas. El panel consulta la sesión y la ficha por GET y abre en una ventana los formularios privados de `https://app.grafoprint.com.ar`. Excluye los módulos de envío y el permiso de alarmas.
+Desde la raíz del repositorio, ejecutá `npm --prefix apps/whatsapp-extension run consulta` con las dependencias instaladas. Se genera `build/Grafo-WhatsApp-0.7.2` sin reemplazar instalaciones existentes. Para distribuirlo, comprimí sólo esa carpeta. El panel consulta la sesión y la ficha por GET y abre los formularios privados de `https://app.grafoprint.com.ar`. Excluye los módulos de envío y el permiso de alarmas.
 
-Los avisos automáticos descritos más abajo sólo aplican a la versión completa.
+El empaquetador utiliza [la clave pública de distribución](scripts/consulta-publica.pub) para definir `key` en el manifiesto generado. La identidad del ZIP permanece estable entre versiones, perfiles y carpetas mientras se conserve la clave. La huella está cubierta por una prueba para detectar cambios involuntarios. El ZIP no contiene material privado. Una futura publicación en Chrome Web Store deberá verificar la identidad asignada por la tienda y preparar la transición si difiere.
+
+La variante completa conserva su identidad de desarrollo para evitar reemplazar la edición de producción. Los avisos automáticos descritos más abajo sólo aplican a la variante completa.
 
 ## Instalar para probar
 

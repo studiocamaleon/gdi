@@ -1,5 +1,14 @@
 # Validación de producción
 
+## 2026-12-29 — Formularios de WhatsApp en Windows y Mac
+
+La instalación de Windows 0.7.1 podía consultar la ficha pero su ID faltaba en la lista que permite mostrar los formularios. Con autorización se actualizó únicamente `GRAFO_WHATSAPP_EXTENSION_IDS` en la máquina web de producción. Primero se agregó Windows conservando Mac. Tras las pruebas locales se incorporó el origen común del ZIP 0.7.2 conservando los dos anteriores.
+
+- **Producción.** Tras cada reinicio se verificaron la configuración y la salud. La lista final del proceso web coincide con los tres ID esperados. Fly indicó `passing`, la salud pública respondió HTTP 200 y `/panel-whatsapp` sin sesión respondió HTTP 307. Los ID se conservan fuera del repositorio.
+- **Servidores.** La web mantuvo la imagen `sha256:5fe852c1e4ce345dda926c50a35c18c2d8cc28b9727806870f83ba1060fb1580` de la revisión `8efc85bb0` y los recursos del 21/12. No se modificaron otras variables, la API, los workers ni la base de datos. No hubo migraciones.
+- **Cliente.** Pasaron 48 pruebas de extensión y 35 de la web. Chrome en Mac obtuvo el mismo ID en dos perfiles con carpetas distintas, una extraída del ZIP. Con datos ficticios se simuló un bloqueo inicial, se comprobó el aviso a los 20 segundos y se abrieron los formularios de OT y pago después de recuperar el acceso. Sólo hubo solicitudes de lectura. Queda comprobar la apertura en la PC Windows original. No se crearon órdenes ni cobros reales.
+- **Reversión.** Para volver a 0.7.1, desactivar 0.7.2, reactivar la instalación original y recargar WhatsApp Web. Para revertir la configuración, con autorización retirar sólo el origen agregado que corresponda, preservar los demás y verificar de nuevo los ID y la salud tras el reinicio. Al recrear la máquina, recuperar la lista vigente del entorno antes de reemplazarla.
+
 ## 2026-12-21 — OT y cobros desde WhatsApp Web
 
 La web, la API y ambos workers ejecutan `8efc85bb0fdf1fffb8bd30f5d18282e7599afa45` del [PR #157](https://github.com/studiocamaleon/gdi/pull/157), que incorpora los dos commits del [PR #155](https://github.com/studiocamaleon/gdi/pull/155). La extensión 0.7.1 abre ventanas centradas y ajustables para las órdenes y los cobros. La web permite incrustar únicamente la ruta privada `/panel-whatsapp` desde los ID autorizados para este entorno en `GRAFO_WHATSAPP_EXTENSION_IDS`. Los ID se mantienen fuera del repositorio. Al recrear la web, conservar la lista del entorno.

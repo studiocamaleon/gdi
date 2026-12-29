@@ -1,6 +1,8 @@
 # Producción de Grafoprint
 
-> **Estado vigente al 21/12/2026.** La web, la API y ambos workers ejecutan `8efc85bb0` del [PR #157](https://github.com/studiocamaleon/gdi/pull/157). WhatsApp 0.7.1 permite crear órdenes con el canal WhatsApp y registrar cobros en ventanas flotantes. [Pruebas, imágenes y reversión](VALIDACION.md).
+> **Configuración vigente al 29/12/2026.** La web acepta los dos ID existentes de WhatsApp 0.7.1 para Mac y Windows y el ID común del [ZIP 0.7.2](../../apps/whatsapp-extension/README.md#instalar-el-zip-de-producción-en-windows-o-mac). Al actualizar o recrear la máquina web, conservar `GRAFO_WHATSAPP_EXTENSION_IDS` fuera de Git y verificar los tres orígenes en el entorno activo. [Comprobaciones y reversión](VALIDACION.md).
+
+> **Última publicación de servidores del 21/12/2026.** La web, la API y ambos workers ejecutan `8efc85bb0` del [PR #157](https://github.com/studiocamaleon/gdi/pull/157). WhatsApp 0.7.1 permite crear órdenes con el canal WhatsApp y registrar cobros en ventanas flotantes. [Pruebas, imágenes y reversión](VALIDACION.md).
 
 > **Publicación anterior del 21/12/2026.** La web, la API y ambos workers ejecutan `5439efc00` del [PR #154](https://github.com/studiocamaleon/gdi/pull/154). La extensión de WhatsApp 0.4.0 consulta saldos, presupuestos y avance por OT. [Pruebas, imágenes y reversión](VALIDACION.md).
 
