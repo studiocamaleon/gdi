@@ -577,6 +577,63 @@ footer {
   flex: 1;
   min-height: 0;
 }
+#operation-help {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px;
+}
+.operation-card {
+  width: min(100%, 448px);
+  min-width: 0;
+  margin: auto;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: clamp(18px, 4vw, 28px);
+}
+.operation-card h2 {
+  margin: 0 0 8px;
+  font-size: 21px;
+  letter-spacing: -0.5px;
+}
+.operation-card p {
+  margin: 8px 0 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+.operation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 20px 0;
+}
+.operation-actions .primary,
+.operation-actions .link-button {
+  margin: 0;
+  width: auto;
+  font-size: 13px;
+  min-height: 38px;
+  flex: 1 0 140px;
+}
+.operation-card details {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.operation-card summary {
+  font-weight: 550;
+}
+#operation-support {
+  display: block;
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--secondary);
+  white-space: pre-wrap;
+  user-select: all;
+  font-size: 12px;
+}
 #operation iframe {
   width: 100%;
   height: 100%;
