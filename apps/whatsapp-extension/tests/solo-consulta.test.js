@@ -167,3 +167,39 @@ test("la edición de consulta conserva la marca local y el panel por pestaña", 
   assert.match(css, /\.\.\/assets\/geist-latin\.woff2/);
   assert.doesNotMatch(css, /@import|https?:/);
 });
+
+test("la edición distribuida conserva la misma clave pública al empaquetar en dos rutas", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "grafo-identidad-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const original = JSON.parse(
+    await readFile(new URL("../manifest.json", import.meta.url), "utf8"),
+  );
+  const paquete = JSON.parse(
+    await readFile(new URL("../package.json", import.meta.url), "utf8"),
+  );
+  assert.equal(
+    original.key,
+    undefined,
+    "la variante completa debe mantenerse independiente",
+  );
+  const { createPublicKey, createHash } = await import("node:crypto");
+  for (const nombre of ["Imprenta 1", "otra carpeta/nueva instalación"]) {
+    const path = await packageReadOnly(join(root, nombre));
+    const manifest = JSON.parse(
+      await readFile(join(path, "manifest.json"), "utf8"),
+    );
+    assert.equal(manifest.version, paquete.version);
+    assert.equal(typeof manifest.key, "string");
+    const der = Buffer.from(manifest.key, "base64");
+    assert.equal(
+      createPublicKey({ key: der, format: "der", type: "spki" })
+        .asymmetricKeyType,
+      "rsa",
+    );
+    // Cambiar esta identidad obliga a autorizar otro origen en la web.
+    assert.equal(
+      createHash("sha256").update(der).digest("hex"),
+      "b9476484ecaed7c623bdf27db63f46641db711695546a71a3948d24546af66f4",
+    );
+  }
+});
